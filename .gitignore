@@ -1,0 +1,12 @@
+# Secrets, credentials and personal data must never be committed or copied into an image
+creds/
+.creds/
+data/
+.data/
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
