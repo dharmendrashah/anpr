@@ -32,11 +32,11 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 - [x] T0 Rules: `AGENTS.md`, `.docs/lessons-learned.md`, this file
 - [x] T1 Python workspace + `packages/anpr-core` (pure domain with tests): boxes, YOLO label format, splits without leakage, triage, auto-accept rule, promotion gate. 80 tests, 100% coverage on core, ruff and mypy strict clean. Pushed (commit 11cbe6e); CI queued.
 - [x] T2a `apps/ml` services: ingest, pre-label (auto-accept + audit), dataset export, Ultralytics adapter, registry and promotion, composite detector. 165 tests, 99% coverage, CI green. Smoke test on 22 real frames passed (CPU, 0.19 s/image): both previous models give correct boxes.
-- [ ] T2b Job records and `run-job` CLI (the entry point a training VM runs)
-- [ ] T2c `packages/anpr-gcp`: GCS and Firestore adapters (with tests using fakes)
+- [x] T2b Job records, `anpr-ml` CLI (register-baseline, enqueue, run-job, launch), VM launcher with zone and L4-to-T4 fallback, release script
+- [x] T2c `packages/anpr-gcp`: GCS, Firestore, Compute and URL-signing adapters (fakes in CI, real-cloud contract test passed)
 - [x] T3a GCP bootstrap (`infra/gcp/bootstrap.sh`, idempotent, run): bucket, Firestore db `anpr-hub`, service accounts, IAM, secrets. Images copied into the hub bucket.
 - [ ] T3b Workload Identity Federation for GitHub Actions (with T6)
-- [ ] T4 `apps/hub`: HTTP API (Cloud Function) with Firestore and GCS adapters, tests with fakes, deploy
+- [~] T4 `apps/hub`: API routes, Flask adapter, static serving and Cloud Function entry point are done and tested (326 tests). Deploy script `infra/gcp/deploy_hub.sh` written; not yet run.
 - [ ] T5 `apps/web`: dashboard (review queue with box editor, datasets, training, models), tests, served by the hub
 - [ ] T6 CI/CD: GitHub Actions (checks, build, deploy)
 - [ ] T7 Real end-to-end run: import baseline models and images, pre-label, build dataset, train on a spot GPU, evaluate, register as candidate
@@ -46,7 +46,9 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 
 - Scheduled wake-up job `aut_240fb54c0001xh09Omj3aDEeKo`, every 30 minutes until 2026-12-05 07:00 IST.
 
-No cloud jobs yet.
+Cloud jobs (T7):
+- ingest `f2522fd80628`: succeeded (2,643 frames added, 1 unreadable image skipped), CPU VM e2-standard-4, about 4 minutes. VM deleted itself.
+- prelabel `7f6c43f8521f`: launched 18:27 IST on a spot T4 (`n1-standard-8`, `asia-south1-b`; the spot L4 had no capacity in `-a` or `-b`, see L12).
 
 ## Cloud resources created (ledger)
 
@@ -58,7 +60,7 @@ No cloud jobs yet.
 | Secrets `anpr-hub-api-token`, `anpr-ultralytics-api-key` | 2026-12-04 18:00 | ~0 | keep |
 | Project IAM: conditional binding `roles/compute.instanceAdmin.v1` limited to `anpr-` instances for both service accounts. **Side effect: the project IAM policy format is now version 3.** | 2026-12-04 18:00 | 0 | remove with `gcloud projects remove-iam-policy-binding` if undone |
 
-Estimated spend so far: under USD 0.10. Cap: USD 30.
+Estimated spend so far: under USD 0.20 (one 4-minute e2-standard-4 spot VM, a T4 run in progress at about USD 0.15/hour). Cap: USD 30.
 
 ## Open questions for the human
 
