@@ -19,6 +19,9 @@ export type Corner = "nw" | "ne" | "sw" | "se";
 export const MIN_SIZE = 0.004;
 export const CORNER_TOLERANCE = 0.012;
 
+// Six decimals is far finer than a pixel and keeps float noise out of the saved labels.
+const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
+
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 export function rectFromBox(box: ApiBox): Rect {
@@ -44,10 +47,10 @@ export function boxFromRect(rect: Rect): ApiBox {
   const fixed = normalizeRect(rect);
   if (fixed === null) throw new Error("box is too small");
   return {
-    cx: (fixed.x1 + fixed.x2) / 2,
-    cy: (fixed.y1 + fixed.y2) / 2,
-    w: fixed.x2 - fixed.x1,
-    h: fixed.y2 - fixed.y1,
+    cx: round6((fixed.x1 + fixed.x2) / 2),
+    cy: round6((fixed.y1 + fixed.y2) / 2),
+    w: round6(fixed.x2 - fixed.x1),
+    h: round6(fixed.y2 - fixed.y1),
   };
 }
 

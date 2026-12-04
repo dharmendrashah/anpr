@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import type { ImageView } from "../api/types.gen";
+import { startingBoxes, toReviewBody } from "./review";
+
+const annotation = (confidence: number | null, origin: "ai" | "human") => ({
+  class_id: 0,
+  box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 },
+  confidence,
+  origin,
+});
+
+const image = (over: Partial<ImageView>): ImageView => ({
+  id: "i",
+  uri: "gs://b/i.jpg",
+  url: "https://x/i.jpg",
+  width: 100,
+  height: 50,
+  device: "d",
+  group: "g",
+  status: "proposed",
+  proposals: [annotation(0.8, "ai")],
+  annotations: [],
+  audit_pending: false,
+  golden: false,
+  ...over,
+});
+
+describe("startingBoxes", () => {
+  it("starts from the AI proposals while the image waits for a person", () => {
+    const [box] = startingBoxes(image({}));
+    expect(box?.origin).toBe("ai");
+    expect(box?.rect.x1).toBeCloseTo(0.4);
+  });
+
+  it("starts from the accepted annotations once an image is reviewed", () => {
+    const boxes = startingBoxes(
+      image({ status: "reviewed", annotations: [annotation(null, "human"), annotation(null, "human")] }),
+    );
+    expect(boxes).toHaveLength(2);
+    expect(boxes.every((b) => b.origin === "human")).toBe(true);
+  });
+
+  it("keeps the AI mark on auto-accepted labels so the auditor can tell", () => {
+    const [box] = startingBoxes(image({ status: "auto_accepted", annotations: [annotation(0.9, "ai")] }));
+    expect(box?.origin).toBe("ai");
+  });
+});
+
+describe("toReviewBody", () => {
+  it("sends the boxes the person ended with", () => {
+    const body = toReviewBody(
+      [{ classId: 1, rect: { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 }, origin: "human" }],
+      false,
+    );
+    expect(body.annotations).toHaveLength(1);
+    expect(body.annotations[0]?.class_id).toBe(1);
+    expect(body.annotations[0]?.box.w).toBeCloseTo(0.2);
+    expect(body.unusable).toBeUndefined();
+  });
+
+  it("drops degenerate boxes instead of failing the whole save", () => {
+    const body = toReviewBody([{ classId: 0, rect: { x1: 0.5, y1: 0.5, x2: 0.5, y2: 0.5 }, origin: "human" }], false);
+    expect(body.annotations).toEqual([]);
+  });
+
+  it("an unusable image has no boxes", () => {
+    const body = toReviewBody([{ classId: 0, rect: { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4 }, origin: "ai" }], true);
+    expect(body).toEqual({ annotations: [], unusable: true });
+  });
+
+  it("an empty reviewed image is allowed: nothing to detect is an answer", () => {
+    expect(toReviewBody([], false)).toEqual({ annotations: [] });
+  });
+});

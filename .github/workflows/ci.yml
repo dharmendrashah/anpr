@@ -24,6 +24,28 @@ jobs:
       - name: Strict types
         run: >
           uv run mypy packages/anpr-core/src packages/anpr-core/tests
-          apps/ml/src apps/ml/tests tools
+          packages/anpr-gcp/src packages/anpr-gcp/tests
+          apps/ml/src apps/ml/tests apps/hub/src apps/hub/tests tools
       - name: Tests
-        run: uv run pytest --cov=anpr_core --cov=anpr_gcp --cov=anpr_ml --cov-fail-under=80
+        run: uv run pytest --cov=anpr_core --cov=anpr_gcp --cov=anpr_ml --cov=anpr_hub --cov-fail-under=80
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Generated types are up to date with the Python models
+        run: pnpm gen:types && git diff --exit-code -- src/api
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
