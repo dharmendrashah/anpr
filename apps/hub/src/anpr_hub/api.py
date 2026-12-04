@@ -1,0 +1,309 @@
+"""The routes of the hub API."""
+
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import re
+from collections import Counter
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from anpr_core.boxes import Box
+from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
+from anpr_core.jobs import JobKind, JobRecord, JobStatus
+from anpr_core.labels import Annotation
+from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
+from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.registry import champion_of, promote_if_better
+from anpr_core.tasks import HUB_CLASSES, TASKS
+from anpr_core.triage import review_priority
+from anpr_gcp.compute import LaunchError
+from anpr_hub.http import HttpError, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+
+logger = logging.getLogger(__name__)
+
+MAX_PAGE = 50  # each image link is signed separately, so pages stay small
+DEFAULT_PAGE = 20
+MIN_TOKEN_CHARS = 16
+# A job whose worker died would otherwise block new jobs forever.
+STALE_JOB_AFTER = timedelta(hours=6)
+_FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
+_ID = r"[A-Za-z0-9_-]{1,64}"
+
+_PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
+    JobKind.INGEST: IngestParams,
+    JobKind.PRELABEL: PrelabelParams,
+    JobKind.TRAIN: TrainJobParams,
+}
+
+
+class AnnotationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: int = Field(ge=0, lt=len(HUB_CLASSES.names))
+    box: Box
+
+
+class ReviewBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    annotations: list[AnnotationIn]
+    unusable: bool = False
+
+
+class GoldenBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    golden: bool
+
+
+class JobBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: JobKind
+    params: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class HubDeps:
+    records: RecordRepository
+    models: ModelRepository
+    jobs: JobRepository
+    signer: UrlSigner
+    launch: Callable[[JobRecord], str]  # starts the worker; returns the zone it started in
+    clock: Callable[[], str]
+    new_id: Callable[[], str]
+    token: str
+
+
+Handler = Callable[..., Response]
+
+
+class Hub:
+    def __init__(self, deps: HubDeps) -> None:
+        if len(deps.token) < MIN_TOKEN_CHARS:
+            raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
+        self._deps = deps
+        self._routes: list[tuple[str, re.Pattern[str], Handler, bool]] = [
+            ("GET", re.compile(r"/api/health"), self._health, False),
+            ("GET", re.compile(r"/api/stats"), self._stats, True),
+            ("GET", re.compile(r"/api/images"), self._list_images, True),
+            ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, True),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, True),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, True),
+            ("GET", re.compile(r"/api/jobs"), self._list_jobs, True),
+            ("POST", re.compile(r"/api/jobs"), self._create_job, True),
+            ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, True),
+            ("GET", re.compile(r"/api/models"), self._list_models, True),
+            (
+                "POST",
+                re.compile(rf"/api/models/(?P<model_id>{_ID})/promote"),
+                self._promote,
+                True,
+            ),
+        ]
+
+    def handle(self, request: Request) -> Response:
+        try:
+            return self._dispatch(request)
+        except HttpError as error:
+            return Response(error.status, {"error": error.message})
+        except ValidationError as error:
+            details = json.loads(error.json(include_url=False, include_context=False))
+            return Response(422, {"error": "invalid request", "details": details})
+
+    def _dispatch(self, request: Request) -> Response:
+        path_matched = False
+        for method, pattern, handler, needs_auth in self._routes:
+            match = pattern.fullmatch(request.path)
+            if match is None:
+                continue
+            path_matched = True
+            if method != request.method:
+                continue
+            if needs_auth:
+                self._require_token(request.headers)
+            return handler(request, **match.groupdict())
+        if path_matched:
+            raise HttpError(405, "method not allowed")
+        raise HttpError(404, "not found")
+
+    def _require_token(self, headers: Mapping[str, str]) -> None:
+        provided = headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not hmac.compare_digest(provided.encode(), self._deps.token.encode()):
+            raise HttpError(401, "missing or wrong token")
+
+    # --- images -------------------------------------------------------------------------
+
+    def _image_view(self, record: ImageRecord) -> dict[str, object]:
+        view: dict[str, object] = record.model_dump(mode="json")
+        view["url"] = self._deps.signer.sign(record.uri)
+        return view
+
+    def _record_or_404(self, image_id: str) -> ImageRecord:
+        record = self._deps.records.get(image_id)
+        if record is None:
+            raise HttpError(404, f"unknown image {image_id!r}")
+        return record
+
+    def _list_images(self, request: Request) -> Response:
+        limit = _int_query(request.query, "limit", DEFAULT_PAGE, 1, MAX_PAGE)
+        offset = _int_query(request.query, "offset", 0, 0, 10_000_000)
+        wanted = request.query.get("status")
+        records = self._records_for(wanted)
+        if wanted == ReviewStatus.PROPOSED.value:
+            records.sort(key=lambda r: (-review_priority(r.proposals), r.id))
+        page = records[offset : offset + limit]
+        return Response(
+            200,
+            {"total": len(records), "items": [self._image_view(record) for record in page]},
+        )
+
+    def _records_for(self, wanted: str | None) -> list[ImageRecord]:
+        repo = self._deps.records
+        if wanted is None:
+            return repo.list()
+        if wanted == "audit":
+            return [r for r in repo.list(ReviewStatus.AUTO_ACCEPTED) if r.audit_pending]
+        try:
+            return repo.list(ReviewStatus(wanted))
+        except ValueError as error:
+            raise HttpError(422, f"unknown status {wanted!r}") from error
+
+    def _get_image(self, request: Request, image_id: str) -> Response:
+        return Response(200, self._image_view(self._record_or_404(image_id)))
+
+    def _review(self, request: Request, image_id: str) -> Response:
+        body = ReviewBody.model_validate(request.body)
+        record = self._record_or_404(image_id)
+        record.annotations = [
+            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
+        ]
+        record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
+        record.audit_pending = False
+        if body.unusable:
+            record.golden = False
+        self._deps.records.save(record)
+        return Response(200, self._image_view(record))
+
+    def _golden(self, request: Request, image_id: str) -> Response:
+        body = GoldenBody.model_validate(request.body)
+        record = self._record_or_404(image_id)
+        if body.golden and record.status is not ReviewStatus.REVIEWED:
+            raise HttpError(409, "only human-reviewed images can be part of the golden set")
+        record.golden = body.golden
+        self._deps.records.save(record)
+        return Response(200, self._image_view(record))
+
+    # --- jobs ---------------------------------------------------------------------------
+
+    def _list_jobs(self, request: Request) -> Response:
+        jobs = self._deps.jobs.list()[:MAX_PAGE]
+        return Response(200, {"items": [job.model_dump(mode="json") for job in jobs]})
+
+    def _get_job(self, request: Request, job_id: str) -> Response:
+        job = self._deps.jobs.get(job_id)
+        if job is None:
+            raise HttpError(404, f"unknown job {job_id!r}")
+        return Response(200, job.model_dump(mode="json"))
+
+    def _active_job(self) -> JobRecord | None:
+        now = _parse_time(self._deps.clock())
+        for job in self._deps.jobs.list():
+            fresh = now - _parse_time(job.created_at) < STALE_JOB_AFTER
+            if job.status not in _FINAL_STATES and fresh:
+                return job
+        return None
+
+    def _create_job(self, request: Request) -> Response:
+        body = JobBody.model_validate(request.body)
+        params = _PARAMS_FOR_KIND[body.kind].model_validate(body.params).model_dump(mode="json")
+        active = self._active_job()
+        if active is not None:
+            raise HttpError(409, f"job {active.id} is still {active.status.value}")
+
+        job = JobRecord(
+            id=self._deps.new_id(), kind=body.kind, params=params, created_at=self._deps.clock()
+        )
+        self._deps.jobs.save(job)
+        try:
+            zone = self._deps.launch(job)
+        except (LaunchError, ValueError) as error:
+            logger.warning("could not start a worker for job %s: %s", job.id, error)
+            failed = job.model_copy(
+                update={
+                    "status": JobStatus.FAILED,
+                    "finished_at": self._deps.clock(),
+                    "message": f"could not start a worker: {error}"[:500],
+                }
+            )
+            self._deps.jobs.save(failed)
+            return Response(502, {"error": str(error), "job": failed.model_dump(mode="json")})
+        return Response(201, {"job": job.model_dump(mode="json"), "zone": zone})
+
+    # --- models and stats ---------------------------------------------------------------
+
+    def _list_models(self, request: Request) -> Response:
+        models = self._deps.models.list(request.query.get("task"))
+        return Response(200, {"items": [m.model_dump(mode="json") for m in models]})
+
+    def _promote(self, request: Request, model_id: str) -> Response:
+        try:
+            decision = promote_if_better(self._deps.models, model_id)
+        except KeyError as error:
+            raise HttpError(404, f"unknown model {model_id!r}") from error
+        except ValueError as error:
+            raise HttpError(409, str(error)) from error
+        return Response(200, {"promoted": decision.promote, "reasons": list(decision.reasons)})
+
+    def _health(self, request: Request) -> Response:
+        return Response(200, {"ok": True})
+
+    def _stats(self, request: Request) -> Response:
+        records = self._deps.records.list()
+        champions: dict[str, object] = {}
+        for task in TASKS.values():
+            champion = champion_of(self._deps.models, task.name)
+            champions[task.name] = (
+                None
+                if champion is None
+                else {
+                    "id": champion.id,
+                    "map50_95": champion.metrics.map50_95 if champion.metrics else None,
+                }
+            )
+        return Response(
+            200,
+            {
+                "images": {
+                    "total": len(records),
+                    "by_status": dict(Counter(r.status.value for r in records)),
+                    "golden": sum(r.golden for r in records),
+                    "audit_pending": sum(r.audit_pending for r in records),
+                },
+                "champions": champions,
+                "jobs": [j.model_dump(mode="json") for j in self._deps.jobs.list()[:5]],
+            },
+        )
+
+
+def _int_query(query: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
+    raw = query.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise HttpError(422, f"{name} must be a whole number") from error
+    if not low <= value <= high:
+        raise HttpError(422, f"{name} must be between {low} and {high}")
+    return value
+
+
+def _parse_time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)

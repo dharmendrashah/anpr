@@ -1,0 +1,400 @@
+from dataclasses import dataclass, field
+
+import pytest
+from anpr_core.boxes import Box
+from anpr_core.fakes import (
+    FakeUrlSigner,
+    MemoryJobRepository,
+    MemoryModelRepository,
+    MemoryRecordRepository,
+)
+from anpr_core.gate import Metrics
+from anpr_core.jobs import JobKind, JobRecord, JobStatus
+from anpr_core.labels import Annotation
+from anpr_core.models import ModelRecord, ModelStatus
+from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_gcp.compute import LaunchError
+from anpr_hub.api import MAX_PAGE, Hub, HubDeps
+from anpr_hub.http import Request, Response
+
+TOKEN = "t" * 24
+NOW = "2026-12-04T20:00:00Z"
+
+
+@dataclass
+class World:
+    hub: Hub
+    records: MemoryRecordRepository
+    models: MemoryModelRepository
+    jobs: MemoryJobRepository
+    launched: list[str] = field(default_factory=list)
+    launch_error: Exception | None = None
+    now: str = NOW
+
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: object | None = None,
+        *,
+        query: dict[str, str] | None = None,
+        token: str | None = TOKEN,
+    ) -> Response:
+        headers = {"authorization": f"Bearer {token}"} if token is not None else {}
+        return self.hub.handle(Request(method, path, query or {}, body, headers))
+
+
+@pytest.fixture
+def world() -> World:
+    records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
+    state: dict[str, int] = {"n": 0}
+
+    def new_id() -> str:
+        state["n"] += 1
+        return f"job{state['n']}"
+
+    holder: dict[str, World] = {}
+
+    def launch(job: JobRecord) -> str:
+        current = holder["w"]
+        if current.launch_error is not None:
+            raise current.launch_error
+        current.launched.append(job.id)
+        return "asia-south1-b"
+
+    deps = HubDeps(
+        records=records,
+        models=models,
+        jobs=jobs,
+        signer=FakeUrlSigner(),
+        launch=launch,
+        clock=lambda: holder["w"].now,
+        new_id=new_id,
+        token=TOKEN,
+    )
+    created = World(Hub(deps), records, models, jobs)
+    holder["w"] = created
+    return created
+
+
+def _image(
+    image_id: str, status: ReviewStatus = ReviewStatus.NEW, **changes: object
+) -> ImageRecord:
+    record = ImageRecord(
+        id=image_id,
+        uri=f"gs://hub/images/{image_id}.jpg",
+        width=100,
+        height=50,
+        device="d",
+        group=image_id,
+        status=status,
+    )
+    return record.model_copy(update=changes)
+
+
+def _proposal(confidence: float) -> Annotation:
+    return Annotation(
+        class_id=0, box=Box(cx=0.5, cy=0.5, w=0.2, h=0.1), confidence=confidence, origin="ai"
+    )
+
+
+REVIEW_BODY = {"annotations": [{"class_id": 0, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}]}
+
+
+# --- auth and routing ------------------------------------------------------------------
+
+
+def test_health_needs_no_token(world: World) -> None:
+    assert world.call("GET", "/api/health", token=None).status == 200
+
+
+@pytest.mark.parametrize("token", [None, "", "wrong", TOKEN[:-1], TOKEN + "x"])
+def test_every_other_route_needs_the_exact_token(world: World, token: str | None) -> None:
+    for path in ("/api/stats", "/api/images", "/api/jobs", "/api/models"):
+        assert world.call("GET", path, token=token).status == 401
+
+
+def test_unknown_paths_and_wrong_methods(world: World) -> None:
+    assert world.call("GET", "/api/nothing").status == 404
+    assert world.call("DELETE", "/api/images").status == 405
+    assert world.call("GET", "/api/images/bad id!").status == 404
+
+
+def test_a_short_token_is_refused_at_start_up() -> None:
+    deps = HubDeps(
+        records=MemoryRecordRepository(),
+        models=MemoryModelRepository(),
+        jobs=MemoryJobRepository(),
+        signer=FakeUrlSigner(),
+        launch=lambda job: "z",
+        clock=lambda: NOW,
+        new_id=lambda: "x",
+        token="short",
+    )
+    with pytest.raises(ValueError, match="at least"):
+        Hub(deps)
+
+
+# --- images ----------------------------------------------------------------------------
+
+
+def test_images_are_listed_with_signed_links_and_the_total(world: World) -> None:
+    world.records.save(_image("a"))
+    world.records.save(_image("b"))
+    response = world.call("GET", "/api/images")
+    assert response.status == 200
+    body = response.body
+    assert isinstance(body, dict)
+    assert body["total"] == 2
+    first = body["items"][0]
+    assert first["url"] == "https://signed.example/hub/images/a.jpg"
+
+
+def test_the_review_queue_shows_the_least_confident_images_first(world: World) -> None:
+    world.records.save(_image("sure", ReviewStatus.PROPOSED, proposals=[_proposal(0.99)]))
+    world.records.save(_image("unsure", ReviewStatus.PROPOSED, proposals=[_proposal(0.30)]))
+    world.records.save(_image("empty", ReviewStatus.PROPOSED))
+    response = world.call("GET", "/api/images", query={"status": "proposed"})
+    assert [i["id"] for i in response.body["items"]] == ["unsure", "empty", "sure"]  # type: ignore[index]
+
+
+def test_the_audit_queue_only_holds_auto_accepted_images_flagged_for_a_check(world: World) -> None:
+    world.records.save(_image("flagged", ReviewStatus.AUTO_ACCEPTED, audit_pending=True))
+    world.records.save(_image("plain", ReviewStatus.AUTO_ACCEPTED))
+    response = world.call("GET", "/api/images", query={"status": "audit"})
+    assert [i["id"] for i in response.body["items"]] == ["flagged"]  # type: ignore[index]
+
+
+def test_paging(world: World) -> None:
+    for n in range(5):
+        world.records.save(_image(f"i{n}"))
+    response = world.call("GET", "/api/images", query={"limit": "2", "offset": "2"})
+    assert [i["id"] for i in response.body["items"]] == ["i2", "i3"]  # type: ignore[index]
+    assert response.body["total"] == 5  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        {"limit": "0"},
+        {"limit": str(MAX_PAGE + 1)},
+        {"limit": "x"},
+        {"offset": "-1"},
+        {"status": "nonsense"},
+    ],
+)
+def test_bad_list_queries_are_rejected(world: World, query: dict[str, str]) -> None:
+    assert world.call("GET", "/api/images", query=query).status == 422
+
+
+def test_one_image_can_be_fetched_or_is_not_found(world: World) -> None:
+    world.records.save(_image("a"))
+    assert world.call("GET", "/api/images/a").status == 200
+    assert world.call("GET", "/api/images/zzz").status == 404
+
+
+def test_a_review_stores_human_annotations_and_clears_the_audit_flag(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.AUTO_ACCEPTED, audit_pending=True))
+    response = world.call("PUT", "/api/images/a/review", REVIEW_BODY)
+    assert response.status == 200
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.status is ReviewStatus.REVIEWED
+    assert saved.audit_pending is False
+    assert [(a.class_id, a.origin) for a in saved.annotations] == [(0, "human")]
+
+
+def test_marking_an_image_unusable_also_removes_it_from_the_golden_set(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.REVIEWED, golden=True))
+    world.call("PUT", "/api/images/a/review", {"annotations": [], "unusable": True})
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.status, saved.golden) == (ReviewStatus.UNUSABLE, False)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        {},
+        {"annotations": [{"class_id": 9, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}]},
+        {"annotations": [{"class_id": 0, "box": {"cx": 0.99, "cy": 0.5, "w": 0.2, "h": 0.1}}]},
+        {"annotations": [], "unknown": 1},
+    ],
+)
+def test_invalid_review_bodies_are_rejected_and_change_nothing(world: World, body: object) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    assert world.call("PUT", "/api/images/a/review", body).status == 422
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.status is ReviewStatus.PROPOSED
+
+
+def test_reviewing_an_unknown_image_is_a_404(world: World) -> None:
+    assert world.call("PUT", "/api/images/nope/review", REVIEW_BODY).status == 404
+
+
+def test_only_reviewed_images_can_join_the_golden_set(world: World) -> None:
+    world.records.save(_image("auto", ReviewStatus.AUTO_ACCEPTED))
+    world.records.save(_image("human", ReviewStatus.REVIEWED))
+    assert world.call("PUT", "/api/images/auto/golden", {"golden": True}).status == 409
+    assert world.call("PUT", "/api/images/human/golden", {"golden": True}).status == 200
+    human = world.records.get("human")
+    assert human is not None
+    assert human.golden is True
+    assert world.call("PUT", "/api/images/human/golden", {"golden": False}).status == 200
+
+
+# --- jobs ------------------------------------------------------------------------------
+
+
+def test_creating_a_job_validates_saves_and_launches_a_worker(world: World) -> None:
+    response = world.call(
+        "POST", "/api/jobs", {"kind": "train", "params": {"task": "plate", "epochs": 5}}
+    )
+    assert response.status == 201
+    assert world.launched == ["job1"]
+    saved = world.jobs.get("job1")
+    assert saved is not None
+    assert (saved.kind, saved.status, saved.created_at) == (JobKind.TRAIN, JobStatus.QUEUED, NOW)
+    assert saved.params["epochs"] == 5
+    assert saved.params["device"] == "0"  # defaults are written down explicitly
+    assert response.body["zone"] == "asia-south1-b"  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"kind": "mine"},
+        {"kind": "train", "params": {}},
+        {"kind": "train", "params": {"task": "plate", "epochs": 0}},
+        {"kind": "ingest", "params": {"prefix": "gs://b/", "extra": 1}},
+        {"params": {}},
+        None,
+    ],
+)
+def test_bad_job_requests_start_nothing(world: World, body: object) -> None:
+    assert world.call("POST", "/api/jobs", body).status == 422
+    assert world.launched == []
+    assert world.jobs.list() == []
+
+
+def test_only_one_job_may_be_active_at_a_time(world: World) -> None:
+    ingest = {"kind": "ingest", "params": {"prefix": "gs://b/"}}
+    assert world.call("POST", "/api/jobs", ingest).status == 201
+    blocked = world.call("POST", "/api/jobs", ingest)
+    assert blocked.status == 409
+    assert "job1" in blocked.body["error"]  # type: ignore[index]
+    assert world.launched == ["job1"]
+
+
+def test_a_finished_job_no_longer_blocks_new_ones(world: World) -> None:
+    ingest = {"kind": "ingest", "params": {"prefix": "gs://b/"}}
+    world.call("POST", "/api/jobs", ingest)
+    first = world.jobs.get("job1")
+    assert first is not None
+    world.jobs.save(first.model_copy(update={"status": JobStatus.SUCCEEDED}))
+    assert world.call("POST", "/api/jobs", ingest).status == 201
+
+
+def test_a_job_whose_worker_died_stops_blocking_after_six_hours(world: World) -> None:
+    ingest = {"kind": "ingest", "params": {"prefix": "gs://b/"}}
+    world.call("POST", "/api/jobs", ingest)
+    world.now = "2026-12-05T02:00:01Z"  # six hours and a second later
+    assert world.call("POST", "/api/jobs", ingest).status == 201
+
+
+def test_a_launch_failure_marks_the_job_failed_and_says_why(world: World) -> None:
+    world.launch_error = LaunchError("no zone has capacity")
+    response = world.call("POST", "/api/jobs", {"kind": "ingest", "params": {"prefix": "gs://b/"}})
+    assert response.status == 502
+    saved = world.jobs.get("job1")
+    assert saved is not None
+    assert saved.status is JobStatus.FAILED
+    assert "no zone has capacity" in saved.message
+    # a failed launch must not block the next attempt
+    world.launch_error = None
+    assert (
+        world.call("POST", "/api/jobs", {"kind": "ingest", "params": {"prefix": "gs://b/"}}).status
+        == 201
+    )
+
+
+def test_jobs_can_be_listed_and_fetched(world: World) -> None:
+    world.call("POST", "/api/jobs", {"kind": "ingest", "params": {"prefix": "gs://b/"}})
+    assert [j["id"] for j in world.call("GET", "/api/jobs").body["items"]] == ["job1"]  # type: ignore[index]
+    assert world.call("GET", "/api/jobs/job1").status == 200
+    assert world.call("GET", "/api/jobs/zzz").status == 404
+
+
+# --- models and stats ------------------------------------------------------------------
+
+
+def _model(model_id: str, status: ModelStatus, quality: float | None) -> ModelRecord:
+    metrics = (
+        None
+        if quality is None
+        else Metrics(
+            golden_version="g1",
+            images=200,
+            map50=0.9,
+            map50_95=quality,
+            per_class_map50_95={"plate": quality},
+        )
+    )
+    return ModelRecord(
+        id=model_id,
+        task="plate",
+        parent_id=None,
+        dataset_version=None,
+        weights_uri=f"gs://hub/{model_id}.pt",
+        created_at=NOW,
+        status=status,
+        metrics=metrics,
+    )
+
+
+def test_a_better_candidate_is_promoted_through_the_gate(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    world.models.save(_model("new", ModelStatus.CANDIDATE, 0.70))
+    response = world.call("POST", "/api/models/new/promote")
+    assert response.body == {"promoted": True, "reasons": []}
+    champion = world.models.get("new")
+    assert champion is not None
+    assert champion.status is ModelStatus.CHAMPION
+
+
+def test_a_candidate_without_metrics_is_refused_with_reasons(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    world.models.save(_model("new", ModelStatus.CANDIDATE, None))
+    response = world.call("POST", "/api/models/new/promote")
+    assert response.status == 200
+    assert response.body["promoted"] is False  # type: ignore[index]
+    assert "metrics" in response.body["reasons"][0]  # type: ignore[index]
+
+
+def test_promotion_errors(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    assert world.call("POST", "/api/models/ghost/promote").status == 404
+    assert world.call("POST", "/api/models/old/promote").status == 409
+
+
+def test_models_can_be_listed_by_task(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    assert len(world.call("GET", "/api/models", query={"task": "plate"}).body["items"]) == 1  # type: ignore[index]
+    assert world.call("GET", "/api/models", query={"task": "truck_front"}).body["items"] == []  # type: ignore[index]
+
+
+def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.REVIEWED, golden=True))
+    world.records.save(_image("b", ReviewStatus.AUTO_ACCEPTED, audit_pending=True))
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    body = world.call("GET", "/api/stats").body
+    assert isinstance(body, dict)
+    assert body["images"] == {
+        "total": 2,
+        "by_status": {"reviewed": 1, "auto_accepted": 1},
+        "golden": 1,
+        "audit_pending": 1,
+    }
+    assert body["champions"] == {"plate": {"id": "old", "map50_95": 0.60}, "truck_front": None}

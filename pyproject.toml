@@ -3,15 +3,16 @@ name = "anpr-workspace"
 version = "0.0.0"
 description = "Workspace root for the ANPR training hub. Not published."
 requires-python = ">=3.10"
-dependencies = ["anpr-core", "anpr-gcp", "anpr-ml"]
+dependencies = ["anpr-core", "anpr-gcp", "anpr-ml", "anpr-hub"]
 
 [tool.uv.sources]
 anpr-core = { workspace = true }
 anpr-gcp = { workspace = true }
 anpr-ml = { workspace = true }
+anpr-hub = { workspace = true }
 
 [tool.uv.workspace]
-members = ["packages/anpr-core", "packages/anpr-gcp", "apps/ml"]
+members = ["packages/anpr-core", "packages/anpr-gcp", "apps/ml", "apps/hub"]
 
 [dependency-groups]
 dev = [
@@ -36,7 +37,7 @@ python_version = "3.10"
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 explicit_package_bases = true
-mypy_path = "packages/anpr-core/src:packages/anpr-gcp/src:apps/ml/src:apps/ml/tests:packages/anpr-gcp/tests:tools"
+mypy_path = "packages/anpr-core/src:packages/anpr-gcp/src:apps/ml/src:apps/ml/tests:apps/hub/src:apps/hub/tests:packages/anpr-gcp/tests:tools"
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config"

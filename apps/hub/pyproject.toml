@@ -1,0 +1,17 @@
+[project]
+name = "anpr-hub"
+version = "0.1.0"
+description = "HTTP API of the ANPR training hub (runs as a Google Cloud Function)."
+requires-python = ">=3.10"
+dependencies = ["anpr-core", "anpr-gcp", "flask>=3.0", "functions-framework>=3.5"]
+
+[tool.uv.sources]
+anpr-core = { workspace = true }
+anpr-gcp = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anpr_hub"]

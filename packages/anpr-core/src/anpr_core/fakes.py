@@ -67,3 +67,8 @@ class MemoryJobRepository:
 
     def save(self, record: JobRecord) -> None:
         self._jobs[record.id] = record
+
+
+class FakeUrlSigner:
+    def sign(self, uri: str) -> str:
+        return f"https://signed.example/{uri.removeprefix('gs://')}"

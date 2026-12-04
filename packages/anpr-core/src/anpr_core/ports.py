@@ -50,6 +50,12 @@ class JobRepository(Protocol):
     def save(self, record: JobRecord) -> None: ...
 
 
+class UrlSigner(Protocol):
+    """Makes a short-lived link a browser can open to see one stored file."""
+
+    def sign(self, uri: str) -> str: ...
+
+
 class Detector(Protocol):
     """Finds objects in one image. Boxes use hub class ids and carry a confidence.
 
