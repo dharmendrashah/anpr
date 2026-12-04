@@ -1,0 +1,46 @@
+name: deploy
+
+# Runs after the checks pass on main. Uses Workload Identity Federation: no key is stored.
+on:
+  workflow_run:
+    workflows: [ci]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-hub
+  cancel-in-progress: false
+
+jobs:
+  hub:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the dashboard
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/835052777748/locations/global/workloadIdentityPools/anpr-github/providers/anpr-github-oidc
+          service_account: anpr-deployer@lh-jss.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Deploy the hub function
+        run: ./infra/gcp/deploy_hub.sh
