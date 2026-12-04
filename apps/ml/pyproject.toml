@@ -1,0 +1,23 @@
+[project]
+name = "anpr-ml"
+version = "0.1.0"
+description = "ML jobs for the ANPR training hub: import, pre-label, export, train, evaluate."
+requires-python = ">=3.10"
+dependencies = ["anpr-core", "pillow>=10.3", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+# Heavy. Only the training machine and local smoke tests need it; CI uses fakes.
+yolo = ["ultralytics>=8.3"]
+
+[project.scripts]
+anpr-ml = "anpr_ml.cli:main"
+
+[tool.uv.sources]
+anpr-core = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anpr_ml"]

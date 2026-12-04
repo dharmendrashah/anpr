@@ -62,3 +62,16 @@ Read this file, `.docs/00-current-scope-and-decisions.md` and `.docs/overnight-s
 - Keep `.docs/overnight-status.md` current: what is done, what is next, what is running, the cost ledger, and open questions for the human.
 - Do the next unchecked task. Finish it with tests before starting another. Do not start work that cannot be finished and verified safely; leave a clear note instead.
 - A task is done only when its tests pass, CI is green and the result is recorded in the status file.
+
+## Urgent contact (WhatsApp)
+
+The human asked to be messaged when something urgent needs a decision. Use `uv run python tools/notify_human.py "<one line, max 140 chars>"`. The endpoint and number are in `.creds/notify.json` and must never be committed or printed.
+
+Send a message **only** when:
+- a decision from the human blocks all remaining work, or
+- the spend ledger reaches the cap or an unexpected charge appears, or
+- a secret may have been exposed, or something touched a resource outside the `anpr-` rules, or
+- a cloud job or VM did not clean up and may keep costing money, or
+- production might be affected.
+
+Never send for routine progress, a fixable CI failure, or a question that can wait until morning (put those in the status file). Write the reason, not a secret. The tool sends at most one message every 30 minutes; do not use `--force` unless something is actively harmful. After sending, note it in the status file.

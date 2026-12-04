@@ -14,6 +14,7 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 | U2 | GCP project `lh-jss`, new resources prefixed `anpr-` only, about USD 30 cap, spot GPUs, VMs delete themselves. Region `asia-south1`. |
 | U3 | Push to `main` on `github.com/dharmendrashah/anpr`. CI/CD with GitHub Actions. |
 | U4 | Work unattended overnight with wake-ups every 30 minutes until about 07:00 IST, then stop. |
+| U6 | Urgent contact: WhatsApp via `tools/notify_human.py` (config in `.creds/notify.json`), only for blocking decisions, budget or security issues. Rules in `AGENTS.md`. |
 | U5 | Engineering rules in `AGENTS.md`: SOLID, KISS, YAGNI, tests with every change, lessons-learned log. |
 
 ## Environment facts
@@ -40,7 +41,9 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 
 ## Running now
 
-Nothing.
+- Scheduled wake-up job `aut_240fb54c0001xh09Omj3aDEeKo`, every 30 minutes until 2026-12-05 07:00 IST.
+
+No cloud jobs yet.
 
 ## Cloud resources created (ledger)
 
