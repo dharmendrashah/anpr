@@ -1,0 +1,71 @@
+"""A hub with in-memory storage and a scripted launcher, shared by the hub tests."""
+
+from dataclasses import dataclass, field
+
+from anpr_core.fakes import (
+    FakeUrlSigner,
+    MemoryJobRepository,
+    MemoryModelRepository,
+    MemoryRecordRepository,
+)
+from anpr_core.jobs import JobRecord
+from anpr_hub.api import Hub, HubDeps
+from anpr_hub.http import Request, Response
+
+TOKEN = "t" * 24
+NOW = "2026-12-04T20:00:00Z"
+
+
+@dataclass
+class World:
+    hub: Hub
+    records: MemoryRecordRepository
+    models: MemoryModelRepository
+    jobs: MemoryJobRepository
+    launched: list[str] = field(default_factory=list)
+    launch_error: Exception | None = None
+    now: str = NOW
+
+    def call(
+        self,
+        method: str,
+        path: str,
+        body: object | None = None,
+        *,
+        query: dict[str, str] | None = None,
+        token: str | None = TOKEN,
+    ) -> Response:
+        headers = {"authorization": f"Bearer {token}"} if token is not None else {}
+        return self.hub.handle(Request(method, path, query or {}, body, headers))
+
+
+def build_hub() -> World:
+    records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
+    state: dict[str, int] = {"n": 0}
+
+    def new_id() -> str:
+        state["n"] += 1
+        return f"job{state['n']}"
+
+    holder: dict[str, World] = {}
+
+    def launch(job: JobRecord) -> str:
+        current = holder["w"]
+        if current.launch_error is not None:
+            raise current.launch_error
+        current.launched.append(job.id)
+        return "asia-south1-b"
+
+    deps = HubDeps(
+        records=records,
+        models=models,
+        jobs=jobs,
+        signer=FakeUrlSigner(),
+        launch=launch,
+        clock=lambda: holder["w"].now,
+        new_id=new_id,
+        token=TOKEN,
+    )
+    created = World(Hub(deps), records, models, jobs)
+    holder["w"] = created
+    return created

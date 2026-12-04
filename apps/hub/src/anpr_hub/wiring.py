@@ -1,0 +1,59 @@
+"""Build the hub from its environment. Covered by the real deployment, not unit tests."""
+
+from __future__ import annotations
+
+import importlib
+import os
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from anpr_core.jobs import JobRecord
+from anpr_gcp.clients import create_repositories, create_url_signer
+from anpr_gcp.compute import VmLauncher
+from anpr_gcp.launch import WorkerConfig, launch_with_fallback, worker_for
+from anpr_hub.api import Hub, HubDeps
+from anpr_hub.web import create_app
+
+_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+
+
+def create_app_from_environment() -> object:
+    project = os.environ["ANPR_PROJECT"]
+    database = os.environ.get("ANPR_DATABASE", "anpr-hub")
+    bucket = os.environ.get("ANPR_BUCKET", f"anpr-hub-{project}")
+    worker = WorkerConfig(
+        project=project, database=database, bucket=bucket, release=os.environ["ANPR_RELEASE"]
+    )
+
+    auth = importlib.import_module("google.auth")
+    transport = importlib.import_module("google.auth.transport.requests")
+    credentials, _ = auth.default(scopes=[_SCOPE])
+    refresher = transport.Request()
+
+    def access_token() -> str:
+        if not credentials.valid:
+            credentials.refresh(refresher)
+        return str(credentials.token)
+
+    launcher = VmLauncher(transport.AuthorizedSession(credentials))
+    records, models, jobs = create_repositories(project, database)
+    account = os.environ.get("ANPR_SERVICE_ACCOUNT") or str(credentials.service_account_email)
+
+    def launch(job: JobRecord) -> str:
+        return launch_with_fallback(launcher, job.id, worker_for(job.kind, worker))
+
+    hub = Hub(
+        HubDeps(
+            records=records,
+            models=models,
+            jobs=jobs,
+            signer=create_url_signer(project, account, access_token),
+            launch=launch,
+            clock=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            new_id=lambda: uuid.uuid4().hex[:12],
+            token=os.environ["ANPR_API_TOKEN"],
+        )
+    )
+    static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))
+    return create_app(hub, static if static.is_dir() else None)

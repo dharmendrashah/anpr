@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+from collections.abc import Callable
 
 from anpr_gcp.firestore import (
     FieldFilterFactory,
@@ -11,12 +12,20 @@ from anpr_gcp.firestore import (
     FirestoreRecordRepository,
 )
 from anpr_gcp.gcs import GcsObjectStore
+from anpr_gcp.signing import GcsUrlSigner
 
 
 def create_object_store(project: str, credentials: object | None = None) -> GcsObjectStore:
     """`credentials` is optional; without it the machine's default credentials are used."""
     storage = importlib.import_module("google.cloud.storage")
     return GcsObjectStore(storage.Client(project=project, credentials=credentials))
+
+
+def create_url_signer(
+    project: str, service_account_email: str, access_token: Callable[[], str]
+) -> GcsUrlSigner:
+    storage = importlib.import_module("google.cloud.storage")
+    return GcsUrlSigner(storage.Client(project=project), service_account_email, access_token)
 
 
 def _field_filter() -> FieldFilterFactory:

@@ -1,5 +1,3 @@
-from dataclasses import dataclass, field
-
 import pytest
 from anpr_core.boxes import Box
 from anpr_core.fakes import (
@@ -9,72 +7,18 @@ from anpr_core.fakes import (
     MemoryRecordRepository,
 )
 from anpr_core.gate import Metrics
-from anpr_core.jobs import JobKind, JobRecord, JobStatus
+from anpr_core.jobs import JobKind, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.compute import LaunchError
 from anpr_hub.api import MAX_PAGE, Hub, HubDeps
-from anpr_hub.http import Request, Response
-
-TOKEN = "t" * 24
-NOW = "2026-12-04T20:00:00Z"
-
-
-@dataclass
-class World:
-    hub: Hub
-    records: MemoryRecordRepository
-    models: MemoryModelRepository
-    jobs: MemoryJobRepository
-    launched: list[str] = field(default_factory=list)
-    launch_error: Exception | None = None
-    now: str = NOW
-
-    def call(
-        self,
-        method: str,
-        path: str,
-        body: object | None = None,
-        *,
-        query: dict[str, str] | None = None,
-        token: str | None = TOKEN,
-    ) -> Response:
-        headers = {"authorization": f"Bearer {token}"} if token is not None else {}
-        return self.hub.handle(Request(method, path, query or {}, body, headers))
+from hub_support import NOW, TOKEN, World, build_hub
 
 
 @pytest.fixture
 def world() -> World:
-    records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
-    state: dict[str, int] = {"n": 0}
-
-    def new_id() -> str:
-        state["n"] += 1
-        return f"job{state['n']}"
-
-    holder: dict[str, World] = {}
-
-    def launch(job: JobRecord) -> str:
-        current = holder["w"]
-        if current.launch_error is not None:
-            raise current.launch_error
-        current.launched.append(job.id)
-        return "asia-south1-b"
-
-    deps = HubDeps(
-        records=records,
-        models=models,
-        jobs=jobs,
-        signer=FakeUrlSigner(),
-        launch=launch,
-        clock=lambda: holder["w"].now,
-        new_id=new_id,
-        token=TOKEN,
-    )
-    created = World(Hub(deps), records, models, jobs)
-    holder["w"] = created
-    return created
+    return build_hub()
 
 
 def _image(
