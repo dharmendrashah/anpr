@@ -50,6 +50,8 @@ Cloud jobs (T7):
 - prelabel attempts `7f6c43f8521f` and `6fd6b04b0591` failed in seconds on a missing OpenCV library (L13); VMs deleted themselves.
 - prelabel `9cee8c9352a7`: succeeded in about 9 minutes on a spot T4 (`n1-standard-8`, `asia-south1-b`; the spot L4 had no capacity in `-a` or `-b`, see L12): 1,645 images auto-accepted (confidence >= 0.7), 998 proposed for human review, 0 failed. VM deleted itself.
 - train `2369984e4472` (plate, 30 epochs, fine-tuned from the previous plate model, 1,398 train + 247 val images of AI-accepted labels): succeeded in about 9 minutes on a spot T4. Candidate model `plate-0a37db0b5c` registered. **Not promotable**: there is no human-reviewed golden set (gate says so). No metrics were measured against the previous model yet, because that needs the golden set.
+- train `2acad44dae23` (truck_front, 30 epochs, batch 8, 960 px), started from the hub API: succeeded in about 19 minutes on a spot L4 (the hub SA launched it, so that permission path is proven). Candidate `truck_front-24567aa3d9`, not promotable (no golden set).
+- ingest `b8126798872d` started from the hub API: 0 added, 2,643 existing (idempotent), 4 minutes on a CPU VM.
 - Hub function `anpr-hub` deployed (Cloud Run URL https://anpr-hub-fjpq6txaga-el.a.run.app). Dashboard and API answer; GitHub Actions deploy workflow (WIF, no keys) now works: every green CI on `main` redeploys it (L17 and the IAM iterations are in the git log).
 
 ## Cloud resources created (ledger)
@@ -68,11 +70,15 @@ Cloud jobs (T7):
 
 **Side effects outside the `anpr-` names (please review):** the deployer SA was given `roles/iam.serviceAccountUser` on the project's default compute service account (`835052777748-compute@developer.gserviceaccount.com`), because Cloud Functions gen2 builds run as that account. This is the only change to a pre-existing identity. Cloud Functions deploys also write build artefacts to the usual `gcf-v2-sources-*` bucket, as any function deploy does.
 
-Estimated spend so far: about USD 0.30. Cap: USD 30. Cap: USD 30.
+Estimated spend so far: about USD 1 (GPU VM time is under 1 hour in total; storage a few cents). Cap: USD 30. No VM is running. Cap: USD 30.
 
 ## Open questions for the human
 
-None yet.
+1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
+2. **Ultralytics (AGPL) licence**: needs legal sign-off before anything trained here ships on a device (U1).
+3. **IAM side effect to confirm**: the deployer service account has `serviceAccountUser` on the default compute service account (needed by Cloud Functions builds). Tell me if you would rather use a dedicated build account.
+4. **Authentication** is one shared token for now. Do you want Google sign-in restricted to your company domain next?
+5. **Plate letters**: the production finding (letters weak, digits good) is not addressed by the detector hub; it needs the OCR work in document 04.
 
 ## Findings so far
 
