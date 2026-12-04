@@ -10,3 +10,16 @@ data/
 !.env.example
 *.db
 *.sqlite
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+dist/
+*.pt
+*.onnx
+*.engine

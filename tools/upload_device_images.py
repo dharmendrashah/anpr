@@ -54,7 +54,10 @@ def read_image_paths(db: Path, include_photos: bool) -> list[str]:
     try:
         paths: list[str] = []
         for column in DETECTION_COLUMNS:
-            query = f"SELECT {column} FROM anpr_detections WHERE {column} IS NOT NULL AND {column} != ''"
+            query = (
+                f"SELECT {column} FROM anpr_detections "
+                f"WHERE {column} IS NOT NULL AND {column} != ''"
+            )
             paths.extend(str(row[0]) for row in connection.execute(query))
         if include_photos:
             query = "SELECT path FROM detection_photos WHERE path IS NOT NULL AND path != ''"
@@ -85,7 +88,7 @@ def object_name_for(prefix: str, device: str, file_name: str) -> str:
 def build_plan(
     raw_paths: list[str], snapshots_dir: Path, prefix: str, device: str, since: str | None
 ) -> tuple[list[Item], int, int]:
-    """Return the items to upload, the number of missing files, and the number skipped by --since."""
+    """Return the items to upload, the missing-file count and the count skipped by --since."""
     items: list[Item] = []
     missing = 0
     too_old = 0
@@ -110,7 +113,9 @@ def upload_one(bucket: Any, item: Item) -> str:
     attempts = 3
     for attempt in range(1, attempts + 1):
         try:
-            blob.upload_from_filename(str(item.local), content_type="image/jpeg", if_generation_match=0)
+            blob.upload_from_filename(
+                str(item.local), content_type="image/jpeg", if_generation_match=0
+            )
             return "uploaded"
         except PreconditionFailed:
             return "exists"
@@ -138,23 +143,50 @@ def run_upload(bucket: Any, items: list[Item], workers: int) -> tuple[Counter[st
                 counts["failed"] += 1
                 errors.append(f"{item.local.name}: {error}")
             if done % 100 == 0 or done == total:
-                print(f"  {done}/{total}  uploaded={counts['uploaded']} exists={counts['exists']} failed={counts['failed']}")
+                print(
+                    f"  {done}/{total}  uploaded={counts['uploaded']} "
+                    f"exists={counts['exists']} failed={counts['failed']}"
+                )
     return counts, errors
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Upload a weighbridge device's saved images to the cloud bucket.")
-    parser.add_argument("--device", required=True, help="Device label, for example wb1-right, wb1-left, wb2-right, wb2-left")
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"Detections database (default {DEFAULT_DB})")
-    parser.add_argument("--snapshots-dir", default=DEFAULT_SNAPSHOTS, help="Folder with the saved images")
-    parser.add_argument("--credentials", default=DEFAULT_CREDENTIALS, help="Service account JSON used by the device uploader")
+    parser = argparse.ArgumentParser(
+        description="Upload a weighbridge device's saved images to the cloud bucket."
+    )
+    parser.add_argument(
+        "--device",
+        required=True,
+        help="Device label, for example wb1-right, wb1-left, wb2-right, wb2-left",
+    )
+    parser.add_argument(
+        "--db", default=DEFAULT_DB, help=f"Detections database (default {DEFAULT_DB})"
+    )
+    parser.add_argument(
+        "--snapshots-dir", default=DEFAULT_SNAPSHOTS, help="Folder with the saved images"
+    )
+    parser.add_argument(
+        "--credentials",
+        default=DEFAULT_CREDENTIALS,
+        help="Service account JSON used by the device uploader",
+    )
     parser.add_argument("--bucket", default=DEFAULT_BUCKET)
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
-    parser.add_argument("--include-photos", action="store_true", help="Also upload entry/exit/top photos (much larger)")
-    parser.add_argument("--since", help="Only files from this day on, YYYY-MM-DD (default: everything)")
-    parser.add_argument("--limit", type=int, help="Upload at most this many files (for a first test)")
+    parser.add_argument(
+        "--include-photos",
+        action="store_true",
+        help="Also upload entry/exit/top photos (much larger)",
+    )
+    parser.add_argument(
+        "--since", help="Only files from this day on, YYYY-MM-DD (default: everything)"
+    )
+    parser.add_argument(
+        "--limit", type=int, help="Upload at most this many files (for a first test)"
+    )
     parser.add_argument("--workers", type=int, default=4, help="Parallel uploads (default 4)")
-    parser.add_argument("--dry-run", action="store_true", help="Show what would be uploaded, upload nothing")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Show what would be uploaded, upload nothing"
+    )
     return parser.parse_args(argv)
 
 
@@ -173,7 +205,9 @@ def main(argv: list[str]) -> int:
         return 2
 
     raw_paths = read_image_paths(db, args.include_photos)
-    items, missing, too_old = build_plan(raw_paths, Path(args.snapshots_dir), args.prefix, args.device, args.since)
+    items, missing, too_old = build_plan(
+        raw_paths, Path(args.snapshots_dir), args.prefix, args.device, args.since
+    )
     if args.limit is not None:
         items = items[: max(0, args.limit)]
 
@@ -197,7 +231,10 @@ def main(argv: list[str]) -> int:
     bucket = client.bucket(args.bucket)
     counts, errors = run_upload(bucket, items, max(1, args.workers))
 
-    print(f"Done: uploaded={counts['uploaded']} already there={counts['exists']} failed={counts['failed']}")
+    print(
+        f"Done: uploaded={counts['uploaded']} already there={counts['exists']} "
+        f"failed={counts['failed']}"
+    )
     for message in errors[:10]:
         print(f"  error: {message}", file=sys.stderr)
     return 1 if counts["failed"] else 0

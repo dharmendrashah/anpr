@@ -1,0 +1,89 @@
+"""The image record the hub stores, the class list, and how images are grouped."""
+
+from __future__ import annotations
+
+import hashlib
+from enum import Enum
+
+from anpr_core.labels import Annotation
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class ReviewStatus(str, Enum):
+    NEW = "new"  # nothing has looked at it yet
+    PROPOSED = "proposed"  # an AI model suggested boxes, a human has not reviewed them
+    REVIEWED = "reviewed"  # a human confirmed or corrected the boxes
+    AUTO_ACCEPTED = "auto_accepted"  # the AI boxes were accepted by the auto-accept rule
+    UNUSABLE = "unusable"  # a human marked the image as not usable for training
+
+
+class ClassMap(BaseModel):
+    """The ordered class names. The position in the list is the class id."""
+
+    model_config = ConfigDict(frozen=True)
+
+    names: tuple[str, ...]
+
+    @field_validator("names")
+    @classmethod
+    def _unique_and_not_empty(cls, names: tuple[str, ...]) -> tuple[str, ...]:
+        if not names or any(not name.strip() for name in names):
+            raise ValueError("class names must not be empty")
+        if len(set(names)) != len(names):
+            raise ValueError("class names must be unique")
+        return names
+
+    def id_of(self, name: str) -> int:
+        try:
+            return self.names.index(name)
+        except ValueError as error:
+            raise KeyError(f"unknown class {name!r}") from error
+
+    def name_of(self, class_id: int) -> str:
+        if not 0 <= class_id < len(self.names):
+            raise KeyError(f"unknown class id {class_id}")
+        return self.names[class_id]
+
+
+class ImageRecord(BaseModel):
+    """An image in the hub with its AI proposals and its accepted annotations."""
+
+    model_config = ConfigDict(validate_assignment=True)
+
+    id: str
+    uri: str
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+    device: str
+    group: str
+    status: ReviewStatus = ReviewStatus.NEW
+    proposals: list[Annotation] = Field(default_factory=list)
+    annotations: list[Annotation] = Field(default_factory=list)
+
+    def training_labels(self) -> list[Annotation] | None:
+        """The labels to train on, or None when the image is not trusted yet.
+
+        Only a human review or the auto-accept rule makes the annotations usable.
+        An empty list is a valid answer: it means a reviewed image with no objects.
+        """
+        if self.status in (ReviewStatus.REVIEWED, ReviewStatus.AUTO_ACCEPTED):
+            return list(self.annotations)
+        return None
+
+
+def image_id_for(uri: str) -> str:
+    """A stable id for an image, so importing the same file twice never duplicates it."""
+    return hashlib.sha1(uri.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
+
+
+def group_key(device: str, file_name: str) -> str:
+    """The key that keeps frames of one vehicle together.
+
+    Device images are named `YYYYMMDD_HHMMSS_micro_<plate>_<kind>.jpg`. The crop and the frame of
+    one detection, and repeat passes of the same plate on the same day, share a key, so they
+    always land on the same side of a train/validation split.
+    """
+    tokens = file_name.rsplit(".", 1)[0].split("_")
+    if len(tokens) >= 5 and tokens[0].isdigit():
+        return f"{device}/{tokens[0]}/{tokens[3]}"
+    return f"{device}/{file_name.rsplit('.', 1)[0]}"
