@@ -8,9 +8,9 @@ from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelStatus
 from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.registry import champion_of
 from anpr_core.tasks import TRUCK_FRONT
 from anpr_ml.handlers import Services
-from anpr_ml.registry import champion_of
 from anpr_ml.runner import run_job
 from pydantic import JsonValue
 from support import NOW, PLATE_ID, build_services

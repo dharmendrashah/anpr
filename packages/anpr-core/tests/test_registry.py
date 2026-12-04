@@ -2,8 +2,8 @@ import pytest
 from anpr_core.fakes import MemoryModelRepository, MemoryObjectStore
 from anpr_core.gate import Metrics
 from anpr_core.models import ModelRecord, ModelStatus
+from anpr_core.registry import champion_of, model_id_for, promote_if_better, register_model
 from anpr_core.tasks import PLATE, TRUCK_FRONT, Task
-from anpr_ml.registry import champion_of, model_id_for, promote_if_better, register_model
 
 PREFIX = "gs://hub/models/"
 NOW = "2026-12-04T12:00:00Z"

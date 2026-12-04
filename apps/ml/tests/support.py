@@ -12,9 +12,9 @@ from anpr_core.fakes import (
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelStatus
 from anpr_core.ports import Detector
+from anpr_core.registry import register_model
 from anpr_core.tasks import HUB_CLASSES, TASKS, Task
 from anpr_ml.handlers import Services
-from anpr_ml.registry import register_model
 from PIL import Image
 
 NOW = "2026-12-04T20:00:00Z"

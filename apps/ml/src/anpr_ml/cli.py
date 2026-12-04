@@ -12,13 +12,13 @@ from pathlib import Path
 
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelStatus
+from anpr_core.registry import register_model
 from anpr_core.tasks import get_task
 from anpr_gcp.compute import LaunchError
 from anpr_gcp.launch import Launcher, WorkerConfig, launch_with_fallback, worker_for
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from anpr_ml.handlers import Services
-from anpr_ml.registry import register_model
 from anpr_ml.runner import run_job
 from anpr_ml.wiring import CloudConfig, build_cloud_launcher, build_cloud_services
 
