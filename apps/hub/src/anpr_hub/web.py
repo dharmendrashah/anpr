@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from anpr_hub.api import Hub
 from anpr_hub.http import Request
 from flask import Flask, jsonify, request, send_from_directory
+from flask import Request as FlaskRequest
 from flask import Response as FlaskResponse
 
 MAX_BODY_BYTES = 1_000_000  # a review body is a few boxes; anything larger is a mistake
@@ -53,3 +55,14 @@ def create_app(hub: Hub, static_dir: Path | None = None) -> Flask:
             return reply
 
     return app
+
+
+def make_handler(app: Flask) -> Callable[[FlaskRequest], FlaskResponse]:
+    """Adapt the Flask app to Functions Framework, which wants a plain function of the request."""
+
+    def handler(incoming: FlaskRequest) -> FlaskResponse:
+        with app.request_context(incoming.environ):
+            response: FlaskResponse = app.full_dispatch_request()
+        return response
+
+    return handler

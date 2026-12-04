@@ -1,8 +1,7 @@
-"""Cloud Functions entry point (`--entry-point app`)."""
+"""Cloud Functions entry point (`--entry-point handler`)."""
 
 from __future__ import annotations
 
-from anpr_hub.wiring import create_app_from_environment
-from flask import Flask
+from anpr_hub.wiring import create_handler_from_environment
 
-app: Flask = create_app_from_environment()  # type: ignore[assignment]  # a Flask app by construction
+handler = create_handler_from_environment()

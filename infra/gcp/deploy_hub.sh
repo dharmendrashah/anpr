@@ -28,14 +28,14 @@ import os
 from pathlib import Path
 
 os.environ.setdefault("ANPR_STATIC_DIR", str(Path(__file__).parent / "static"))
-from anpr_hub.main import app  # noqa: E402,F401
+from anpr_hub.main import handler  # noqa: E402,F401
 PY
 
 if [ -d apps/web/dist ]; then cp -R apps/web/dist "$SRC/static"; fi
 
 gcloud functions deploy "$FUNCTION" \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime python311 \
-  --source "$SRC" --entry-point app --trigger-http --allow-unauthenticated \
+  --source "$SRC" --entry-point handler --trigger-http --allow-unauthenticated \
   --service-account "$API_SA" \
   --memory 512Mi --timeout 120s --max-instances 2 \
   --set-env-vars "ANPR_PROJECT=${PROJECT},ANPR_RELEASE=${RELEASE},ANPR_SERVICE_ACCOUNT=${API_SA}" \

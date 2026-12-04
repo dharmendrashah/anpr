@@ -1,7 +1,10 @@
 from pathlib import Path
 
 import pytest
-from anpr_hub.web import MAX_BODY_BYTES, create_app
+from anpr_hub.web import MAX_BODY_BYTES, create_app, make_handler
+from flask import Flask
+from flask import Response as FlaskResponse
+from flask import request as flask_request
 from flask.testing import FlaskClient
 from hub_support import TOKEN, build_hub
 
@@ -68,3 +71,22 @@ def test_without_a_static_folder_only_the_api_exists(tmp_path: Path) -> None:
     api_only = create_app(build_hub().hub).test_client()
     assert api_only.get("/").status_code == 404
     assert api_only.get("/api/health").status_code == 200
+
+
+def test_the_functions_framework_handler_serves_the_same_app(tmp_path: Path) -> None:
+    """Regression: Functions Framework refused a Flask app as the entry point (L15)."""
+    (tmp_path / "index.html").write_text("<html>app</html>")
+    handler = make_handler(create_app(build_hub().hub, tmp_path))
+    outer = Flask("functions-framework")  # what Functions Framework does with the function
+
+    @outer.route("/", defaults={"path": ""})
+    @outer.route("/<path:path>")
+    def view(path: str) -> FlaskResponse:
+        reply: FlaskResponse = handler(flask_request)
+        return reply
+
+    client = outer.test_client()
+    assert client.get("/api/health").get_json() == {"ok": True}
+    assert b"app" in client.get("/").data
+    assert client.get("/api/stats").status_code == 401
+    assert callable(handler)

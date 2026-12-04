@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import os
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,12 +14,14 @@ from anpr_gcp.clients import create_repositories, create_url_signer
 from anpr_gcp.compute import VmLauncher
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, worker_for
 from anpr_hub.api import Hub, HubDeps
-from anpr_hub.web import create_app
+from anpr_hub.web import create_app, make_handler
+from flask import Request as FlaskRequest
+from flask import Response as FlaskResponse
 
 _SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
-def create_app_from_environment() -> object:
+def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]:
     project = os.environ["ANPR_PROJECT"]
     database = os.environ.get("ANPR_DATABASE", "anpr-hub")
     bucket = os.environ.get("ANPR_BUCKET", f"anpr-hub-{project}")
@@ -56,4 +59,4 @@ def create_app_from_environment() -> object:
         )
     )
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))
-    return create_app(hub, static if static.is_dir() else None)
+    return make_handler(create_app(hub, static if static.is_dir() else None))
