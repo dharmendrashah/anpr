@@ -49,6 +49,15 @@ FUNCTION_CONDITION="expression=resource.name.startsWith('projects/${PROJECT}/loc
 SERVICE_CONDITION="expression=resource.name.startsWith('projects/${PROJECT}/locations/${REGION}/services/anpr-'),title=anpr-services-only"
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
   --role roles/cloudfunctions.developer --condition "$FUNCTION_CONDITION" --quiet >/dev/null
+# Asking for an upload link is checked against the folder of all functions, not one function,
+# so the name condition cannot cover it. A tiny custom role grants only that one permission.
+if ! exists gcloud iam roles describe anprFunctionUploader --project "$PROJECT"; then
+  gcloud iam roles create anprFunctionUploader --project "$PROJECT" \
+    --title "ANPR function source upload" \
+    --permissions cloudfunctions.functions.generateUploadUrl >/dev/null
+fi
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
+  --role "projects/${PROJECT}/roles/anprFunctionUploader" --condition=None --quiet >/dev/null
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
   --role roles/run.admin --condition "$SERVICE_CONDITION" --quiet >/dev/null
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
