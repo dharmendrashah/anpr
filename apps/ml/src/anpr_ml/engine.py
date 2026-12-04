@@ -7,6 +7,7 @@ imports Ultralytics.
 
 from __future__ import annotations
 
+import importlib
 import io
 import logging
 from collections.abc import Mapping, Sequence
@@ -232,6 +233,6 @@ def evaluate_model(
 
 def load_yolo(weights: Path) -> object:
     """Load a YOLO model. The only place that imports Ultralytics (a heavy import)."""
-    from ultralytics import YOLO  # type: ignore[attr-defined]  # exported without __all__
-
-    return YOLO(str(weights))
+    module = importlib.import_module("ultralytics")
+    model: object = module.YOLO(str(weights))
+    return model

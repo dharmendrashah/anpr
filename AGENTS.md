@@ -47,7 +47,7 @@ Read this file, `.docs/00-current-scope-and-decisions.md` and `.docs/overnight-s
 ## Git and delivery
 
 - Small commits, conventional messages (`feat:`, `fix:`, `test:`, `docs:`, `ci:`, `chore:`), tests in the same commit.
-- Run the local checks before every push. Push to `main` only with green checks. CI repeats them.
+- Run `./scripts/check.sh` before every push: it runs the same steps as CI in a clean environment. Push to `main` only when it passes. CI repeats it.
 - Never commit `.creds/`, `.data/`, model weights, datasets, `.env` files or any secret.
 
 ## Cloud rules (project `lh-jss`)
