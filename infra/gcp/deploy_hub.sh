@@ -20,6 +20,9 @@ cp dist/anpr_core-*.whl dist/anpr_gcp-*.whl "$SRC/wheels/"
 uv build --package anpr-hub --wheel --out-dir "$SRC/wheels" >/dev/null
 
 {
+  # The build caches the install step by the content of this file. The wheels keep the same file
+  # names between releases, so without this line a deploy can silently keep the old code.
+  echo "# release ${RELEASE}"
   for wheel in "$SRC"/wheels/*.whl; do echo "./wheels/$(basename "$wheel")"; done
   echo "google-cloud-storage>=2.16"
   echo "google-cloud-firestore>=2.16"
