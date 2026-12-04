@@ -51,6 +51,13 @@ gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEP
   --role roles/cloudfunctions.developer --condition "$FUNCTION_CONDITION" --quiet >/dev/null
 # Asking for an upload link is checked against the folder of all functions, not one function,
 # so the name condition cannot cover it. A tiny custom role grants only that one permission.
+# `gcloud functions deploy` also reads the project record to learn its number.
+if ! exists gcloud iam roles describe anprProjectReader --project "$PROJECT"; then
+  gcloud iam roles create anprProjectReader --project "$PROJECT" \
+    --title "ANPR read the project record" --permissions resourcemanager.projects.get >/dev/null
+fi
+gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
+  --role "projects/${PROJECT}/roles/anprProjectReader" --condition=None --quiet >/dev/null
 if ! exists gcloud iam roles describe anprFunctionUploader --project "$PROJECT"; then
   gcloud iam roles create anprFunctionUploader --project "$PROJECT" \
     --title "ANPR function source upload" \
