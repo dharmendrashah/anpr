@@ -190,6 +190,12 @@ class Hub:
     def _require_token(self, headers: Mapping[str, str]) -> None:
         provided = headers.get("authorization", "").removeprefix("Bearer ").strip()
         if not hmac.compare_digest(provided.encode(), self._deps.token.encode()):
+            logger.warning(
+                "rejected request: authorization header present=%s, token length=%d (expected %d)",
+                "authorization" in headers,
+                len(provided),
+                len(self._deps.token),
+            )
             raise HttpError(401, "missing or wrong token")
 
     # --- images -------------------------------------------------------------------------
