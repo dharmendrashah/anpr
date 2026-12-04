@@ -54,7 +54,7 @@ def build_hub() -> World:
         if current.launch_error is not None:
             raise current.launch_error
         current.launched.append(job.id)
-        return "asia-south1-b"
+        return "g2-standard-4 in asia-south1-b"
 
     deps = HubDeps(
         records=records,

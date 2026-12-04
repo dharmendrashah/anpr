@@ -48,6 +48,7 @@ class VmSpec:
     project: str
     zone: str
     machine_type: str
+    accelerator: str | None  # for example nvidia-tesla-t4; the L4 comes with its machine type
     image: str  # for example projects/deeplearning-platform-release/global/images/family/...
     disk_gb: int
     service_account: str
@@ -65,9 +66,15 @@ class VmSpec:
 def build_instance_body(spec: VmSpec) -> dict[str, object]:
     """The request body: spot, deleted when it stops, killed after `max_run_hours` at the latest."""
     zone = f"zones/{spec.zone}"
+    accelerators: list[dict[str, object]] = (
+        [{"acceleratorType": f"{zone}/acceleratorTypes/{spec.accelerator}", "acceleratorCount": 1}]
+        if spec.accelerator
+        else []
+    )
     return {
         "name": spec.name,
         "machineType": f"{zone}/machineTypes/{spec.machine_type}",
+        "guestAccelerators": accelerators,
         "disks": [
             {
                 "boot": True,

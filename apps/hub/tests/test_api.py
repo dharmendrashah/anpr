@@ -203,7 +203,7 @@ def test_creating_a_job_validates_saves_and_launches_a_worker(world: World) -> N
     assert (saved.kind, saved.status, saved.created_at) == (JobKind.TRAIN, JobStatus.QUEUED, NOW)
     assert saved.params["epochs"] == 5
     assert saved.params["device"] == "0"  # defaults are written down explicitly
-    assert response.body["zone"] == "asia-south1-b"  # type: ignore[index]
+    assert response.body["worker"] == "g2-standard-4 in asia-south1-b"  # type: ignore[index]
 
 
 @pytest.mark.parametrize(

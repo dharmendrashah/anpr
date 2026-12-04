@@ -16,6 +16,7 @@ def _spec(**changes: object) -> VmSpec:
         "project": "lh-jss",
         "zone": "asia-south1-b",
         "machine_type": "g2-standard-4",
+        "accelerator": None,
         "image": "projects/p/global/images/family/f",
         "disk_gb": 100,
         "service_account": "anpr-trainer@lh-jss.iam.gserviceaccount.com",
@@ -35,6 +36,17 @@ def test_the_vm_is_spot_deleted_on_stop_and_killed_after_the_maximum_time() -> N
         "automaticRestart": False,
         "maxRunDuration": {"seconds": "9000"},
     }
+
+
+def test_an_accelerator_is_attached_only_when_asked_for() -> None:
+    assert build_instance_body(_spec())["guestAccelerators"] == []
+    body = build_instance_body(_spec(accelerator="nvidia-tesla-t4"))
+    assert body["guestAccelerators"] == [
+        {
+            "acceleratorType": "zones/asia-south1-b/acceleratorTypes/nvidia-tesla-t4",
+            "acceleratorCount": 1,
+        }
+    ]
 
 
 def test_the_body_uses_the_zone_machine_image_account_and_labels() -> None:

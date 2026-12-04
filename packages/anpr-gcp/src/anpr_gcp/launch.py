@@ -23,20 +23,34 @@ class Launcher(Protocol):
 
 
 @dataclass(frozen=True)
+class Shape:
+    """A machine type, with a separate accelerator when the type does not include the GPU."""
+
+    machine_type: str
+    accelerator: str | None = None
+
+
+# Spot GPUs run out. These are tried in order, in every zone: L4 first, then T4.
+GPU_SHAPES = (
+    Shape("g2-standard-4"),
+    Shape("n1-standard-8", "nvidia-tesla-t4"),
+)
+CPU_SHAPES = (Shape("e2-standard-4"),)
+
+
+@dataclass(frozen=True)
 class WorkerConfig:
     project: str
     database: str
     bucket: str
     release: str
     zones: tuple[str, ...] = ("asia-south1-b", "asia-south1-a")  # tried in order
-    machine_type: str = "g2-standard-4"  # one L4 GPU
-    gpu: bool = True
+    shapes: tuple[Shape, ...] = GPU_SHAPES
     disk_gb: int = 100
     max_run_hours: float = 4.0
     image: str = DEFAULT_IMAGE
 
 
-CPU_MACHINE_TYPE = "e2-standard-4"
 _NEEDS_GPU = {JobKind.PRELABEL, JobKind.TRAIN}
 
 
@@ -44,7 +58,7 @@ def worker_for(kind: JobKind, base: WorkerConfig) -> WorkerConfig:
     """Jobs that only move data (ingest) run on a cheap CPU VM; the rest need the GPU."""
     if kind in _NEEDS_GPU:
         return base
-    return replace(base, machine_type=CPU_MACHINE_TYPE, gpu=False)
+    return replace(base, shapes=CPU_SHAPES)
 
 
 def vm_name_for(job_id: str) -> str:
@@ -53,12 +67,13 @@ def vm_name_for(job_id: str) -> str:
     return f"{NAME_PREFIX}job-{job_id}"
 
 
-def build_spec(job_id: str, config: WorkerConfig, zone: str) -> VmSpec:
+def build_spec(job_id: str, config: WorkerConfig, shape: Shape, zone: str) -> VmSpec:
     return VmSpec(
         name=vm_name_for(job_id),
         project=config.project,
         zone=zone,
-        machine_type=config.machine_type,
+        machine_type=shape.machine_type,
+        accelerator=shape.accelerator,
         image=config.image,
         disk_gb=config.disk_gb,
         service_account=f"anpr-trainer@{config.project}.iam.gserviceaccount.com",
@@ -69,7 +84,7 @@ def build_spec(job_id: str, config: WorkerConfig, zone: str) -> VmSpec:
             bucket=config.bucket,
             release=config.release,
             zone=zone,
-            wait_for_gpu=config.gpu,
+            wait_for_gpu=shape.machine_type != CPU_SHAPES[0].machine_type,
         ),
         max_run_hours=config.max_run_hours,
         labels={"anpr-job": job_id},
@@ -77,15 +92,16 @@ def build_spec(job_id: str, config: WorkerConfig, zone: str) -> VmSpec:
 
 
 def launch_with_fallback(launcher: Launcher, job_id: str, config: WorkerConfig) -> str:
-    """Start the worker in the first zone that has room. Returns the zone used."""
+    """Start the worker on the first machine shape and zone that has room. Returns "shape zone"."""
     reasons: list[str] = []
-    for zone in config.zones:
-        try:
-            launcher.launch(build_spec(job_id, config, zone))
-        except LaunchError as error:
-            if not error.is_capacity_problem:
-                raise
-            reasons.append(f"{zone}: {error}")
-            continue
-        return zone
-    raise LaunchError("no zone has capacity: " + "; ".join(reasons))
+    for shape in config.shapes:
+        for zone in config.zones:
+            try:
+                launcher.launch(build_spec(job_id, config, shape, zone))
+            except LaunchError as error:
+                if not error.is_capacity_problem:
+                    raise
+                reasons.append(f"{shape.machine_type} in {zone}: {error}")
+                continue
+            return f"{shape.machine_type} in {zone}"
+    raise LaunchError("no capacity anywhere: " + "; ".join(reasons))

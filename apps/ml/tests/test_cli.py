@@ -170,7 +170,7 @@ def test_launch_starts_a_worker_for_a_queued_job(
         launcher=launcher,
     )
     assert code == 0
-    assert out == "launched anpr-job-j1 in asia-south1-b"
+    assert out == "launched anpr-job-j1 on e2-standard-4 in asia-south1-b"
     [spec] = launcher.specs
     assert spec.name == "anpr-job-j1"
     assert spec.max_run_hours == 2.0

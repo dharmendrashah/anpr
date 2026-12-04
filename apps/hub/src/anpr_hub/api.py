@@ -74,7 +74,7 @@ class HubDeps:
     models: ModelRepository
     jobs: JobRepository
     signer: UrlSigner
-    launch: Callable[[JobRecord], str]  # starts the worker; returns the zone it started in
+    launch: Callable[[JobRecord], str]  # starts the worker; returns where it started
     clock: Callable[[], str]
     new_id: Callable[[], str]
     token: str
@@ -231,7 +231,7 @@ class Hub:
         )
         self._deps.jobs.save(job)
         try:
-            zone = self._deps.launch(job)
+            worker = self._deps.launch(job)
         except (LaunchError, ValueError) as error:
             logger.warning("could not start a worker for job %s: %s", job.id, error)
             failed = job.model_copy(
@@ -243,7 +243,7 @@ class Hub:
             )
             self._deps.jobs.save(failed)
             return Response(502, {"error": str(error), "job": failed.model_dump(mode="json")})
-        return Response(201, {"job": job.model_dump(mode="json"), "zone": zone})
+        return Response(201, {"job": job.model_dump(mode="json"), "worker": worker})
 
     # --- models and stats ---------------------------------------------------------------
 

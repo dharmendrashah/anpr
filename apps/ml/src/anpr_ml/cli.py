@@ -147,6 +147,6 @@ def _launch(services: Services, launcher: Launcher, worker: WorkerConfig, job_id
         raise KeyError(f"unknown job {job_id!r}")
     if job.status is not JobStatus.QUEUED:
         raise ValueError(f"job {job_id!r} is {job.status.value}; only queued jobs can be launched")
-    zone = launch_with_fallback(launcher, job_id, worker_for(job.kind, worker))
-    sys.stdout.write(f"launched anpr-job-{job_id} in {zone}\n")
+    where = launch_with_fallback(launcher, job_id, worker_for(job.kind, worker))
+    sys.stdout.write(f"launched anpr-job-{job_id} on {where}\n")
     return 0
