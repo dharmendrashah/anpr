@@ -51,6 +51,12 @@ gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEP
   --role roles/cloudfunctions.developer --condition "$FUNCTION_CONDITION" --quiet >/dev/null
 # Asking for an upload link is checked against the folder of all functions, not one function,
 # so the name condition cannot cover it. A tiny custom role grants only that one permission.
+# `gcloud functions deploy` checks which services are on and which account builds the source.
+for role in roles/serviceusage.serviceUsageViewer roles/cloudbuild.builds.editor; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
+    --role "$role" --condition=None --quiet >/dev/null
+done
+
 # `gcloud functions deploy` also reads the project record to learn its number.
 if ! exists gcloud iam roles describe anprProjectReader --project "$PROJECT"; then
   gcloud iam roles create anprProjectReader --project "$PROJECT" \
