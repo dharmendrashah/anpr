@@ -23,6 +23,8 @@ This folder is the single source of truth for what we are building and why. Read
 | 13 | [Existing systems and integration](13-existing-systems-and-integration.md) | The existing detect service, hardware controller, backend, models and credentials, and how the new design connects to them |
 | 14 | [Docker and deployment](14-docker-and-deployment.md) | Images, Compose files, secrets, builds and releases for every app |
 
+**Start here for the running system:** [15 Training hub runbook](15-training-hub-runbook.md).
+
 ## Diagrams
 
 All diagrams are in one draw.io file: [`anpr-model-design.drawio`](anpr-model-design.drawio). Open it at app.diagrams.net or in the draw.io desktop app.

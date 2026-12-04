@@ -39,7 +39,7 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 - [x] T5 `apps/web`: React/Vite/Tailwind dashboard: review queue with box editor (draw, move, resize, accept, unusable, golden), overview, training and models. 47 vitest tests. Types generated from the Python models (`tools/export_schema.py` + `pnpm gen:types`), staleness checked in CI.
 - [x] T3b/T6 CI/CD: CI has python and web jobs; deploy workflow with Workload Identity Federation works (`infra/gcp/github_wif.sh`).
 - [x] T7 Real end-to-end run: baselines registered, 2,643 frames ingested, pre-labelled, dataset built, plate model trained on a spot T4, registered as candidate. Still open: truck_front training, and a measured comparison (needs the golden set).
-- [ ] T8 Documentation updates
+- [x] T8 Documentation: `.docs/15-training-hub-runbook.md` (as-built runbook), lessons L1-L18
 
 ## Running now
 
