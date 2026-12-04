@@ -111,7 +111,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
       : null;
 
   return (
-    <div className="relative select-none">
+    <div className="relative select-none bg-black">
       <img src={imageUrl} alt="vehicle frame" className="block w-full" draggable={false} />
       <svg
         ref={surface}

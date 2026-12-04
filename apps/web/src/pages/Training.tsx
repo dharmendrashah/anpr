@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { JobBody, JobRecord, ModelRecord } from "../api/types.gen";
 import { useApi } from "../ApiContext";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Play } from "lucide-react";
 
 const TASKS = ["plate", "truck_front"] as const;
 type Kind = JobBody["kind"];
@@ -67,99 +75,157 @@ export function Training() {
     await load();
   };
 
+  const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const statusVariant = (status: string) =>
+    status === "succeeded" || status === "champion" ? "default" : status === "failed" ? "destructive" : "secondary";
+
   return (
-    <div className="space-y-8">
-      {error && <p role="alert" className="rounded bg-red-900/60 p-2 text-sm text-red-100">{error}</p>}
-      {notice && <p role="status" className="rounded bg-slate-800 p-2 text-sm">{notice}</p>}
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Training</h2>
+        <p className="text-sm text-muted-foreground">Start jobs on a cloud GPU and promote models that prove better.</p>
+      </div>
 
-      <section>
-        <h2 className="mb-2 text-lg font-medium">Start a job</h2>
-        <form onSubmit={start} className="flex flex-wrap items-end gap-3 text-sm">
-          <label>
-            <span className="mb-1 block text-slate-400">Kind</span>
-            <select className="rounded bg-slate-800 p-2" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-              <option value="train">Train a model</option>
-              <option value="prelabel">AI pre-label images</option>
-              <option value="ingest">Import images</option>
-            </select>
-          </label>
-          {kind === "train" && (
-            <>
-              <label>
-                <span className="mb-1 block text-slate-400">Task</span>
-                <select className="rounded bg-slate-800 p-2" value={form.task} onChange={(e) => setForm({ ...form, task: e.target.value })}>
-                  {TASKS.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="mb-1 block text-slate-400">Epochs</span>
-                <input className="w-20 rounded bg-slate-800 p-2" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...form, epochs: Number(e.target.value) })} />
-              </label>
-            </>
-          )}
-          {kind === "prelabel" && (
-            <label>
-              <span className="mb-1 block text-slate-400">Auto-accept above confidence</span>
-              <input className="w-24 rounded bg-slate-800 p-2" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...form, confidence: Number(e.target.value) })} />
-            </label>
-          )}
-          {kind === "ingest" && (
-            <label>
-              <span className="mb-1 block text-slate-400">Folder</span>
-              <input className="w-96 rounded bg-slate-800 p-2" value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
-            </label>
-          )}
-          <button className="rounded bg-emerald-600 px-4 py-2 font-medium" type="submit">Start</button>
-        </form>
-      </section>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {notice && (
+        <div role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+          {notice}
+        </div>
+      )}
 
-      <section>
-        <h2 className="mb-2 text-lg font-medium">Jobs</h2>
-        <table className="w-full text-left text-sm">
-          <thead className="text-slate-400">
-            <tr><th>Id</th><th>Kind</th><th>Status</th><th>Started</th><th>Result</th></tr>
-          </thead>
-          <tbody>
-            {jobs.map((job) => (
-              <tr key={job.id} className="border-t border-slate-800 align-top">
-                <td className="font-mono">{job.id}</td>
-                <td>{job.kind}</td>
-                <td>{job.status}</td>
-                <td>{job.started_at ?? job.created_at}</td>
-                <td className="text-xs text-slate-400">{job.message || JSON.stringify(job.result)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Start a job</CardTitle>
+          <CardDescription>One job runs at a time. Workers are spot VMs that delete themselves.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={start} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
+            <div className="space-y-2">
+              <Label htmlFor="kind">Kind</Label>
+              <select id="kind" className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+                <option value="train">Train a model</option>
+                <option value="prelabel">AI pre-label images</option>
+                <option value="ingest">Import images</option>
+              </select>
+            </div>
+            {kind === "train" && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="task">Task</Label>
+                  <select id="task" className={field} value={form.task} onChange={(e) => setForm({ ...form, task: e.target.value })}>
+                    {TASKS.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="epochs">Epochs</Label>
+                  <Input id="epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...form, epochs: Number(e.target.value) })} />
+                </div>
+              </>
+            )}
+            {kind === "prelabel" && (
+              <div className="space-y-2">
+                <Label htmlFor="confidence">Auto-accept above confidence</Label>
+                <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...form, confidence: Number(e.target.value) })} />
+              </div>
+            )}
+            {kind === "ingest" && (
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="prefix">Folder</Label>
+                <Input id="prefix" value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
+              </div>
+            )}
+            <Button type="submit">
+              <Play /> Start
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
-      <section>
-        <h2 className="mb-2 text-lg font-medium">Models</h2>
-        <table className="w-full text-left text-sm">
-          <thead className="text-slate-400">
-            <tr><th>Id</th><th>Task</th><th>Status</th><th>mAP50-95</th><th></th></tr>
-          </thead>
-          <tbody>
-            {models.map((model) => (
-              <tr key={model.id} className="border-t border-slate-800">
-                <td className="font-mono">{model.id}</td>
-                <td>{model.task}</td>
-                <td>{model.status}</td>
-                <td>{model.metrics ? model.metrics.map50_95.toFixed(3) : "—"}</td>
-                <td>
-                  {model.status === "candidate" && (
-                    <button type="button" className="rounded bg-slate-800 px-2 py-1" onClick={() => void promote(model.id)}>
-                      Promote
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Jobs</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Id</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Started</TableHead>
+                <TableHead>Result</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {jobs.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    No jobs yet.
+                  </TableCell>
+                </TableRow>
+              )}
+              {jobs.map((job) => (
+                <TableRow key={job.id}>
+                  <TableCell className="font-mono text-xs">{job.id}</TableCell>
+                  <TableCell>{job.kind}</TableCell>
+                  <TableCell>
+                    <Badge variant={statusVariant(job.status)}>{job.status}</Badge>
+                  </TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell">{job.started_at ?? job.created_at}</TableCell>
+                  <TableCell className="max-w-xs whitespace-normal break-words text-xs text-muted-foreground">
+                    {job.message || JSON.stringify(job.result)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Models</CardTitle>
+          <CardDescription>A candidate can be promoted only when it beats the champion on the golden set.</CardDescription>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Id</TableHead>
+                <TableHead className="hidden sm:table-cell">Task</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">mAP50-95</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {models.map((model) => (
+                <TableRow key={model.id}>
+                  <TableCell className="font-mono text-xs">{model.id}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{model.task}</TableCell>
+                  <TableCell>
+                    <Badge variant={statusVariant(model.status)}>{model.status}</Badge>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">{model.metrics ? model.metrics.map50_95.toFixed(3) : "—"}</TableCell>
+                  <TableCell className="text-right">
+                    {model.status === "candidate" && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
+                        Promote
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   );
 }

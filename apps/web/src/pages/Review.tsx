@@ -4,6 +4,12 @@ import type { ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "../components/BoxEditor";
 import { startingBoxes, toReviewBody } from "../lib/review";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Check, SkipForward, Star, Trash2, Ban } from "lucide-react";
 
 const QUEUES = [
   { value: "proposed", label: "To review (least sure first)" },
@@ -114,32 +120,21 @@ export function Review() {
     }
   };
 
+  const nativeSelect =
+    "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-      <section>
-        {current ? (
-          <BoxEditor
-            imageUrl={current.url}
-            boxes={boxes}
-            selected={selected}
-            drawClass={drawClass}
-            onChange={setBoxes}
-            onSelect={setSelected}
-          />
-        ) : (
-          <p className="rounded border border-dashed border-slate-600 p-10 text-center text-slate-400">
-            {loading ? "Loading…" : "Nothing in this queue."}
+    <div className="flex flex-col gap-4 pb-24 lg:pb-0">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Review images</h2>
+          <p className="text-sm text-muted-foreground">
+            Check the boxes the AI drew. Fix them if needed, then accept.
           </p>
-        )}
-      </section>
-      <aside className="space-y-4">
-        <label className="block text-sm">
-          <span className="mb-1 block text-slate-400">Queue</span>
-          <select
-            className="w-full rounded bg-slate-800 p-2"
-            value={queue}
-            onChange={(e) => setQueue(e.target.value)}
-          >
+        </div>
+        <label className="block w-full text-sm sm:w-72">
+          <span className="mb-1 block font-medium">Queue</span>
+          <select className={nativeSelect} value={queue} onChange={(e) => setQueue(e.target.value)}>
             {QUEUES.map((q) => (
               <option key={q.value} value={q.value}>
                 {q.label}
@@ -147,85 +142,134 @@ export function Review() {
             ))}
           </select>
         </label>
-        <p className="text-sm text-slate-400">{total} images in this queue</p>
-        {error && (
-          <p role="alert" className="rounded bg-red-900/60 p-2 text-sm text-red-100">
-            {error}
-          </p>
-        )}
-        {current && (
-          <>
-            <p className="break-all text-xs text-slate-500">
-              {current.device} · {current.id} · {current.status}
-            </p>
-            <fieldset>
-              <legend className="mb-1 text-sm text-slate-400">New box class (keys 1–{HUB_CLASSES.length})</legend>
-              <div className="flex gap-2">
-                {HUB_CLASSES.map((name, id) => (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={drawClass === id}
-                    onClick={() => setDrawClass(id)}
-                    className={`rounded px-3 py-1 text-sm ${drawClass === id ? "bg-slate-200 text-slate-900" : "bg-slate-800"}`}
-                  >
-                    <span style={{ color: colorOf(id) }}>■</span> {name}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            {selected !== null && boxes[selected] && (
-              <div className="flex items-center gap-2 text-sm">
-                <span>Selected box:</span>
-                <select
-                  aria-label="Class of the selected box"
-                  className="rounded bg-slate-800 p-1"
-                  value={boxes[selected].classId}
-                  onChange={(e) =>
-                    setBoxes(
-                      boxes.map((box, i) => (i === selected ? { ...box, classId: Number(e.target.value), origin: "human" } : box)),
-                    )
-                  }
-                >
-                  {HUB_CLASSES.map((name, id) => (
-                    <option key={name} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" onClick={removeSelected} className="rounded bg-slate-800 px-2 py-1">
-                  Delete
-                </button>
-              </div>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <Card className="overflow-hidden py-0">
+          {current ? (
+            <BoxEditor
+              imageUrl={current.url}
+              boxes={boxes}
+              selected={selected}
+              drawClass={drawClass}
+              onChange={setBoxes}
+              onSelect={setSelected}
+            />
+          ) : loading ? (
+            <Skeleton className="aspect-video w-full" />
+          ) : (
+            <CardContent className="py-16 text-center text-muted-foreground">
+              Nothing in this queue.
+            </CardContent>
+          )}
+        </Card>
+
+        <div className="flex flex-col gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">This queue</CardTitle>
+              <CardDescription>{total} images in this queue</CardDescription>
+            </CardHeader>
+            {current && (
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{current.device}</Badge>
+                  <Badge variant="outline">{current.status.replace("_", " ")}</Badge>
+                  {current.golden && <Badge>golden</Badge>}
+                </div>
+                <p className="break-all font-mono text-xs text-muted-foreground">{current.id}</p>
+              </CardContent>
             )}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void finish(false)}
-                className="rounded bg-emerald-600 px-4 py-2 font-medium disabled:opacity-50"
-              >
-                Accept ↵
-              </button>
-              <button type="button" onClick={skip} className="rounded bg-slate-800 px-3 py-2">
-                Skip (s)
-              </button>
-              <button type="button" disabled={busy} onClick={() => void finish(true)} className="rounded bg-slate-800 px-3 py-2 disabled:opacity-50">
-                Unusable (u)
-              </button>
-              {current.status === "reviewed" && (
-                <button type="button" onClick={() => void toggleGolden()} className="rounded bg-amber-600 px-3 py-2">
-                  {current.golden ? "Remove from golden set" : "Add to golden set"}
-                </button>
-              )}
-            </div>
-            <p className="text-xs text-slate-500">
-              Dashed boxes are the AI's. Drag on empty space to draw, drag a box to move it, drag a corner of the
-              selected box to resize. Boxes you touch count as yours.
-            </p>
-          </>
-        )}
-      </aside>
+          </Card>
+
+          {current && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Boxes</CardTitle>
+                <CardDescription>
+                  Dashed boxes are the AI's. Drag on the photo to draw, drag a box to move it, drag a
+                  corner of the selected box to resize. Boxes you touch count as yours.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <fieldset>
+                  <legend className="mb-2 text-sm font-medium">
+                    New box class <span className="hidden text-muted-foreground lg:inline">(keys 1–{HUB_CLASSES.length})</span>
+                  </legend>
+                  <div className="flex gap-2">
+                    {HUB_CLASSES.map((name, id) => (
+                      <Button
+                        key={name}
+                        type="button"
+                        size="sm"
+                        variant={drawClass === id ? "default" : "outline"}
+                        aria-pressed={drawClass === id}
+                        onClick={() => setDrawClass(id)}
+                      >
+                        <span style={{ color: colorOf(id) }}>■</span> {name}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+                {selected !== null && boxes[selected] && (
+                  <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+                    <span className="shrink-0">Selected box</span>
+                    <select
+                      aria-label="Class of the selected box"
+                      className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                      value={boxes[selected].classId}
+                      onChange={(e) =>
+                        setBoxes(
+                          boxes.map((box, i) =>
+                            i === selected ? { ...box, classId: Number(e.target.value), origin: "human" } : box,
+                          ),
+                        )
+                      }
+                    >
+                      {HUB_CLASSES.map((name, id) => (
+                        <option key={name} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <Button type="button" size="icon" variant="outline" onClick={removeSelected} aria-label="Delete box">
+                      <Trash2 />
+                    </Button>
+                  </div>
+                )}
+                {current.status === "reviewed" && (
+                  <Button type="button" variant="outline" className="w-full" onClick={() => void toggleGolden()}>
+                    <Star />
+                    {current.golden ? "Remove from golden set" : "Add to golden set"}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {current && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+          <div className="mx-auto flex max-w-screen-2xl gap-2">
+            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy} onClick={() => void finish(false)}>
+              <Check /> Accept <span className="hidden lg:inline">↵</span>
+            </Button>
+            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
+              <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
+            </Button>
+            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>
+              <Ban /> Unusable <span className="hidden lg:inline">(u)</span>
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

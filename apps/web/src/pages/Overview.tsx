@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
+import { ArrowRight, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
 import type { Stats } from "../api/types.gen";
 import { useApi } from "../ApiContext";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export function Overview() {
+const GOLDEN_TARGET = 200;
+
+export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const api = useApi();
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -11,51 +20,148 @@ export function Overview() {
     api.stats().then(setStats, (e: unknown) => setError(e instanceof Error ? e.message : "failed"));
   }, [api]);
 
-  if (error) return <p role="alert" className="text-red-300">{error}</p>;
-  if (!stats) return <p className="text-slate-400">Loading…</p>;
+  if (error) {
+    return (
+      <Alert variant="destructive" role="alert">
+        <AlertDescription>{error}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (!stats) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((n) => (
+          <Skeleton key={n} className="h-32" />
+        ))}
+      </div>
+    );
+  }
 
   const { images, champions } = stats;
+  const status = images.by_status;
+  const waiting = status["proposed"] ?? 0;
+  const trusted = (status["auto_accepted"] ?? 0) + (status["reviewed"] ?? 0);
+  const reviewed = status["reviewed"] ?? 0;
+  const goldenPercent = Math.min(100, Math.round((images.golden / GOLDEN_TARGET) * 100));
+
   return (
     <div className="space-y-6">
-      <section>
-        <h2 className="mb-2 text-lg font-medium">Images</h2>
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Tile label="Total" value={images.total} />
-          <Tile label="Golden (human-checked test set)" value={images.golden} />
-          <Tile label="AI audit waiting" value={images.audit_pending} />
-          {Object.entries(images.by_status).map(([status, count]) => (
-            <Tile key={status} label={status.replace("_", " ")} value={count} />
-          ))}
-        </dl>
-        {images.golden === 0 && (
-          <p className="mt-3 rounded bg-amber-900/50 p-3 text-sm text-amber-100">
-            No golden set yet. Review images and add some to the golden set: no model can be promoted
-            to champion without it.
-          </p>
-        )}
-      </section>
-      <section>
-        <h2 className="mb-2 text-lg font-medium">Champion models</h2>
-        <ul className="space-y-1 text-sm">
-          {Object.entries(champions).map(([task, champion]) => (
-            <li key={task}>
-              <strong>{task}</strong>:{" "}
-              {champion
-                ? `${champion.id}${champion.map50_95 === null ? " (not measured on the golden set)" : ` (mAP50-95 ${champion.map50_95.toFixed(3)})`}`
-                : "none"}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Overview</h2>
+        <p className="text-sm text-muted-foreground">Where the data and the models stand right now.</p>
+      </div>
+
+      {images.golden === 0 ? (
+        <Alert>
+          <CircleAlert />
+          <AlertTitle>No golden set yet</AlertTitle>
+          <AlertDescription>
+            Review images and add some to the golden set. No model can be promoted to champion without it.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat icon={<Images className="size-4" />} label="Images" value={images.total} note="in the hub" />
+        <Stat icon={<Sparkles className="size-4" />} label="Trusted for training" value={trusted} note="reviewed or auto-accepted" />
+        <Stat icon={<ClipboardList className="size-4" />} label="Waiting for you" value={waiting} note="AI is not sure" highlight={waiting > 0} />
+        <Stat icon={<ShieldCheck className="size-4" />} label="Golden set" value={images.golden} note={`target ${GOLDEN_TARGET}`} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">What to do next</CardTitle>
+            <CardDescription>A person's review is what makes the models better.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <div className="mb-1 flex justify-between text-sm">
+                <span>Golden set progress</span>
+                <span className="text-muted-foreground">
+                  {images.golden} / {GOLDEN_TARGET}
+                </span>
+              </div>
+              <Progress value={goldenPercent} />
+            </div>
+            <ul className="space-y-2 text-sm">
+              <Step done={waiting === 0} text={`Review the ${waiting} images the AI was unsure about`} />
+              <Step done={images.audit_pending === 0} text={`Check ${images.audit_pending} auto-accepted images (AI audit)`} />
+              <Step done={images.golden >= GOLDEN_TARGET} text={`Add about ${GOLDEN_TARGET} reviewed images to the golden set (${reviewed} reviewed so far)`} />
+              <Step done={false} text="Train again, then promote a model that beats the champion" />
+            </ul>
+            {onGoToReview && (
+              <Button onClick={onGoToReview}>
+                Start reviewing <ArrowRight />
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Champion models</CardTitle>
+            <CardDescription>The models used today, one per task.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Object.entries(champions).map(([task, champion]) => (
+              <div key={task} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">{task.replace("_", " ")}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">{champion ? champion.id : "none"}</p>
+                </div>
+                {champion === null ? (
+                  <Badge variant="destructive">no champion</Badge>
+                ) : champion.map50_95 === null ? (
+                  <Badge variant="outline">not measured</Badge>
+                ) : (
+                  <Badge>mAP50-95 {champion.map50_95.toFixed(3)}</Badge>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
 
-function Tile({ label, value }: { label: string; value: number }) {
+function Stat({
+  icon,
+  label,
+  value,
+  note,
+  highlight = false,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  note: string;
+  highlight?: boolean;
+}) {
   return (
-    <div className="rounded bg-slate-800 p-3">
-      <dt className="text-xs capitalize text-slate-400">{label}</dt>
-      <dd className="text-2xl font-semibold">{value}</dd>
-    </div>
+    <Card className={highlight ? "border-primary/40" : undefined}>
+      <CardHeader className="pb-2">
+        <CardDescription className="flex items-center gap-2">
+          {icon}
+          {label}
+        </CardDescription>
+        <CardTitle className="text-3xl tabular-nums">{value.toLocaleString()}</CardTitle>
+      </CardHeader>
+      <CardContent className="text-xs text-muted-foreground">{note}</CardContent>
+    </Card>
+  );
+}
+
+function Step({ done, text }: { done: boolean; text: string }) {
+  return (
+    <li className="flex items-start gap-2">
+      {done ? (
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
+      ) : (
+        <span className="mt-0.5 size-4 shrink-0 rounded-full border-2 border-muted-foreground/40" />
+      )}
+      <span className={done ? "text-muted-foreground line-through" : undefined}>{text}</span>
+    </li>
   );
 }
