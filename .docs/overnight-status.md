@@ -29,7 +29,7 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 ## Plan
 
 - [x] T0 Rules: `AGENTS.md`, `.docs/lessons-learned.md`, this file
-- [ ] T1 Python workspace + `packages/anpr-core` (pure domain with tests): boxes, YOLO label format, splits without leakage, triage, auto-accept rule, promotion gate
+- [x] T1 Python workspace + `packages/anpr-core` (pure domain with tests): boxes, YOLO label format, splits without leakage, triage, auto-accept rule, promotion gate. 80 tests, 100% coverage on core, ruff and mypy strict clean. Pushed (commit 11cbe6e); CI queued.
 - [ ] T2 `apps/ml`: Ultralytics adapters (pre-label, export dataset, train, evaluate) behind interfaces, CLI, tests with fakes, local CPU smoke test on real images
 - [ ] T3 GCP bootstrap script (idempotent) and run it: bucket, Firestore, service accounts, secret, Workload Identity for GitHub
 - [ ] T4 `apps/hub`: HTTP API (Cloud Function) with Firestore and GCS adapters, tests with fakes, deploy
