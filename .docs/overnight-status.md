@@ -47,7 +47,9 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 
 Cloud jobs (T7):
 - ingest `f2522fd80628`: succeeded (2,643 frames added, 1 unreadable image skipped), CPU VM e2-standard-4, about 4 minutes. VM deleted itself.
-- prelabel `7f6c43f8521f`: launched 18:27 IST on a spot T4 (`n1-standard-8`, `asia-south1-b`; the spot L4 had no capacity in `-a` or `-b`, see L12).
+- prelabel attempts `7f6c43f8521f` and `6fd6b04b0591` failed in seconds on a missing OpenCV library (L13); VMs deleted themselves.
+- prelabel `9cee8c9352a7`: succeeded in about 9 minutes on a spot T4 (`n1-standard-8`, `asia-south1-b`; the spot L4 had no capacity in `-a` or `-b`, see L12): 1,645 images auto-accepted (confidence >= 0.7), 998 proposed for human review, 0 failed. VM deleted itself.
+- Hub function `anpr-hub` deployed (Cloud Run URL https://anpr-hub-fjpq6txaga-el.a.run.app). Dashboard and API answer; token fix (L16) being redeployed through the new GitHub Actions deploy workflow.
 
 ## Cloud resources created (ledger)
 
@@ -59,7 +61,13 @@ Cloud jobs (T7):
 | Secrets `anpr-hub-api-token`, `anpr-ultralytics-api-key` | 2026-12-04 18:00 | ~0 | keep |
 | Project IAM: conditional binding `roles/compute.instanceAdmin.v1` limited to `anpr-` instances for both service accounts. **Side effect: the project IAM policy format is now version 3.** | 2026-12-04 18:00 | 0 | remove with `gcloud projects remove-iam-policy-binding` if undone |
 
-Estimated spend so far: under USD 0.20 (one 4-minute e2-standard-4 spot VM, a T4 run in progress at about USD 0.15/hour). Cap: USD 30.
+| Cloud Function `anpr-hub` (gen2, Cloud Run, max 2 instances, scale to zero) | 2026-12-04 18:40 | ~0 at this traffic | keep |
+| WIF pool `anpr-github`, provider `anpr-github-oidc` (only `dharmendrashah/anpr` on `main`), SA `anpr-deployer`, custom role `anprFunctionUploader` | 2026-12-04 18:50 | 0 | keep |
+| Worker VMs (all self-deleted): 1 x e2-standard-4 (4 min), 3 x n1-standard-8 + T4 (2 failed in seconds, 1 for about 9 min) | 2026-12-04 18:15-18:45 | about USD 0.10 | none left |
+
+**Side effects outside the `anpr-` names (please review):** the deployer SA was given `roles/iam.serviceAccountUser` on the project's default compute service account (`835052777748-compute@developer.gserviceaccount.com`), because Cloud Functions gen2 builds run as that account. This is the only change to a pre-existing identity. Cloud Functions deploys also write build artefacts to the usual `gcf-v2-sources-*` bucket, as any function deploy does.
+
+Estimated spend so far: about USD 0.30. Cap: USD 30. Cap: USD 30.
 
 ## Open questions for the human
 
