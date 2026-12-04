@@ -7,13 +7,23 @@ from dataclasses import dataclass
 from typing import Protocol
 
 TIMEOUT_SECONDS = 60.0
+WAIT_TIMEOUT_SECONDS = 150.0  # Compute holds a wait request for up to two minutes
 _COMPUTE = "https://compute.googleapis.com/compute/v1"
 NAME_PREFIX = "anpr-"  # the IAM condition only lets our service accounts manage these names
 MAX_RUN_HOURS_LIMIT = 12
 
 
 class LaunchError(RuntimeError):
-    """The VM could not be started."""
+    """The VM could not be started. `code` is Compute Engine's error code when it gave one."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+    @property
+    def is_capacity_problem(self) -> bool:
+        """True when this zone has no room right now, so another zone is worth trying."""
+        return bool(self.code and self.code.startswith("ZONE_RESOURCE_POOL_EXHAUSTED"))
 
 
 class _Response(Protocol):
@@ -22,6 +32,8 @@ class _Response(Protocol):
 
     @property
     def text(self) -> str: ...
+
+    def json(self) -> dict[str, object]: ...
 
 
 class HttpSession(Protocol):
@@ -97,10 +109,22 @@ def build_instance_body(spec: VmSpec) -> dict[str, object]:
 
 
 def startup_script(
-    *, job_id: str, project: str, database: str, bucket: str, release: str, zone: str
+    *,
+    job_id: str,
+    project: str,
+    database: str,
+    bucket: str,
+    release: str,
+    zone: str,
+    wait_for_gpu: bool = True,
 ) -> str:
     """The script the worker VM runs at boot. It always deletes the VM when it ends."""
     q = shlex.quote
+    gpu_wait = (
+        "for i in $(seq 1 60); do nvidia-smi >/dev/null 2>&1 && break; sleep 10; done\n"
+        if wait_for_gpu
+        else ""
+    )
     return f"""#!/bin/bash
 set -uo pipefail
 exec > >(tee /var/log/anpr-job.log) 2>&1
@@ -112,8 +136,7 @@ cleanup() {{
 }}
 trap cleanup EXIT
 
-for i in $(seq 1 60); do nvidia-smi >/dev/null 2>&1 && break; sleep 10; done
-python3 -m venv --system-site-packages /opt/anpr && . /opt/anpr/bin/activate
+{gpu_wait}python3 -m venv --system-site-packages /opt/anpr && . /opt/anpr/bin/activate
 mkdir -p /tmp/wheels /var/anpr-work
 gcloud storage cp {q(f"gs://{bucket}/releases/{release}/*.whl")} /tmp/wheels/
 pip install --quiet --find-links /tmp/wheels 'anpr-ml[yolo]' 'anpr-gcp[google]'
@@ -127,10 +150,37 @@ class VmLauncher:
         self._session = session
 
     def launch(self, spec: VmSpec) -> None:
-        """Start the VM. Starting a VM that already exists is not an error, so retries are safe."""
-        url = f"{_COMPUTE}/projects/{spec.project}/zones/{spec.zone}/instances"
-        response = self._session.post(url, json=build_instance_body(spec), timeout=TIMEOUT_SECONDS)
+        """Start the VM and wait for Compute Engine to say whether it worked.
+
+        A VM that already exists is not an error, so a retry is safe. The insert call only
+        accepts the request; the real outcome (for example "no capacity in this zone") is in the
+        operation, so we read it.
+        """
+        zone_url = f"{_COMPUTE}/projects/{spec.project}/zones/{spec.zone}"
+        response = self._session.post(
+            f"{zone_url}/instances", json=build_instance_body(spec), timeout=TIMEOUT_SECONDS
+        )
         if response.status_code == 409:
             return
         if not 200 <= response.status_code < 300:
             raise LaunchError(f"HTTP {response.status_code}: {response.text[:300]}")
+        operation = str(response.json().get("name", ""))
+        if not operation:
+            raise LaunchError("Compute Engine returned no operation to wait for")
+        result = self._session.post(
+            f"{zone_url}/operations/{operation}/wait", json={}, timeout=WAIT_TIMEOUT_SECONDS
+        )
+        if not 200 <= result.status_code < 300:
+            raise LaunchError(f"HTTP {result.status_code} while waiting: {result.text[:300]}")
+        _raise_if_operation_failed(result.json())
+
+
+def _raise_if_operation_failed(operation: dict[str, object]) -> None:
+    error = operation.get("error")
+    if not isinstance(error, dict):
+        return
+    errors = error.get("errors")
+    first = errors[0] if isinstance(errors, list) and errors else {}
+    code = str(first.get("code", "")) if isinstance(first, dict) else ""
+    message = str(first.get("message", "unknown error")) if isinstance(first, dict) else ""
+    raise LaunchError(f"{code or 'ERROR'}: {message}", code or None)

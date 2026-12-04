@@ -13,10 +13,11 @@ from pathlib import Path
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelStatus
 from anpr_core.tasks import get_task
+from anpr_gcp.compute import LaunchError
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from anpr_ml.handlers import Services
-from anpr_ml.launch import Launcher, WorkerConfig, build_spec
+from anpr_ml.launch import Launcher, WorkerConfig, launch_with_fallback, worker_for
 from anpr_ml.registry import register_model
 from anpr_ml.runner import run_job
 from anpr_ml.wiring import CloudConfig, build_cloud_launcher, build_cloud_services
@@ -53,8 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     launch = commands.add_parser("launch", help="start a worker VM for a queued job")
     launch.add_argument("--job-id", required=True)
     launch.add_argument("--release", required=True, help="folder under gs://<bucket>/releases/")
-    launch.add_argument("--zone", default=WorkerConfig.zone)
-    launch.add_argument("--machine-type", default=WorkerConfig.machine_type)
+    launch.add_argument("--zone", action="append", help="repeat to give a fallback order")
     launch.add_argument("--max-hours", type=float, default=WorkerConfig.max_run_hours)
     return parser
 
@@ -76,18 +76,18 @@ def main(
         if args.command == "enqueue":
             return _enqueue(services, args.kind, args.params, args.job_id)
         if args.command == "launch":
+            zones = tuple(args.zone) if args.zone else WorkerConfig.zones
             worker = WorkerConfig(
                 config.project,
                 config.database,
                 config.bucket,
                 args.release,
-                zone=args.zone,
-                machine_type=args.machine_type,
+                zones=zones,
                 max_run_hours=args.max_hours,
             )
             return _launch(services, launcher_factory(), worker, args.job_id)
         return _run(services, args.job_id)
-    except (ValidationError, ValueError, KeyError, FileNotFoundError) as error:
+    except (ValidationError, ValueError, KeyError, FileNotFoundError, LaunchError) as error:
         logger.error("%s", error)
         return 2
 
@@ -147,6 +147,6 @@ def _launch(services: Services, launcher: Launcher, worker: WorkerConfig, job_id
         raise KeyError(f"unknown job {job_id!r}")
     if job.status is not JobStatus.QUEUED:
         raise ValueError(f"job {job_id!r} is {job.status.value}; only queued jobs can be launched")
-    launcher.launch(build_spec(job_id, worker))
-    sys.stdout.write(f"launched anpr-job-{job_id}\n")
+    zone = launch_with_fallback(launcher, job_id, worker_for(job.kind, worker))
+    sys.stdout.write(f"launched anpr-job-{job_id} in {zone}\n")
     return 0

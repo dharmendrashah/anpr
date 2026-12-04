@@ -1,6 +1,7 @@
 import pytest
 from anpr_gcp.compute import (
     TIMEOUT_SECONDS,
+    WAIT_TIMEOUT_SECONDS,
     LaunchError,
     VmLauncher,
     VmSpec,
@@ -93,36 +94,107 @@ def test_the_startup_script_quotes_its_values_against_injection() -> None:
 
 
 class FakeResponse:
-    def __init__(self, status_code: int, text: str = "") -> None:
-        self.status_code, self.text = status_code, text
+    def __init__(
+        self, status_code: int, body: dict[str, object] | None = None, text: str = ""
+    ) -> None:
+        self.status_code, self._body, self.text = status_code, body or {}, text
+
+    def json(self) -> dict[str, object]:
+        return self._body
 
 
 class FakeSession:
-    def __init__(self, status_code: int, text: str = "") -> None:
-        self._response = FakeResponse(status_code, text)
+    """Answers each post with the next scripted response and records the calls."""
+
+    def __init__(self, *responses: FakeResponse) -> None:
+        self._responses = list(responses)
         self.calls: list[tuple[str, dict[str, object], float]] = []
 
     def post(self, url: str, *, json: dict[str, object], timeout: float) -> FakeResponse:
         self.calls.append((url, json, timeout))
-        return self._response
+        return self._responses.pop(0)
 
 
-def test_launching_posts_to_the_zone_with_a_timeout() -> None:
-    session = FakeSession(200)
+INSERT_OK = FakeResponse(200, {"name": "operation-1"})
+DONE = FakeResponse(200, {"status": "DONE"})
+EXHAUSTED = FakeResponse(
+    200,
+    {
+        "status": "DONE",
+        "error": {
+            "errors": [
+                {
+                    "code": "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS",
+                    "message": "not enough resources",
+                }
+            ]
+        },
+    },
+)
+
+
+def test_launching_inserts_then_waits_for_the_operation() -> None:
+    session = FakeSession(INSERT_OK, DONE)
     VmLauncher(session).launch(_spec())
-    [(url, body, timeout)] = session.calls
-    assert url == (
-        "https://compute.googleapis.com/compute/v1/projects/lh-jss/zones/asia-south1-b/instances"
-    )
+    (insert_url, body, insert_timeout), (wait_url, _, wait_timeout) = session.calls
+    zone_url = "https://compute.googleapis.com/compute/v1/projects/lh-jss/zones/asia-south1-b"
+    assert insert_url == f"{zone_url}/instances"
     assert body["name"] == "anpr-job-abc"
-    assert timeout == TIMEOUT_SECONDS
+    assert wait_url == f"{zone_url}/operations/operation-1/wait"
+    assert insert_timeout == TIMEOUT_SECONDS
+    assert wait_timeout == WAIT_TIMEOUT_SECONDS
 
 
-def test_launching_an_existing_vm_is_not_an_error() -> None:
-    VmLauncher(FakeSession(409, "already exists")).launch(_spec())
+def test_an_accepted_request_that_then_fails_is_reported_as_a_failure() -> None:
+    """Regression: the first real launch was accepted, then failed for lack of capacity."""
+    with pytest.raises(LaunchError, match="ZONE_RESOURCE_POOL_EXHAUSTED") as raised:
+        VmLauncher(FakeSession(INSERT_OK, EXHAUSTED)).launch(_spec())
+    assert raised.value.is_capacity_problem
+
+
+def test_other_operation_errors_are_not_capacity_problems() -> None:
+    quota = FakeResponse(
+        200, {"error": {"errors": [{"code": "QUOTA_EXCEEDED", "message": "L4 quota"}]}}
+    )
+    with pytest.raises(LaunchError, match="QUOTA_EXCEEDED") as raised:
+        VmLauncher(FakeSession(INSERT_OK, quota)).launch(_spec())
+    assert not raised.value.is_capacity_problem
+
+
+def test_launching_an_existing_vm_is_not_an_error_and_does_not_wait() -> None:
+    session = FakeSession(FakeResponse(409, text="already exists"))
+    VmLauncher(session).launch(_spec())
+    assert len(session.calls) == 1
 
 
 @pytest.mark.parametrize("status", [400, 403, 500])
-def test_launch_failures_carry_the_reason(status: int) -> None:
+def test_insert_failures_carry_the_reason(status: int) -> None:
     with pytest.raises(LaunchError, match=f"HTTP {status}.*quota"):
-        VmLauncher(FakeSession(status, "quota exceeded")).launch(_spec())
+        VmLauncher(FakeSession(FakeResponse(status, text="quota exceeded"))).launch(_spec())
+
+
+def test_a_failing_wait_call_is_reported() -> None:
+    with pytest.raises(LaunchError, match="HTTP 503 while waiting"):
+        VmLauncher(FakeSession(INSERT_OK, FakeResponse(503, text="try later"))).launch(_spec())
+
+
+def test_a_response_without_an_operation_is_reported() -> None:
+    with pytest.raises(LaunchError, match="no operation"):
+        VmLauncher(FakeSession(FakeResponse(200, {}))).launch(_spec())
+
+
+def _script(*, wait_for_gpu: bool) -> str:
+    return startup_script(
+        job_id="abc",
+        project="p",
+        database="d",
+        bucket="b",
+        release="r",
+        zone="z",
+        wait_for_gpu=wait_for_gpu,
+    )
+
+
+def test_a_cpu_job_does_not_wait_for_a_gpu_driver() -> None:
+    assert "nvidia-smi" in _script(wait_for_gpu=True)
+    assert "nvidia-smi" not in _script(wait_for_gpu=False)
