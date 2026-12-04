@@ -8,7 +8,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
@@ -138,6 +138,8 @@ Handler = Callable[..., Response]
 
 class Hub:
     def __init__(self, deps: HubDeps) -> None:
+        # Secret Manager values often end with a newline; nobody types one into a browser.
+        deps = replace(deps, token=deps.token.strip())
         if len(deps.token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
         self._deps = deps

@@ -35,10 +35,9 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 - [x] T2b Job records, `anpr-ml` CLI (register-baseline, enqueue, run-job, launch), VM launcher with zone and L4-to-T4 fallback, release script
 - [x] T2c `packages/anpr-gcp`: GCS, Firestore, Compute and URL-signing adapters (fakes in CI, real-cloud contract test passed)
 - [x] T3a GCP bootstrap (`infra/gcp/bootstrap.sh`, idempotent, run): bucket, Firestore db `anpr-hub`, service accounts, IAM, secrets. Images copied into the hub bucket.
-- [ ] T3b Workload Identity Federation for GitHub Actions (with T6)
-- [~] T4 `apps/hub`: API routes, Flask adapter, static serving and Cloud Function entry point are done and tested (326 tests). Deploy script `infra/gcp/deploy_hub.sh` written; not yet run.
-- [ ] T5 `apps/web`: dashboard (review queue with box editor, datasets, training, models), tests, served by the hub
-- [ ] T6 CI/CD: GitHub Actions (checks, build, deploy)
+- [~] T4 `apps/hub`: API, Flask adapter, static serving, Functions Framework handler. Tested (330+ Python tests). First deploy attempt failed (L15, fixed); second deploy in progress.
+- [x] T5 `apps/web`: React/Vite/Tailwind dashboard: review queue with box editor (draw, move, resize, accept, unusable, golden), overview, training and models. 47 vitest tests. Types generated from the Python models (`tools/export_schema.py` + `pnpm gen:types`), staleness checked in CI.
+- [~] T3b/T6 CI/CD: CI has python and web jobs. `infra/gcp/github_wif.sh` (WIF pool, deployer SA) and `.github/workflows/deploy.yml` written; being applied.
 - [ ] T7 Real end-to-end run: import baseline models and images, pre-label, build dataset, train on a spot GPU, evaluate, register as candidate
 - [ ] T8 Documentation updates
 

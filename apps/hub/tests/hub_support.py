@@ -39,7 +39,7 @@ class World:
         return self.hub.handle(Request(method, path, query or {}, body, headers))
 
 
-def build_hub() -> World:
+def build_hub(token: str = TOKEN) -> World:
     records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
     state: dict[str, int] = {"n": 0}
 
@@ -64,7 +64,7 @@ def build_hub() -> World:
         launch=launch,
         clock=lambda: holder["w"].now,
         new_id=new_id,
-        token=TOKEN,
+        token=token,
     )
     created = World(Hub(deps), records, models, jobs)
     holder["w"] = created

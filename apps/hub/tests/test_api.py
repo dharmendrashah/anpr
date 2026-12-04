@@ -342,3 +342,9 @@ def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
         "audit_pending": 1,
     }
     assert body["champions"] == {"plate": {"id": "old", "map50_95": 0.60}, "truck_front": None}
+
+
+def test_a_token_from_secret_manager_with_a_trailing_newline_still_works() -> None:
+    """Regression: the deployed hub rejected the right token (secret ended in a newline)."""
+    world = build_hub(token=TOKEN + "\n")
+    assert world.call("GET", "/api/stats").status == 200
