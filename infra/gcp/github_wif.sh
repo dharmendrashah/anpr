@@ -50,7 +50,8 @@ SERVICE_CONDITION="expression=resource.name.startsWith('projects/${PROJECT}/loca
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
   --role roles/cloudfunctions.developer --condition "$FUNCTION_CONDITION" --quiet >/dev/null
 # Asking for an upload link is checked against the folder of all functions, not one function,
-# so the name condition cannot cover it. A tiny custom role grants only that one permission.
+# so the name condition cannot cover it (nor the operation it returns). A tiny custom role
+# grants only those two permissions.
 # `gcloud functions deploy` checks which services are on and which account builds the source.
 for role in roles/serviceusage.serviceUsageViewer roles/cloudbuild.builds.editor; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
@@ -67,8 +68,11 @@ gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEP
 if ! exists gcloud iam roles describe anprFunctionUploader --project "$PROJECT"; then
   gcloud iam roles create anprFunctionUploader --project "$PROJECT" \
     --title "ANPR function source upload" \
-    --permissions cloudfunctions.functions.generateUploadUrl >/dev/null
+    --permissions cloudfunctions.functions.generateUploadUrl,cloudfunctions.operations.get >/dev/null
 fi
+# keep an existing role in step with this list
+gcloud iam roles update anprFunctionUploader --project "$PROJECT" \
+  --permissions cloudfunctions.functions.generateUploadUrl,cloudfunctions.operations.get >/dev/null
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \
   --role "projects/${PROJECT}/roles/anprFunctionUploader" --condition=None --quiet >/dev/null
 gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${DEPLOYER_EMAIL}" \

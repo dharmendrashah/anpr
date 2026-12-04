@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Deploy the hub API (and the dashboard, if apps/web has been built) as a Cloud Function.
 # Usage: infra/gcp/deploy_hub.sh [release-id]   (default: build and upload a new release)
+# The very first deploy needs FIRST_DEPLOY=1 to open the URL to the internet (the hub checks its
+# own token). Later deploys keep that setting, so the CI deployer needs no IAM-policy rights.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -35,7 +37,7 @@ if [ -d apps/web/dist ]; then cp -R apps/web/dist "$SRC/static"; fi
 
 gcloud functions deploy "$FUNCTION" \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime python311 \
-  --source "$SRC" --entry-point handler --trigger-http --allow-unauthenticated \
+  --source "$SRC" --entry-point handler --trigger-http ${FIRST_DEPLOY:+--allow-unauthenticated} \
   --service-account "$API_SA" \
   --memory 512Mi --timeout 120s --max-instances 2 \
   --set-env-vars "ANPR_PROJECT=${PROJECT},ANPR_RELEASE=${RELEASE},ANPR_SERVICE_ACCOUNT=${API_SA}" \

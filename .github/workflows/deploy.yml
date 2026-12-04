@@ -43,6 +43,4 @@ jobs:
           service_account: anpr-deployer@lh-jss.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@v2
       - name: Deploy the hub function
-        env:
-          CLOUDSDK_CORE_VERBOSITY: debug
-        run: ./infra/gcp/deploy_hub.sh 2>&1 | grep -E ' HTTP/1.1" (4|5)[0-9][0-9]|ERROR' | cut -c1-300; exit ${PIPESTATUS[0]}
+        run: ./infra/gcp/deploy_hub.sh
