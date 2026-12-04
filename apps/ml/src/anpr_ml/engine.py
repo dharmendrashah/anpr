@@ -80,6 +80,10 @@ class TrainModel(Protocol):
     def train(self, **options: object) -> object: ...
 
 
+class YoloModel(PredictModel, ValModel, TrainModel, Protocol):
+    """A loaded YOLO model: it can predict, be fine-tuned and be measured."""
+
+
 class TrainParams(BaseModel):
     """Fine-tuning settings. The learning rate is low because we start from a trained model."""
 
@@ -231,8 +235,8 @@ def evaluate_model(
     return metrics_from_box(result.box, class_names, golden_version=golden_version, images=images)
 
 
-def load_yolo(weights: Path) -> object:
+def load_yolo(weights: Path) -> YoloModel:
     """Load a YOLO model. The only place that imports Ultralytics (a heavy import)."""
     module = importlib.import_module("ultralytics")
-    model: object = module.YOLO(str(weights))
+    model: YoloModel = module.YOLO(str(weights))
     return model

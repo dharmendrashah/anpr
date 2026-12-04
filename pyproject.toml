@@ -36,7 +36,7 @@ python_version = "3.10"
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 explicit_package_bases = true
-mypy_path = "packages/anpr-core/src:packages/anpr-gcp/src:apps/ml/src:tools"
+mypy_path = "packages/anpr-core/src:packages/anpr-gcp/src:apps/ml/src:apps/ml/tests:packages/anpr-gcp/tests:tools"
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers --strict-config"

@@ -6,7 +6,6 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 
 from anpr_core.gate import Metrics, decide
 from anpr_core.jobs import JobKind, JobRecord
@@ -17,7 +16,7 @@ from pydantic import JsonValue
 
 from anpr_ml.composite import CompositeDetector
 from anpr_ml.dataset import export_dataset
-from anpr_ml.engine import TrainModel, TrainParams, ValModel, evaluate_model, train_model
+from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, train_model
 from anpr_ml.ingest import ingest_images
 from anpr_ml.params import IngestParams, PrelabelParams, TrainJobParams
 from anpr_ml.prelabel import prelabel
@@ -28,10 +27,6 @@ logger = logging.getLogger(__name__)
 
 class JobError(RuntimeError):
     """The job cannot run as asked (for example there is no champion model to start from)."""
-
-
-class TrainableModel(TrainModel, ValModel, Protocol):
-    """A loaded model that can be fine-tuned and measured."""
 
 
 @dataclass(frozen=True)
@@ -46,7 +41,7 @@ class Services:
     work_dir: Path
     models_prefix: str
     make_detector: Callable[[Task, Path, int, str], Detector]
-    load_model: Callable[[Path], TrainableModel]
+    load_model: Callable[[Path], YoloModel]
 
 
 def ingest_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
