@@ -43,7 +43,7 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 
 ## Running now
 
-- Scheduled wake-up job `aut_240fb54c0001xh09Omj3aDEeKo`, every 30 minutes until 2026-12-05 07:00 IST.
+- Nothing. The wake-up job was removed at about 19:55 IST on 2026-12-04 because every planned task is done and the next step needs a human (see Open questions). No VMs are running.
 
 Cloud jobs (T7):
 - ingest `f2522fd80628`: succeeded (2,643 frames added, 1 unreadable image skipped), CPU VM e2-standard-4, about 4 minutes. VM deleted itself.
