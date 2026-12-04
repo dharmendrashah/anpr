@@ -4,17 +4,32 @@ from pathlib import Path
 import pytest
 from anpr_core.jobs import JobKind, JobStatus
 from anpr_core.models import ModelStatus
+from anpr_gcp.compute import VmSpec
 from anpr_ml.cli import main
 from anpr_ml.handlers import Services
 from anpr_ml.wiring import CloudConfig
 from support import build_services
 
 
-def _run(services: Services, *argv: str, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+class FakeLauncher:
+    def __init__(self) -> None:
+        self.specs: list[VmSpec] = []
+
+    def launch(self, spec: VmSpec) -> None:
+        self.specs.append(spec)
+
+
+def _run(
+    services: Services,
+    *argv: str,
+    capsys: pytest.CaptureFixture[str],
+    launcher: FakeLauncher | None = None,
+) -> tuple[int, str]:
     def factory(config: CloudConfig) -> Services:
         return services
 
-    code = main(list(argv), services_factory=factory)
+    chosen = launcher or FakeLauncher()
+    code = main(list(argv), services_factory=factory, launcher_factory=lambda: chosen)
     return code, capsys.readouterr().out.strip()
 
 
@@ -125,3 +140,76 @@ def test_an_unknown_job_or_task_is_a_usage_error(
         services, "register-baseline", "--task", "bus", "--weights", str(weights), capsys=capsys
     )
     assert code == 2
+
+
+def test_launch_starts_a_worker_for_a_queued_job(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    services, launcher = build_services(tmp_path), FakeLauncher()
+    _run(
+        services,
+        "enqueue",
+        "--kind",
+        "ingest",
+        "--job-id",
+        "j1",
+        "--params",
+        '{"prefix": "p"}',
+        capsys=capsys,
+    )
+    code, out = _run(
+        services,
+        "launch",
+        "--job-id",
+        "j1",
+        "--release",
+        "abc123",
+        "--max-hours",
+        "2",
+        capsys=capsys,
+        launcher=launcher,
+    )
+    assert code == 0
+    assert out == "launched anpr-job-j1"
+    [spec] = launcher.specs
+    assert spec.name == "anpr-job-j1"
+    assert spec.max_run_hours == 2.0
+    assert "gs://anpr-hub-lh-jss/releases/abc123/*.whl" in spec.startup_script
+
+
+def test_launch_refuses_jobs_that_are_not_queued_or_do_not_exist(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    services, launcher = build_services(tmp_path), FakeLauncher()
+    _run(
+        services,
+        "enqueue",
+        "--kind",
+        "ingest",
+        "--job-id",
+        "j1",
+        "--params",
+        '{"prefix": "gs://hub/none/"}',
+        capsys=capsys,
+    )
+    _run(services, "run-job", "--job-id", "j1", capsys=capsys)  # now succeeded
+    assert (
+        _run(
+            services, "launch", "--job-id", "j1", "--release", "r", capsys=capsys, launcher=launcher
+        )[0]
+        == 2
+    )
+    assert (
+        _run(
+            services,
+            "launch",
+            "--job-id",
+            "ghost",
+            "--release",
+            "r",
+            capsys=capsys,
+            launcher=launcher,
+        )[0]
+        == 2
+    )
+    assert launcher.specs == []

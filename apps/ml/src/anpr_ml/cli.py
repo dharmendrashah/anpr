@@ -16,13 +16,15 @@ from anpr_core.tasks import get_task
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from anpr_ml.handlers import Services
+from anpr_ml.launch import Launcher, WorkerConfig, build_spec
 from anpr_ml.registry import register_model
 from anpr_ml.runner import run_job
-from anpr_ml.wiring import CloudConfig, build_cloud_services
+from anpr_ml.wiring import CloudConfig, build_cloud_launcher, build_cloud_services
 
 logger = logging.getLogger("anpr_ml")
 
 ServicesFactory = Callable[[CloudConfig], Services]
+LauncherFactory = Callable[[], Launcher]
 _JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
@@ -47,11 +49,20 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser("run-job", help="run a queued job")
     run.add_argument("--job-id", required=True)
+
+    launch = commands.add_parser("launch", help="start a worker VM for a queued job")
+    launch.add_argument("--job-id", required=True)
+    launch.add_argument("--release", required=True, help="folder under gs://<bucket>/releases/")
+    launch.add_argument("--zone", default=WorkerConfig.zone)
+    launch.add_argument("--machine-type", default=WorkerConfig.machine_type)
+    launch.add_argument("--max-hours", type=float, default=WorkerConfig.max_run_hours)
     return parser
 
 
 def main(
-    argv: Sequence[str] | None = None, services_factory: ServicesFactory = build_cloud_services
+    argv: Sequence[str] | None = None,
+    services_factory: ServicesFactory = build_cloud_services,
+    launcher_factory: LauncherFactory = build_cloud_launcher,
 ) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -64,6 +75,17 @@ def main(
             return _register_baseline(services, args.task, args.weights)
         if args.command == "enqueue":
             return _enqueue(services, args.kind, args.params, args.job_id)
+        if args.command == "launch":
+            worker = WorkerConfig(
+                config.project,
+                config.database,
+                config.bucket,
+                args.release,
+                zone=args.zone,
+                machine_type=args.machine_type,
+                max_run_hours=args.max_hours,
+            )
+            return _launch(services, launcher_factory(), worker, args.job_id)
         return _run(services, args.job_id)
     except (ValidationError, ValueError, KeyError, FileNotFoundError) as error:
         logger.error("%s", error)
@@ -117,3 +139,14 @@ def _run(services: Services, job_id: str) -> int:
         + "\n"
     )
     return 0 if finished.status is JobStatus.SUCCEEDED else 1
+
+
+def _launch(services: Services, launcher: Launcher, worker: WorkerConfig, job_id: str) -> int:
+    job = services.jobs.get(job_id)
+    if job is None:
+        raise KeyError(f"unknown job {job_id!r}")
+    if job.status is not JobStatus.QUEUED:
+        raise ValueError(f"job {job_id!r} is {job.status.value}; only queued jobs can be launched")
+    launcher.launch(build_spec(job_id, worker))
+    sys.stdout.write(f"launched anpr-job-{job_id}\n")
+    return 0
