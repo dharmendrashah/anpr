@@ -1,4 +1,4 @@
-"""Decide how a job's worker VM looks. The cloud call itself lives in anpr_gcp.compute."""
+"""Decide how a job's worker VM looks. The cloud call itself lives in compute.py."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Protocol
 
 from anpr_core.jobs import JobKind
+
 from anpr_gcp.compute import NAME_PREFIX, LaunchError, VmSpec, startup_script
 
 # The PyTorch Deep Learning VM image already has torch and the NVIDIA driver installer.

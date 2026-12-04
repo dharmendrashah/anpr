@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from anpr_core.gate import Metrics, decide
+from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
 from anpr_core.jobs import JobKind, JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
@@ -18,7 +19,6 @@ from anpr_ml.composite import CompositeDetector
 from anpr_ml.dataset import export_dataset
 from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, train_model
 from anpr_ml.ingest import ingest_images
-from anpr_ml.params import IngestParams, PrelabelParams, TrainJobParams
 from anpr_ml.prelabel import prelabel
 from anpr_ml.registry import champion_of, register_model
 

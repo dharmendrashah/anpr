@@ -1,7 +1,7 @@
 import pytest
 from anpr_core.jobs import JobKind
 from anpr_gcp.compute import LaunchError, VmSpec
-from anpr_ml.launch import (
+from anpr_gcp.launch import (
     CPU_MACHINE_TYPE,
     WorkerConfig,
     build_spec,

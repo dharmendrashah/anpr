@@ -12,10 +12,10 @@ from anpr_core.ports import Detector
 from anpr_core.tasks import HUB_CLASSES, Task
 from anpr_gcp.clients import create_object_store, create_repositories
 from anpr_gcp.compute import VmLauncher
+from anpr_gcp.launch import Launcher
 
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from anpr_ml.handlers import Services
-from anpr_ml.launch import Launcher
 
 
 @dataclass(frozen=True)
