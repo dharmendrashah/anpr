@@ -1,0 +1,135 @@
+"""Firestore as the record, model and job repositories."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from typing import Generic, Protocol, TypeVar
+
+from anpr_core.jobs import JobRecord
+from anpr_core.models import ModelRecord
+from anpr_core.records import ImageRecord, ReviewStatus
+from pydantic import BaseModel
+
+TIMEOUT_SECONDS = 60.0
+
+T = TypeVar("T", bound=BaseModel)
+
+# Builds the filter object Firestore expects: (field, operator, value) -> filter.
+FieldFilterFactory = Callable[[str, str, str], object]
+
+
+class _Snapshot(Protocol):
+    @property
+    def exists(self) -> bool: ...
+
+    def to_dict(self) -> dict[str, object] | None: ...
+
+
+class _Document(Protocol):
+    def get(self, *, timeout: float) -> _Snapshot: ...
+
+    def set(self, document_data: Mapping[str, object], *, timeout: float) -> object: ...
+
+
+class _Query(Protocol):
+    def stream(self, *, timeout: float) -> Iterable[_Snapshot]: ...
+
+
+class _Collection(_Query, Protocol):
+    def document(self, document_id: str) -> _Document: ...
+
+    def where(self, *, filter: object) -> _Query: ...
+
+
+class FirestoreClient(Protocol):
+    """The part of `google.cloud.firestore.Client` this adapter uses."""
+
+    def collection(self, collection_path: str) -> _Collection: ...
+
+
+class _Documents(Generic[T]):
+    """One collection holding one kind of record, stored as plain JSON."""
+
+    def __init__(
+        self,
+        client: FirestoreClient,
+        name: str,
+        model: type[T],
+        field_filter: FieldFilterFactory,
+    ) -> None:
+        self._collection = client.collection(name)
+        self._model = model
+        self._field_filter = field_filter
+
+    def get(self, document_id: str) -> T | None:
+        snapshot = self._collection.document(document_id).get(timeout=TIMEOUT_SECONDS)
+        data = snapshot.to_dict() if snapshot.exists else None
+        return self._model.model_validate(data) if data is not None else None
+
+    def save(self, document_id: str, record: T) -> None:
+        if not document_id or "/" in document_id:
+            raise ValueError(f"invalid document id: {document_id!r}")
+        self._collection.document(document_id).set(
+            record.model_dump(mode="json"), timeout=TIMEOUT_SECONDS
+        )
+
+    def stream(self, field: str | None = None, value: str | None = None) -> list[T]:
+        query: _Query = self._collection
+        if field is not None and value is not None:
+            query = self._collection.where(filter=self._field_filter(field, "==", value))
+        records: list[T] = []
+        for snapshot in query.stream(timeout=TIMEOUT_SECONDS):
+            data = snapshot.to_dict()
+            if data is not None:
+                records.append(self._model.model_validate(data))
+        return records
+
+
+class FirestoreRecordRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "images"
+    ) -> None:
+        self._docs = _Documents(client, name, ImageRecord, field_filter)
+
+    def get(self, image_id: str) -> ImageRecord | None:
+        return self._docs.get(image_id)
+
+    def list(self, status: ReviewStatus | None = None) -> list[ImageRecord]:
+        found = self._docs.stream("status", status.value) if status else self._docs.stream()
+        return sorted(found, key=lambda record: record.id)
+
+    def save(self, record: ImageRecord) -> None:
+        self._docs.save(record.id, record)
+
+
+class FirestoreModelRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "models"
+    ) -> None:
+        self._docs = _Documents(client, name, ModelRecord, field_filter)
+
+    def get(self, model_id: str) -> ModelRecord | None:
+        return self._docs.get(model_id)
+
+    def list(self, task: str | None = None) -> list[ModelRecord]:
+        found = self._docs.stream("task", task) if task else self._docs.stream()
+        return sorted(found, key=lambda model: model.created_at)
+
+    def save(self, record: ModelRecord) -> None:
+        self._docs.save(record.id, record)
+
+
+class FirestoreJobRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "jobs"
+    ) -> None:
+        self._docs = _Documents(client, name, JobRecord, field_filter)
+
+    def get(self, job_id: str) -> JobRecord | None:
+        return self._docs.get(job_id)
+
+    def list(self) -> list[JobRecord]:
+        return sorted(self._docs.stream(), key=lambda job: job.created_at, reverse=True)
+
+    def save(self, record: JobRecord) -> None:
+        self._docs.save(record.id, record)

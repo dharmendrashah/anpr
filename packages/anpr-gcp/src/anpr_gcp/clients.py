@@ -1,0 +1,41 @@
+"""Create real Google Cloud clients. The only module that imports the Google libraries."""
+
+from __future__ import annotations
+
+import importlib
+
+from anpr_gcp.firestore import (
+    FieldFilterFactory,
+    FirestoreJobRepository,
+    FirestoreModelRepository,
+    FirestoreRecordRepository,
+)
+from anpr_gcp.gcs import GcsObjectStore
+
+
+def create_object_store(project: str, credentials: object | None = None) -> GcsObjectStore:
+    """`credentials` is optional; without it the machine's default credentials are used."""
+    storage = importlib.import_module("google.cloud.storage")
+    return GcsObjectStore(storage.Client(project=project, credentials=credentials))
+
+
+def _field_filter() -> FieldFilterFactory:
+    query = importlib.import_module("google.cloud.firestore_v1.base_query")
+
+    def build(field: str, operator: str, value: str) -> object:
+        return query.FieldFilter(field, operator, value)
+
+    return build
+
+
+def create_repositories(
+    project: str, database: str, credentials: object | None = None
+) -> tuple[FirestoreRecordRepository, FirestoreModelRepository, FirestoreJobRepository]:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    field_filter = _field_filter()
+    return (
+        FirestoreRecordRepository(client, field_filter),
+        FirestoreModelRepository(client, field_filter),
+        FirestoreJobRepository(client, field_filter),
+    )

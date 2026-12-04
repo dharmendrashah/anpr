@@ -26,4 +26,4 @@ jobs:
           uv run mypy packages/anpr-core/src packages/anpr-core/tests
           apps/ml/src apps/ml/tests tools
       - name: Tests
-        run: uv run pytest --cov=anpr_core --cov=anpr_ml --cov-fail-under=80
+        run: uv run pytest --cov=anpr_core --cov=anpr_gcp --cov=anpr_ml --cov-fail-under=80
