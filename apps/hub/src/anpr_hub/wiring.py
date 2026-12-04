@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import os
 import uuid
 from collections.abc import Callable
@@ -22,6 +23,10 @@ _SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
 def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]:
+    # Without this, Functions Framework drops our warnings and nothing reaches Cloud Logging.
+    logging.basicConfig(
+        level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", force=True
+    )
     project = os.environ["ANPR_PROJECT"]
     database = os.environ.get("ANPR_DATABASE", "anpr-hub")
     bucket = os.environ.get("ANPR_BUCKET", f"anpr-hub-{project}")
