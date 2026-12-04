@@ -37,8 +37,8 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 - [x] T3a GCP bootstrap (`infra/gcp/bootstrap.sh`, idempotent, run): bucket, Firestore db `anpr-hub`, service accounts, IAM, secrets. Images copied into the hub bucket.
 - [~] T4 `apps/hub`: API, Flask adapter, static serving, Functions Framework handler. Tested (330+ Python tests). First deploy attempt failed (L15, fixed); second deploy in progress.
 - [x] T5 `apps/web`: React/Vite/Tailwind dashboard: review queue with box editor (draw, move, resize, accept, unusable, golden), overview, training and models. 47 vitest tests. Types generated from the Python models (`tools/export_schema.py` + `pnpm gen:types`), staleness checked in CI.
-- [~] T3b/T6 CI/CD: CI has python and web jobs. `infra/gcp/github_wif.sh` (WIF pool, deployer SA) and `.github/workflows/deploy.yml` written; being applied.
-- [ ] T7 Real end-to-end run: import baseline models and images, pre-label, build dataset, train on a spot GPU, evaluate, register as candidate
+- [x] T3b/T6 CI/CD: CI has python and web jobs; deploy workflow with Workload Identity Federation works (`infra/gcp/github_wif.sh`).
+- [x] T7 Real end-to-end run: baselines registered, 2,643 frames ingested, pre-labelled, dataset built, plate model trained on a spot T4, registered as candidate. Still open: truck_front training, and a measured comparison (needs the golden set).
 - [ ] T8 Documentation updates
 
 ## Running now
@@ -49,7 +49,8 @@ Cloud jobs (T7):
 - ingest `f2522fd80628`: succeeded (2,643 frames added, 1 unreadable image skipped), CPU VM e2-standard-4, about 4 minutes. VM deleted itself.
 - prelabel attempts `7f6c43f8521f` and `6fd6b04b0591` failed in seconds on a missing OpenCV library (L13); VMs deleted themselves.
 - prelabel `9cee8c9352a7`: succeeded in about 9 minutes on a spot T4 (`n1-standard-8`, `asia-south1-b`; the spot L4 had no capacity in `-a` or `-b`, see L12): 1,645 images auto-accepted (confidence >= 0.7), 998 proposed for human review, 0 failed. VM deleted itself.
-- Hub function `anpr-hub` deployed (Cloud Run URL https://anpr-hub-fjpq6txaga-el.a.run.app). Dashboard and API answer; token fix (L16) being redeployed through the new GitHub Actions deploy workflow.
+- train `2369984e4472` (plate, 30 epochs, fine-tuned from the previous plate model, 1,398 train + 247 val images of AI-accepted labels): succeeded in about 9 minutes on a spot T4. Candidate model `plate-0a37db0b5c` registered. **Not promotable**: there is no human-reviewed golden set (gate says so). No metrics were measured against the previous model yet, because that needs the golden set.
+- Hub function `anpr-hub` deployed (Cloud Run URL https://anpr-hub-fjpq6txaga-el.a.run.app). Dashboard and API answer; GitHub Actions deploy workflow (WIF, no keys) now works: every green CI on `main` redeploys it (L17 and the IAM iterations are in the git log).
 
 ## Cloud resources created (ledger)
 
