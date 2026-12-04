@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -39,6 +40,14 @@ class ModelRepository(Protocol):
     def list(self, task: str | None = None) -> list[ModelRecord]: ...
 
     def save(self, record: ModelRecord) -> None: ...
+
+
+class JobRepository(Protocol):
+    def get(self, job_id: str) -> JobRecord | None: ...
+
+    def list(self) -> list[JobRecord]: ...
+
+    def save(self, record: JobRecord) -> None: ...
 
 
 class Detector(Protocol):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
 
@@ -52,3 +53,17 @@ class MemoryModelRepository:
 
     def save(self, record: ModelRecord) -> None:
         self._models[record.id] = record
+
+
+class MemoryJobRepository:
+    def __init__(self) -> None:
+        self._jobs: dict[str, JobRecord] = {}
+
+    def get(self, job_id: str) -> JobRecord | None:
+        return self._jobs.get(job_id)
+
+    def list(self) -> list[JobRecord]:
+        return sorted(self._jobs.values(), key=lambda j: j.created_at, reverse=True)
+
+    def save(self, record: JobRecord) -> None:
+        self._jobs[record.id] = record

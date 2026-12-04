@@ -143,3 +143,23 @@ def test_the_manifest_can_be_read_back(tmp_path: Path) -> None:
     records, store = _world(40)
     manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
     assert read_manifest(tmp_path / "ds") == manifest
+
+
+def test_golden_version_only_depends_on_the_golden_images_and_their_labels(tmp_path: Path) -> None:
+    records, store = _world(60)
+    first = export_dataset(records, store, tmp_path / "a", PLATE, golden_ids=["i000", "i001"])
+    # a different training image changes the dataset version but not the golden version
+    changed = [r.model_copy(deep=True) for r in records]
+    changed[10].annotations = [_ann(PLATE_ID, 0.4)]
+    second = export_dataset(changed, store, tmp_path / "b", PLATE, golden_ids=["i000", "i001"])
+    assert second.version != first.version
+    assert second.golden_version == first.golden_version
+    # a changed golden label does change it
+    changed[0].annotations = [_ann(PLATE_ID, 0.4)]
+    third = export_dataset(changed, store, tmp_path / "c", PLATE, golden_ids=["i000", "i001"])
+    assert third.golden_version != first.golden_version
+
+
+def test_there_is_no_golden_version_without_golden_images(tmp_path: Path) -> None:
+    records, store = _world(40)
+    assert export_dataset(records, store, tmp_path / "ds", PLATE).golden_version is None

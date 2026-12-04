@@ -26,6 +26,8 @@ class DatasetManifest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     version: str
+    # Identifies the golden images and their labels only, so two models can be compared fairly.
+    golden_version: str | None
     task: str
     class_name: str
     counts: dict[str, int]
@@ -61,6 +63,7 @@ def export_dataset(
     class_id = HUB_CLASSES.id_of(task.class_name)
     ids_by_split: dict[str, list[str]] = {"train": [], "val": [], "golden": []}
     fingerprint = hashlib.sha1(f"{task.name}|{seed}".encode(), usedforsecurity=False)
+    golden_fingerprint = hashlib.sha1(f"golden|{task.name}".encode(), usedforsecurity=False)
 
     for record in sorted(used, key=lambda r: r.id):
         split = splits[record.id]
@@ -68,9 +71,12 @@ def export_dataset(
         _write_image_and_labels(store, out_dir, record, split, labels)
         ids_by_split[split].append(record.id)
         fingerprint.update(f"|{record.id}|{split}|{labels}".encode())
+        if split == "golden":
+            golden_fingerprint.update(f"|{record.id}|{labels}".encode())
 
     manifest = DatasetManifest(
         version=fingerprint.hexdigest()[:12],
+        golden_version=golden_fingerprint.hexdigest()[:12] if ids_by_split["golden"] else None,
         task=task.name,
         class_name=task.class_name,
         counts={name: len(ids) for name, ids in ids_by_split.items()},

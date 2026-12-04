@@ -1,0 +1,33 @@
+"""The settings each kind of job accepts. Unknown settings are rejected, not ignored."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Params(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class IngestParams(_Params):
+    prefix: str = Field(min_length=1)  # for example gs://anpr-hub-lh-jss/images/sohar/
+
+
+class PrelabelParams(_Params):
+    # None means "never auto-accept": every image waits for a person.
+    auto_accept_min_confidence: float | None = Field(default=None, gt=0.0, le=1.0)
+    audit_fraction: float = Field(default=0.1, ge=0.0, le=1.0)
+    limit: int | None = Field(default=None, ge=1)
+    redo_proposed: bool = False
+    # The plate is small in a 4 MP frame; a larger input finds it more often.
+    plate_imgsz: int = Field(default=1280, gt=0)
+    device: str = "cpu"
+
+
+class TrainJobParams(_Params):
+    task: str
+    epochs: int = Field(default=50, ge=1)
+    batch: int = Field(default=16, ge=1)
+    imgsz: int | None = Field(default=None, gt=0)  # None keeps the production size of the task
+    val_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
+    device: str = "0"

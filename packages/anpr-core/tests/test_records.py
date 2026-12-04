@@ -76,3 +76,7 @@ def test_same_plate_on_the_same_day_shares_a_group_but_other_days_do_not() -> No
 
 def test_unrecognised_names_fall_back_to_the_file_stem() -> None:
     assert group_key("wb2-right", "frame_0001.jpg") == "wb2-right/frame_0001"
+
+
+def test_records_are_not_golden_by_default() -> None:
+    assert _record(ReviewStatus.REVIEWED, with_box=True).golden is False
