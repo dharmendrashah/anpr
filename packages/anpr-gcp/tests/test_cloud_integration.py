@@ -39,7 +39,8 @@ def _credentials() -> object | None:
     if not token:
         return None
     module = importlib.import_module("google.oauth2.credentials")
-    return module.Credentials(token=token)
+    credentials: object = module.Credentials(token=token)
+    return credentials
 
 
 def test_object_store_contract_on_cloud_storage() -> None:
