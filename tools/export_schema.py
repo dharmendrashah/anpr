@@ -1,0 +1,99 @@
+"""Write the API contract as one JSON Schema file. The dashboard's TypeScript types come from it.
+
+The Python models are the single source of truth. Run `python tools/export_schema.py` after
+changing one; a test fails when the committed file is out of date.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
+from anpr_core.models import ModelRecord
+from anpr_hub.api import (
+    GoldenBody,
+    ImagePage,
+    ImageView,
+    JobBody,
+    JobCreated,
+    JobFailedToStart,
+    JobPage,
+    ModelPage,
+    Promotion,
+    ReviewBody,
+    Stats,
+)
+from pydantic import BaseModel
+
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
+
+CONTRACT: tuple[type[BaseModel], ...] = (
+    ImageView,
+    ImagePage,
+    ReviewBody,
+    GoldenBody,
+    JobBody,
+    JobPage,
+    JobCreated,
+    JobFailedToStart,
+    ModelRecord,
+    ModelPage,
+    Promotion,
+    Stats,
+    IngestParams,
+    PrelabelParams,
+    TrainJobParams,
+)
+
+
+# What the dashboard sends has optional fields; what it receives always has every field.
+REQUESTS = {ReviewBody, GoldenBody, JobBody, IngestParams, PrelabelParams, TrainJobParams}
+
+
+def _without_titles(node: object) -> object:
+    """Pydantic titles every field, which makes the generator name a type for each one."""
+    if isinstance(node, dict):
+        return {
+            key: _without_titles(value)
+            for key, value in node.items()
+            if not (key == "title" and isinstance(value, str))
+        }
+    if isinstance(node, list):
+        return [_without_titles(item) for item in node]
+    return node
+
+
+def build_schema() -> dict[str, object]:
+    definitions: dict[str, object] = {}
+    for model in CONTRACT:
+        schema = model.model_json_schema(ref_template="#/$defs/{model}")
+        definitions.update(schema.pop("$defs", {}))
+        definitions[model.__name__] = schema
+    definitions = dict(_without_titles(definitions))  # type: ignore[call-overload]
+    for name, definition in definitions.items():
+        if name not in {m.__name__ for m in REQUESTS} and isinstance(definition, dict):
+            properties = definition.get("properties")
+            if isinstance(properties, dict):
+                definition["required"] = sorted(properties)  # responses always carry every field
+    return {
+        "title": "ApiContract",
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {m.__name__: {"$ref": f"#/$defs/{m.__name__}"} for m in CONTRACT},
+        "required": [m.__name__ for m in CONTRACT],
+        "$defs": definitions,
+    }
+
+
+def render() -> str:
+    return json.dumps(build_schema(), indent=2, sort_keys=True) + "\n"
+
+
+def main() -> None:
+    SCHEMA_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SCHEMA_PATH.write_text(render())
+
+
+if __name__ == "__main__":
+    main()

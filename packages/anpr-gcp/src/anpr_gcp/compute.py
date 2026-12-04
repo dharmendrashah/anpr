@@ -146,6 +146,7 @@ trap cleanup EXIT
 {gpu_wait}python3 -m venv --system-site-packages /opt/anpr && . /opt/anpr/bin/activate
 mkdir -p /tmp/wheels /var/anpr-work
 gcloud storage cp {q(f"gs://{bucket}/releases/{release}/*.whl")} /tmp/wheels/
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgl1 libglib2.0-0
 pip install --quiet --find-links /tmp/wheels 'anpr-ml[yolo]' 'anpr-gcp[google]'
 anpr-ml --project {q(project)} --database {q(database)} --bucket {q(bucket)} \\
   --work-dir /var/anpr-work run-job --job-id {q(job_id)}

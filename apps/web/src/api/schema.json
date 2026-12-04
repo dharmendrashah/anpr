@@ -1,0 +1,752 @@
+{
+  "$defs": {
+    "Annotation": {
+      "description": "A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.",
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "class_id": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "origin": {
+          "default": "human",
+          "enum": [
+            "ai",
+            "human"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "box",
+        "class_id",
+        "confidence",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "AnnotationIn": {
+      "additionalProperties": false,
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/Box"
+        },
+        "class_id": {
+          "exclusiveMaximum": 2,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "box",
+        "class_id"
+      ],
+      "type": "object"
+    },
+    "Box": {
+      "description": "A box inside an image. Coordinates are fractions of the image width and height.",
+      "properties": {
+        "cx": {
+          "type": "number"
+        },
+        "cy": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "cx",
+        "cy",
+        "h",
+        "w"
+      ],
+      "type": "object"
+    },
+    "ChampionSummary": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "map50_95": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "map50_95"
+      ],
+      "type": "object"
+    },
+    "GoldenBody": {
+      "additionalProperties": false,
+      "properties": {
+        "golden": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "golden"
+      ],
+      "type": "object"
+    },
+    "ImageCounts": {
+      "properties": {
+        "audit_pending": {
+          "type": "integer"
+        },
+        "by_status": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "golden": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "audit_pending",
+        "by_status",
+        "golden",
+        "total"
+      ],
+      "type": "object"
+    },
+    "ImagePage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ImageView"
+          },
+          "type": "array"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "type": "object"
+    },
+    "ImageView": {
+      "description": "An image as the dashboard sees it: the record plus a short-lived link to the file.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "audit_pending": {
+          "default": false,
+          "type": "boolean"
+        },
+        "device": {
+          "type": "string"
+        },
+        "golden": {
+          "default": false,
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "proposals": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/ReviewStatus",
+          "default": "new"
+        },
+        "uri": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "annotations",
+        "audit_pending",
+        "device",
+        "golden",
+        "group",
+        "height",
+        "id",
+        "proposals",
+        "status",
+        "uri",
+        "url",
+        "width"
+      ],
+      "type": "object"
+    },
+    "IngestParams": {
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "prefix"
+      ],
+      "type": "object"
+    },
+    "JobBody": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/JobKind"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "JobCreated": {
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/JobRecord"
+        },
+        "worker": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job",
+        "worker"
+      ],
+      "type": "object"
+    },
+    "JobFailedToStart": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "job": {
+          "$ref": "#/$defs/JobRecord"
+        }
+      },
+      "required": [
+        "error",
+        "job"
+      ],
+      "type": "object"
+    },
+    "JobKind": {
+      "enum": [
+        "ingest",
+        "prelabel",
+        "train"
+      ],
+      "type": "string"
+    },
+    "JobPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/JobRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "JobRecord": {
+      "description": "`params` is checked against the kind's parameter model by whoever runs the job.",
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/JobKind"
+        },
+        "message": {
+          "default": "",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        "result": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "$ref": "#/$defs/JobStatus",
+          "default": "queued"
+        }
+      },
+      "required": [
+        "created_at",
+        "finished_at",
+        "id",
+        "kind",
+        "message",
+        "params",
+        "result",
+        "started_at",
+        "status"
+      ],
+      "type": "object"
+    },
+    "JobStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "JsonValue": {},
+    "Metrics": {
+      "description": "Detection quality of one model on one golden test set.",
+      "properties": {
+        "golden_version": {
+          "type": "string"
+        },
+        "images": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "map50": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "map50_95": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "per_class_map50_95": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "golden_version",
+        "images",
+        "map50",
+        "map50_95",
+        "per_class_map50_95"
+      ],
+      "type": "object"
+    },
+    "ModelPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ModelRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "ModelRecord": {
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "dataset_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ModelStatus",
+          "default": "candidate"
+        },
+        "task": {
+          "type": "string"
+        },
+        "weights_uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "created_at",
+        "dataset_version",
+        "id",
+        "metrics",
+        "parent_id",
+        "status",
+        "task",
+        "weights_uri"
+      ],
+      "type": "object"
+    },
+    "ModelStatus": {
+      "enum": [
+        "candidate",
+        "champion",
+        "retired"
+      ],
+      "type": "string"
+    },
+    "PrelabelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "audit_fraction": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "auto_accept_min_confidence": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "device": {
+          "default": "cpu",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_imgsz": {
+          "default": 1280,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "redo_proposed": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Promotion": {
+      "properties": {
+        "promoted": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "promoted",
+        "reasons"
+      ],
+      "type": "object"
+    },
+    "ReviewBody": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/AnnotationIn"
+          },
+          "type": "array"
+        },
+        "unusable": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "annotations"
+      ],
+      "type": "object"
+    },
+    "ReviewStatus": {
+      "enum": [
+        "new",
+        "proposed",
+        "reviewed",
+        "auto_accepted",
+        "unusable"
+      ],
+      "type": "string"
+    },
+    "Stats": {
+      "properties": {
+        "champions": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChampionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "images": {
+          "$ref": "#/$defs/ImageCounts"
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/JobRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "champions",
+        "images",
+        "jobs"
+      ],
+      "type": "object"
+    },
+    "TrainJobParams": {
+      "additionalProperties": false,
+      "properties": {
+        "batch": {
+          "default": 16,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "device": {
+          "default": "0",
+          "type": "string"
+        },
+        "epochs": {
+          "default": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "imgsz": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task": {
+          "type": "string"
+        },
+        "val_fraction": {
+          "default": 0.15,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "GoldenBody": {
+      "$ref": "#/$defs/GoldenBody"
+    },
+    "ImagePage": {
+      "$ref": "#/$defs/ImagePage"
+    },
+    "ImageView": {
+      "$ref": "#/$defs/ImageView"
+    },
+    "IngestParams": {
+      "$ref": "#/$defs/IngestParams"
+    },
+    "JobBody": {
+      "$ref": "#/$defs/JobBody"
+    },
+    "JobCreated": {
+      "$ref": "#/$defs/JobCreated"
+    },
+    "JobFailedToStart": {
+      "$ref": "#/$defs/JobFailedToStart"
+    },
+    "JobPage": {
+      "$ref": "#/$defs/JobPage"
+    },
+    "ModelPage": {
+      "$ref": "#/$defs/ModelPage"
+    },
+    "ModelRecord": {
+      "$ref": "#/$defs/ModelRecord"
+    },
+    "PrelabelParams": {
+      "$ref": "#/$defs/PrelabelParams"
+    },
+    "Promotion": {
+      "$ref": "#/$defs/Promotion"
+    },
+    "ReviewBody": {
+      "$ref": "#/$defs/ReviewBody"
+    },
+    "Stats": {
+      "$ref": "#/$defs/Stats"
+    },
+    "TrainJobParams": {
+      "$ref": "#/$defs/TrainJobParams"
+    }
+  },
+  "required": [
+    "ImageView",
+    "ImagePage",
+    "ReviewBody",
+    "GoldenBody",
+    "JobBody",
+    "JobPage",
+    "JobCreated",
+    "JobFailedToStart",
+    "ModelRecord",
+    "ModelPage",
+    "Promotion",
+    "Stats",
+    "IngestParams",
+    "PrelabelParams",
+    "TrainJobParams"
+  ],
+  "title": "ApiContract",
+  "type": "object"
+}

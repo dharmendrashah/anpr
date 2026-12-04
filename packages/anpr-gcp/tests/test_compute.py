@@ -210,3 +210,9 @@ def _script(*, wait_for_gpu: bool) -> str:
 def test_a_cpu_job_does_not_wait_for_a_gpu_driver() -> None:
     assert "nvidia-smi" in _script(wait_for_gpu=True)
     assert "nvidia-smi" not in _script(wait_for_gpu=False)
+
+
+def test_the_script_installs_the_system_libraries_that_opencv_needs() -> None:
+    """Regression: the first GPU job failed with "libGL.so.1: cannot open shared object file"."""
+    script = _script(wait_for_gpu=True)
+    assert script.index("libgl1") < script.index("pip install")

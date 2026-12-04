@@ -15,6 +15,7 @@ from anpr_core.boxes import Box
 from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
+from anpr_core.models import ModelRecord
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.registry import champion_of, promote_if_better
@@ -66,6 +67,58 @@ class JobBody(BaseModel):
 
     kind: JobKind
     params: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ImageView(ImageRecord):
+    """An image as the dashboard sees it: the record plus a short-lived link to the file."""
+
+    url: str
+
+
+class ImagePage(BaseModel):
+    total: int
+    items: list[ImageView]
+
+
+class JobPage(BaseModel):
+    items: list[JobRecord]
+
+
+class ModelPage(BaseModel):
+    items: list[ModelRecord]
+
+
+class JobCreated(BaseModel):
+    job: JobRecord
+    worker: str  # the machine type and zone the worker started on
+
+
+class JobFailedToStart(BaseModel):
+    error: str
+    job: JobRecord
+
+
+class Promotion(BaseModel):
+    promoted: bool
+    reasons: list[str]
+
+
+class ImageCounts(BaseModel):
+    total: int
+    by_status: dict[str, int]
+    golden: int
+    audit_pending: int
+
+
+class ChampionSummary(BaseModel):
+    id: str
+    map50_95: float | None
+
+
+class Stats(BaseModel):
+    images: ImageCounts
+    champions: dict[str, ChampionSummary | None]
+    jobs: list[JobRecord]
 
 
 @dataclass(frozen=True)
@@ -139,10 +192,11 @@ class Hub:
 
     # --- images -------------------------------------------------------------------------
 
+    def _view_of(self, record: ImageRecord) -> ImageView:
+        return ImageView(**record.model_dump(), url=self._deps.signer.sign(record.uri))
+
     def _image_view(self, record: ImageRecord) -> dict[str, object]:
-        view: dict[str, object] = record.model_dump(mode="json")
-        view["url"] = self._deps.signer.sign(record.uri)
-        return view
+        return self._view_of(record).model_dump(mode="json")
 
     def _record_or_404(self, image_id: str) -> ImageRecord:
         record = self._deps.records.get(image_id)
@@ -158,10 +212,8 @@ class Hub:
         if wanted == ReviewStatus.PROPOSED.value:
             records.sort(key=lambda r: (-review_priority(r.proposals), r.id))
         page = records[offset : offset + limit]
-        return Response(
-            200,
-            {"total": len(records), "items": [self._image_view(record) for record in page]},
-        )
+        views = ImagePage(total=len(records), items=[self._view_of(record) for record in page])
+        return Response(200, views.model_dump(mode="json"))
 
     def _records_for(self, wanted: str | None) -> list[ImageRecord]:
         repo = self._deps.records
@@ -203,7 +255,7 @@ class Hub:
 
     def _list_jobs(self, request: Request) -> Response:
         jobs = self._deps.jobs.list()[:MAX_PAGE]
-        return Response(200, {"items": [job.model_dump(mode="json") for job in jobs]})
+        return Response(200, JobPage(items=jobs).model_dump(mode="json"))
 
     def _get_job(self, request: Request, job_id: str) -> Response:
         job = self._deps.jobs.get(job_id)
@@ -242,14 +294,15 @@ class Hub:
                 }
             )
             self._deps.jobs.save(failed)
-            return Response(502, {"error": str(error), "job": failed.model_dump(mode="json")})
-        return Response(201, {"job": job.model_dump(mode="json"), "worker": worker})
+            body_out = JobFailedToStart(error=str(error), job=failed)
+            return Response(502, body_out.model_dump(mode="json"))
+        return Response(201, JobCreated(job=job, worker=worker).model_dump(mode="json"))
 
     # --- models and stats ---------------------------------------------------------------
 
     def _list_models(self, request: Request) -> Response:
         models = self._deps.models.list(request.query.get("task"))
-        return Response(200, {"items": [m.model_dump(mode="json") for m in models]})
+        return Response(200, ModelPage(items=models).model_dump(mode="json"))
 
     def _promote(self, request: Request, model_id: str) -> Response:
         try:
@@ -258,37 +311,36 @@ class Hub:
             raise HttpError(404, f"unknown model {model_id!r}") from error
         except ValueError as error:
             raise HttpError(409, str(error)) from error
-        return Response(200, {"promoted": decision.promote, "reasons": list(decision.reasons)})
+        promotion = Promotion(promoted=decision.promote, reasons=list(decision.reasons))
+        return Response(200, promotion.model_dump(mode="json"))
 
     def _health(self, request: Request) -> Response:
         return Response(200, {"ok": True})
 
     def _stats(self, request: Request) -> Response:
         records = self._deps.records.list()
-        champions: dict[str, object] = {}
+        champions: dict[str, ChampionSummary | None] = {}
         for task in TASKS.values():
             champion = champion_of(self._deps.models, task.name)
             champions[task.name] = (
                 None
                 if champion is None
-                else {
-                    "id": champion.id,
-                    "map50_95": champion.metrics.map50_95 if champion.metrics else None,
-                }
+                else ChampionSummary(
+                    id=champion.id,
+                    map50_95=champion.metrics.map50_95 if champion.metrics else None,
+                )
             )
-        return Response(
-            200,
-            {
-                "images": {
-                    "total": len(records),
-                    "by_status": dict(Counter(r.status.value for r in records)),
-                    "golden": sum(r.golden for r in records),
-                    "audit_pending": sum(r.audit_pending for r in records),
-                },
-                "champions": champions,
-                "jobs": [j.model_dump(mode="json") for j in self._deps.jobs.list()[:5]],
-            },
+        stats = Stats(
+            images=ImageCounts(
+                total=len(records),
+                by_status=dict(Counter(r.status.value for r in records)),
+                golden=sum(r.golden for r in records),
+                audit_pending=sum(r.audit_pending for r in records),
+            ),
+            champions=champions,
+            jobs=self._deps.jobs.list()[:5],
         )
+        return Response(200, stats.model_dump(mode="json"))
 
 
 def _int_query(query: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
