@@ -212,7 +212,9 @@ def test_a_cpu_job_does_not_wait_for_a_gpu_driver() -> None:
     assert "nvidia-smi" not in _script(wait_for_gpu=False)
 
 
-def test_the_script_installs_the_system_libraries_that_opencv_needs() -> None:
-    """Regression: the first GPU job failed with "libGL.so.1: cannot open shared object file"."""
+def test_the_script_swaps_opencv_for_the_headless_build() -> None:
+    """Regression: the GPU job failed with "libGL.so.1: cannot open shared object file" (L13)."""
     script = _script(wait_for_gpu=True)
-    assert script.index("libgl1") < script.index("pip install")
+    assert script.index("pip install --quiet --find-links") < script.index("pip uninstall")
+    assert script.index("pip uninstall") < script.index("opencv-python-headless")
+    assert "venv" not in script

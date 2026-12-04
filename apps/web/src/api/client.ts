@@ -1,0 +1,91 @@
+import type {
+  GoldenBody,
+  ImagePage,
+  ImageView,
+  JobBody,
+  JobCreated,
+  JobPage,
+  ModelPage,
+  Promotion,
+  ReviewBody,
+  Stats,
+} from "./types.gen";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface ImageQuery {
+  status?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface Api {
+  stats(): Promise<Stats>;
+  images(query?: ImageQuery): Promise<ImagePage>;
+  review(id: string, body: ReviewBody): Promise<ImageView>;
+  setGolden(id: string, golden: boolean): Promise<ImageView>;
+  jobs(): Promise<JobPage>;
+  createJob(body: JobBody): Promise<JobCreated>;
+  models(task?: string): Promise<ModelPage>;
+  promote(modelId: string): Promise<Promotion>;
+}
+
+function errorText(payload: unknown, fallback: string): string {
+  if (typeof payload === "object" && payload !== null && "error" in payload) {
+    const text = (payload as { error: unknown }).error;
+    if (typeof text === "string") return text;
+  }
+  return fallback;
+}
+
+export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => fetch(i, init)): Api {
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetchFn(path, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let payload: unknown = null;
+    try {
+      payload = await response.json();
+    } catch {
+      // not JSON: fall through to the generic message
+    }
+    if (!response.ok) throw new ApiError(response.status, errorText(payload, `HTTP ${response.status}`));
+    return payload as T;
+  }
+
+  const queryString = (query: ImageQuery): string => {
+    const parts = Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
+    return parts.length ? `?${parts.join("&")}` : "";
+  };
+
+  return {
+    stats: () => call("GET", "/api/stats"),
+    images: (query = {}) => call("GET", `/api/images${queryString(query)}`),
+    review: (id, body) => call("PUT", `/api/images/${encodeURIComponent(id)}/review`, body),
+    setGolden: (id, golden) => {
+      const body: GoldenBody = { golden };
+      return call("PUT", `/api/images/${encodeURIComponent(id)}/golden`, body);
+    },
+    jobs: () => call("GET", "/api/jobs"),
+    createJob: (body) => call("POST", "/api/jobs", body),
+    models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),
+    promote: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/promote`),
+  };
+}

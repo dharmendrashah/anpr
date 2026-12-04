@@ -748,5 +748,9 @@
     "TrainJobParams"
   ],
   "title": "ApiContract",
-  "type": "object"
+  "type": "object",
+  "x-hub-classes": [
+    "plate",
+    "truck_front"
+  ]
 }

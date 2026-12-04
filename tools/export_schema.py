@@ -11,6 +11,7 @@ from pathlib import Path
 
 from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
 from anpr_core.models import ModelRecord
+from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.api import (
     GoldenBody,
     ImagePage,
@@ -78,6 +79,7 @@ def build_schema() -> dict[str, object]:
                 definition["required"] = sorted(properties)  # responses always carry every field
     return {
         "title": "ApiContract",
+        "x-hub-classes": list(HUB_CLASSES.names),
         "type": "object",
         "additionalProperties": False,
         "properties": {m.__name__: {"$ref": f"#/$defs/{m.__name__}"} for m in CONTRACT},
