@@ -17,11 +17,13 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.11"
-      - name: Install
-        run: uv sync --locked
-      - name: Lint
+      - name: Install (without the heavy Ultralytics extra; tests use fakes)
+        run: uv sync --locked --all-packages
+      - name: Lint and format
         run: uv run ruff check . && uv run ruff format --check .
-      - name: Types
-        run: uv run mypy packages/anpr-core/src packages/anpr-core/tests tools
+      - name: Strict types
+        run: >
+          uv run mypy packages/anpr-core/src packages/anpr-core/tests
+          apps/ml/src apps/ml/tests tools
       - name: Tests
-        run: uv run pytest --cov=anpr_core --cov-fail-under=80
+        run: uv run pytest --cov=anpr_core --cov=anpr_ml --cov-fail-under=80

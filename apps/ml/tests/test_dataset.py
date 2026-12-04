@@ -1,0 +1,145 @@
+from pathlib import Path
+
+import pytest
+import yaml
+from anpr_core.boxes import Box
+from anpr_core.fakes import MemoryObjectStore
+from anpr_core.labels import Annotation
+from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.tasks import PLATE, TRUCK_FRONT
+from anpr_ml.dataset import DatasetError, export_dataset, read_manifest
+
+PLATE_ID, FRONT_ID = 0, 1  # hub class ids
+
+
+def _ann(class_id: int, cx: float = 0.5) -> Annotation:
+    return Annotation(class_id=class_id, box=Box(cx=cx, cy=0.5, w=0.2, h=0.1))
+
+
+def _rec(
+    name: str,
+    group: str | None = None,
+    annotations: list[Annotation] | None = None,
+    status: ReviewStatus = ReviewStatus.REVIEWED,
+) -> ImageRecord:
+    return ImageRecord(
+        id=name,
+        uri=f"gs://b/{name}.jpg",
+        width=10,
+        height=10,
+        device="d",
+        group=group or name,
+        status=status,
+        annotations=annotations if annotations is not None else [_ann(PLATE_ID)],
+    )
+
+
+def _world(n: int = 60, **kwargs: object) -> tuple[list[ImageRecord], MemoryObjectStore]:
+    records = [_rec(f"i{k:03d}") for k in range(n)]
+    store = MemoryObjectStore({r.uri: f"bytes-{r.id}".encode() for r in records})
+    return records, store
+
+
+def test_files_labels_and_yaml_are_written(tmp_path: Path) -> None:
+    records, store = _world()
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    out = tmp_path / "ds"
+    assert manifest.counts["train"] + manifest.counts["val"] == 60
+    assert manifest.counts["golden"] == 0
+    some = manifest.image_ids["train"][0]
+    assert (out / "images" / "train" / f"{some}.jpg").read_bytes() == f"bytes-{some}".encode()
+    assert (
+        out / "labels" / "train" / f"{some}.txt"
+    ).read_text() == "0 0.500000 0.500000 0.200000 0.100000\n"
+    data = yaml.safe_load((out / "data.yaml").read_text())
+    assert (data["train"], data["val"], data["names"]) == (
+        "images/train",
+        "images/val",
+        {0: "plate"},
+    )
+    assert not (out / "golden.yaml").exists()
+
+
+def test_a_task_keeps_only_its_own_class_renumbered_to_zero(tmp_path: Path) -> None:
+    both = _rec("a", annotations=[_ann(PLATE_ID, 0.3), _ann(FRONT_ID, 0.7)])
+    records = [both] + [_rec(f"i{k}") for k in range(40)]
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT)
+    split = next(s for s, ids in manifest.image_ids.items() if "a" in ids)
+    assert (tmp_path / "ds" / "labels" / split / "a.txt").read_text() == (
+        "0 0.700000 0.500000 0.200000 0.100000\n"
+    )
+
+
+def test_reviewed_images_without_the_class_become_background(tmp_path: Path) -> None:
+    only_plate = [_rec(f"i{k}") for k in range(40)]
+    store = MemoryObjectStore({r.uri: b"x" for r in only_plate})
+    manifest = export_dataset(only_plate, store, tmp_path / "ds", TRUCK_FRONT)
+    any_id = manifest.image_ids["train"][0]
+    assert (tmp_path / "ds" / "labels" / "train" / f"{any_id}.txt").read_text() == ""
+
+
+def test_untrusted_images_are_left_out(tmp_path: Path) -> None:
+    records, store = _world(40)
+    records.append(_rec("pending", status=ReviewStatus.PROPOSED))
+    store.write_bytes("gs://b/pending.jpg", b"x")
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    assert all("pending" not in ids for ids in manifest.image_ids.values())
+
+
+def test_golden_images_get_their_own_folder_and_yaml(tmp_path: Path) -> None:
+    records, store = _world(40)
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=["i000", "i001"])
+    assert manifest.image_ids["golden"] == ["i000", "i001"]
+    assert (tmp_path / "ds" / "images" / "golden" / "i000.jpg").exists()
+    assert yaml.safe_load((tmp_path / "ds" / "golden.yaml").read_text())["val"] == "images/golden"
+
+
+def test_a_golden_vehicle_never_leaks_into_training(tmp_path: Path) -> None:
+    records = [_rec(f"i{k}", group=f"g{k}") for k in range(40)]
+    records.append(_rec("sibling", group="g0"))  # same vehicle as the golden image i0
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=["i0"])
+    everywhere = [i for ids in manifest.image_ids.values() for i in ids]
+    assert "sibling" not in everywhere
+    assert "i0" in manifest.image_ids["golden"]
+
+
+def test_version_is_stable_for_the_same_data_and_changes_with_a_label(tmp_path: Path) -> None:
+    records, store = _world(40)
+    first = export_dataset(records, store, tmp_path / "a", PLATE)
+    again = export_dataset(list(reversed(records)), store, tmp_path / "b", PLATE)
+    assert first.version == again.version
+    changed = [r.model_copy(deep=True) for r in records]
+    changed[0].annotations = [_ann(PLATE_ID, 0.4)]
+    assert export_dataset(changed, store, tmp_path / "c", PLATE).version != first.version
+
+
+def test_tasks_have_different_versions(tmp_path: Path) -> None:
+    records, store = _world(40)
+    plate = export_dataset(records, store, tmp_path / "a", PLATE)
+    front = export_dataset(records, store, tmp_path / "b", TRUCK_FRONT)
+    assert plate.version != front.version
+
+
+def test_a_dataset_needs_train_and_validation_images(tmp_path: Path) -> None:
+    records, store = _world(1)
+    with pytest.raises(DatasetError, match="at least one train"):
+        export_dataset(records, store, tmp_path / "ds", PLATE)
+    with pytest.raises(DatasetError, match="at least one train"):
+        export_dataset([], store, tmp_path / "ds2", PLATE)
+
+
+def test_an_existing_non_empty_folder_is_refused(tmp_path: Path) -> None:
+    records, store = _world(40)
+    target = tmp_path / "ds"
+    target.mkdir()
+    (target / "old.txt").write_text("stale")
+    with pytest.raises(DatasetError, match="not empty"):
+        export_dataset(records, store, target, PLATE)
+
+
+def test_the_manifest_can_be_read_back(tmp_path: Path) -> None:
+    records, store = _world(40)
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    assert read_manifest(tmp_path / "ds") == manifest

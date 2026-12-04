@@ -19,6 +19,7 @@ dev = [
     "mypy>=1.10",
     "ruff>=0.5",
     "google-api-core>=2.19",
+    "types-pyyaml>=6.0",
 ]
 
 [tool.ruff]
@@ -43,4 +44,8 @@ pythonpath = ["tools"]
 
 [[tool.mypy.overrides]]
 module = ["google.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["ultralytics.*"]
 ignore_missing_imports = true

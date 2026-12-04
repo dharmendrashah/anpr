@@ -1,0 +1,119 @@
+"""Turn reviewed images into an Ultralytics training dataset on disk."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+import yaml
+from anpr_core.labels import Annotation, format_yolo
+from anpr_core.ports import ObjectStore
+from anpr_core.records import ImageRecord
+from anpr_core.splits import Split, assign_splits
+from anpr_core.tasks import HUB_CLASSES, Task
+from pydantic import BaseModel, ConfigDict
+
+
+class DatasetError(ValueError):
+    """The dataset cannot be built (nothing to train on, or the target folder is in use)."""
+
+
+class DatasetManifest(BaseModel):
+    """What went into a dataset. `version` changes whenever an image, a split or a label does."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version: str
+    task: str
+    class_name: str
+    counts: dict[str, int]
+    image_ids: dict[str, list[str]]
+
+
+def export_dataset(
+    records: Sequence[ImageRecord],
+    store: ObjectStore,
+    out_dir: Path,
+    task: Task,
+    *,
+    golden_ids: Iterable[str] = (),
+    val_fraction: float = 0.15,
+    seed: str = "v1",
+) -> DatasetManifest:
+    """Write images, YOLO labels and the yaml files for one task.
+
+    The labels keep only the task's class, renumbered to 0. Reviewed images with no object of
+    that class are kept as background images (an empty label file), which teaches the model what
+    is *not* a plate. The golden images get their own yaml (`golden.yaml`) for evaluation.
+    """
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise DatasetError(f"output folder is not empty: {out_dir}")
+
+    splits = assign_splits(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
+    used = [r for r in records if splits[r.id] != "excluded"]
+    if not any(splits[r.id] == "train" for r in used) or not any(
+        splits[r.id] == "val" for r in used
+    ):
+        raise DatasetError("need at least one train image and one validation image")
+
+    class_id = HUB_CLASSES.id_of(task.class_name)
+    ids_by_split: dict[str, list[str]] = {"train": [], "val": [], "golden": []}
+    fingerprint = hashlib.sha1(f"{task.name}|{seed}".encode(), usedforsecurity=False)
+
+    for record in sorted(used, key=lambda r: r.id):
+        split = splits[record.id]
+        labels = _labels_for_task(record, class_id)
+        _write_image_and_labels(store, out_dir, record, split, labels)
+        ids_by_split[split].append(record.id)
+        fingerprint.update(f"|{record.id}|{split}|{labels}".encode())
+
+    manifest = DatasetManifest(
+        version=fingerprint.hexdigest()[:12],
+        task=task.name,
+        class_name=task.class_name,
+        counts={name: len(ids) for name, ids in ids_by_split.items()},
+        image_ids=ids_by_split,
+    )
+    _write_yaml_files(out_dir, task, has_golden=bool(ids_by_split["golden"]))
+    (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    return manifest
+
+
+def _labels_for_task(record: ImageRecord, class_id: int) -> str:
+    trusted = record.training_labels()
+    if trusted is None:  # cannot happen for non-excluded images; guards a future change
+        raise DatasetError(f"image {record.id} has no trusted labels")
+    own = [
+        Annotation(class_id=0, box=a.box, confidence=a.confidence, origin=a.origin)
+        for a in trusted
+        if a.class_id == class_id
+    ]
+    return format_yolo(own)
+
+
+def _write_image_and_labels(
+    store: ObjectStore, out_dir: Path, record: ImageRecord, split: Split, labels: str
+) -> None:
+    image_path = out_dir / "images" / split / f"{record.id}.jpg"
+    label_path = out_dir / "labels" / split / f"{record.id}.txt"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    label_path.parent.mkdir(parents=True, exist_ok=True)
+    image_path.write_bytes(store.read_bytes(record.uri))
+    label_path.write_text(labels, encoding="utf-8")
+
+
+def _write_yaml_files(out_dir: Path, task: Task, *, has_golden: bool) -> None:
+    base = {"path": str(out_dir.resolve()), "train": "images/train", "names": {0: task.class_name}}
+    (out_dir / "data.yaml").write_text(
+        yaml.safe_dump({**base, "val": "images/val"}, sort_keys=False), encoding="utf-8"
+    )
+    if has_golden:
+        (out_dir / "golden.yaml").write_text(
+            yaml.safe_dump({**base, "val": "images/golden"}, sort_keys=False), encoding="utf-8"
+        )
+
+
+def read_manifest(out_dir: Path) -> DatasetManifest:
+    return DatasetManifest.model_validate(json.loads((out_dir / "manifest.json").read_text()))
