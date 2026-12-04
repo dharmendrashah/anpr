@@ -1,0 +1,54 @@
+"""In-memory versions of the ports, for tests and local experiments."""
+
+from __future__ import annotations
+
+from anpr_core.models import ModelRecord
+from anpr_core.records import ImageRecord, ReviewStatus
+
+
+class MemoryObjectStore:
+    def __init__(self, files: dict[str, bytes] | None = None) -> None:
+        self.files: dict[str, bytes] = dict(files or {})
+
+    def read_bytes(self, uri: str) -> bytes:
+        try:
+            return self.files[uri]
+        except KeyError as error:
+            raise FileNotFoundError(uri) from error
+
+    def write_bytes(self, uri: str, data: bytes) -> None:
+        self.files[uri] = data
+
+    def list_uris(self, prefix: str) -> list[str]:
+        return sorted(uri for uri in self.files if uri.startswith(prefix))
+
+
+class MemoryRecordRepository:
+    def __init__(self) -> None:
+        self._records: dict[str, ImageRecord] = {}
+
+    def get(self, image_id: str) -> ImageRecord | None:
+        record = self._records.get(image_id)
+        return record.model_copy(deep=True) if record else None
+
+    def list(self, status: ReviewStatus | None = None) -> list[ImageRecord]:
+        records = [r for r in self._records.values() if status is None or r.status is status]
+        return [r.model_copy(deep=True) for r in sorted(records, key=lambda r: r.id)]
+
+    def save(self, record: ImageRecord) -> None:
+        self._records[record.id] = record.model_copy(deep=True)
+
+
+class MemoryModelRepository:
+    def __init__(self) -> None:
+        self._models: dict[str, ModelRecord] = {}
+
+    def get(self, model_id: str) -> ModelRecord | None:
+        return self._models.get(model_id)
+
+    def list(self, task: str | None = None) -> list[ModelRecord]:
+        found = [m for m in self._models.values() if task is None or m.task == task]
+        return sorted(found, key=lambda m: m.created_at)
+
+    def save(self, record: ModelRecord) -> None:
+        self._models[record.id] = record

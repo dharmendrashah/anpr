@@ -59,6 +59,8 @@ class ImageRecord(BaseModel):
     status: ReviewStatus = ReviewStatus.NEW
     proposals: list[Annotation] = Field(default_factory=list)
     annotations: list[Annotation] = Field(default_factory=list)
+    # Set on a random share of auto-accepted images so a person can double-check the AI.
+    audit_pending: bool = False
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.
