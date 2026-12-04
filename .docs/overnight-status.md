@@ -31,8 +31,11 @@ Step 1 is the **cloud training hub**: train the YOLO detector from the previous 
 
 - [x] T0 Rules: `AGENTS.md`, `.docs/lessons-learned.md`, this file
 - [x] T1 Python workspace + `packages/anpr-core` (pure domain with tests): boxes, YOLO label format, splits without leakage, triage, auto-accept rule, promotion gate. 80 tests, 100% coverage on core, ruff and mypy strict clean. Pushed (commit 11cbe6e); CI queued.
-- [ ] T2 `apps/ml`: Ultralytics adapters (pre-label, export dataset, train, evaluate) behind interfaces, CLI, tests with fakes, local CPU smoke test on real images
-- [ ] T3 GCP bootstrap script (idempotent) and run it: bucket, Firestore, service accounts, secret, Workload Identity for GitHub
+- [x] T2a `apps/ml` services: ingest, pre-label (auto-accept + audit), dataset export, Ultralytics adapter, registry and promotion, composite detector. 165 tests, 99% coverage, CI green. Smoke test on 22 real frames passed (CPU, 0.19 s/image): both previous models give correct boxes.
+- [ ] T2b Job records and `run-job` CLI (the entry point a training VM runs)
+- [ ] T2c `packages/anpr-gcp`: GCS and Firestore adapters (with tests using fakes)
+- [x] T3a GCP bootstrap (`infra/gcp/bootstrap.sh`, idempotent, run): bucket, Firestore db `anpr-hub`, service accounts, IAM, secrets. Images copied into the hub bucket.
+- [ ] T3b Workload Identity Federation for GitHub Actions (with T6)
 - [ ] T4 `apps/hub`: HTTP API (Cloud Function) with Firestore and GCS adapters, tests with fakes, deploy
 - [ ] T5 `apps/web`: dashboard (review queue with box editor, datasets, training, models), tests, served by the hub
 - [ ] T6 CI/CD: GitHub Actions (checks, build, deploy)
@@ -49,13 +52,24 @@ No cloud jobs yet.
 
 | Resource | Created | Est. cost | Delete when |
 |---|---|---|---|
-| (none yet) | | | |
+| Bucket `gs://anpr-hub-lh-jss` (asia-south1) | 2026-12-04 18:00 | ~USD 0.07/month (3.2 GB) | keep |
+| Firestore database `anpr-hub` (asia-south1, free tier) | 2026-12-04 18:00 | ~0 | keep |
+| Service accounts `anpr-hub-api`, `anpr-trainer` | 2026-12-04 18:00 | 0 | keep |
+| Secrets `anpr-hub-api-token`, `anpr-ultralytics-api-key` | 2026-12-04 18:00 | ~0 | keep |
+| Project IAM: conditional binding `roles/compute.instanceAdmin.v1` limited to `anpr-` instances for both service accounts. **Side effect: the project IAM policy format is now version 3.** | 2026-12-04 18:00 | 0 | remove with `gcloud projects remove-iam-policy-binding` if undone |
 
-Estimated spend so far: USD 0. Cap: USD 30.
+Estimated spend so far: under USD 0.10. Cap: USD 30.
 
 ## Open questions for the human
 
 None yet.
+
+## Findings so far
+
+- The previous models are two single-class detectors: plate (`oman-lp.pt`, 640 px, class `oman-license-plate`) and truck front (`truck_front_yolo26n_v1.pt`, 960 px). The OCR models are not YOLO.
+- Uploaded images are full 4 MP frames (2688x1520) plus small plate crops (about 212x77). Detector training uses the frames; crops are for OCR later.
+- Plate model on full frames: at 1280 px it finds a plate in 22/22 frames (21/22 at 640), median confidence 0.78 (0.71 at 640). Plates are small in a 4 MP frame. The edge model runs at 640, so a higher training size is a latency trade-off for the Jetson (decide later).
+- Dashboard token: `gcloud secrets versions access latest --secret anpr-hub-api-token` (project lh-jss). The Ultralytics key is stored in Secret Manager `anpr-ultralytics-api-key`.
 
 ## Notes
 
