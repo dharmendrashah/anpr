@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn.functional as F
-from anpr_core.ocr import ALPHABET, decode, encode
+from anpr_core.ocr import ALPHABET, decode, edit_distance, encode
 from PIL import Image
 from torch import nn
 
@@ -230,12 +230,12 @@ class TorchOcr:
                 optimizer.step()
                 schedule.step()
                 total += loss.item()
-            score = self._exact(model, val_pictures, val) if len(val) else -total / steps_per_epoch
+            score = self._score(model, val_pictures, val) if len(val) else -total / steps_per_epoch
             if score > best_score:
                 best_score, since_best = score, 0
                 best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-            else:
-                since_best += 1
+            elif step >= WARM_UP * total_steps:
+                since_best += 1  # while the blur is still being raised, scores are not comparable
             if epoch % 10 == 0 or epoch == 1:
                 logger.info(
                     "epoch %d/%d loss %.3f validation %.3f",
@@ -260,10 +260,20 @@ class TorchOcr:
 
     @staticmethod
     @torch.inference_mode()
-    def _exact(model: PlateReader, pictures: torch.Tensor, items: Sequence[OcrItem]) -> float:
+    def _score(model: PlateReader, pictures: torch.Tensor, items: Sequence[OcrItem]) -> float:
+        """Whole plates right, plus half a point for characters right.
+
+        The second part moves while no whole plate is right yet, so a reader that is slowly
+        learning is told apart from one that is not.
+        """
         model.eval()
         reads = greedy_decode(model(pictures))
-        return sum(r.text == i.text for r, i in zip(reads, items, strict=True)) / len(items)
+        exact = sum(r.text == i.text for r, i in zip(reads, items, strict=True)) / len(items)
+        errors = sum(edit_distance(r.text, i.text) for r, i in zip(reads, items, strict=True))
+        characters = sum(
+            max(len(r.text), len(i.text), 1) for r, i in zip(reads, items, strict=True)
+        )
+        return exact + 0.5 * max(0.0, 1 - errors / characters)
 
     @torch.inference_mode()
     def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
