@@ -17,9 +17,15 @@ The hub trains **detectors**: it learns where the plate and the truck front are 
 - Software deblurring does not recover them (tested; see document 15). Training on blurred examples teaches a reader to cope with **mild** blur, not to read a smear.
 - What works: capture several frames of each vehicle and read the best ones, vote across frames, constrain the answer to the plate format, check against the backend, and hold the vehicle (no hand-over) when unsure. Camera exposure and frame rate matter most.
 
+## Decisions from the person who knows the plates (2026-12-06)
+
+- **The backend's plate numbers are always wrong. Ignore them**: not as labels, not as a check. Plate text comes only from people reading the picture. The device's own read (in the file name) is only a starting point for the person typing.
+- Camera details will be shared later; the blur work waits for them.
+- Typing the plate number in the review screen: yes (built, see below).
+
 ## Plan
 
-1. **Collect text labels.** Add a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.
+1. **Collect text labels (built 2026-12-06).** The review screen has a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.
 2. **Build the reader data set.** Crop each plate using the reviewed boxes; keep a separate golden set of plates typed carefully and never trained on.
 3. **Train the reader** with augmentation for blur (synthetic motion blur of several lengths), brightness and noise. Measure on the golden set: full-plate exact match, digit accuracy, letter accuracy, and each of those **by blur level**.
 4. **Gate logic on the device:** best-frame choice, multi-frame voting, plate-format check, backend check, and abstain when the confidence is low. These matter as much as the model.
