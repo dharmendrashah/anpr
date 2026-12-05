@@ -8,6 +8,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
@@ -27,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 logger = logging.getLogger(__name__)
 
+SIGNING_THREADS = 10
 MAX_PAGE = 50  # each image link is signed separately, so pages stay small
 DEFAULT_PAGE = 20
 MIN_TOKEN_CHARS = 16
@@ -221,7 +223,10 @@ class Hub:
         if wanted == ReviewStatus.PROPOSED.value:
             records.sort(key=lambda r: (-review_priority(r.proposals), r.id))
         page = records[offset : offset + limit]
-        views = ImagePage(total=len(records), items=[self._view_of(record) for record in page])
+        # Each link is a separate call to Google; doing them side by side keeps a page quick.
+        with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
+            items = list(pool.map(self._view_of, page))
+        views = ImagePage(total=len(records), items=items)
         return Response(200, views.model_dump(mode="json"))
 
     def _records_for(self, wanted: str | None) -> list[ImageRecord]:

@@ -94,6 +94,15 @@ def test_images_are_listed_with_signed_links_and_the_total(world: World) -> None
     assert first["url"] == "https://signed.example/hub/images/a.jpg"
 
 
+def test_a_page_keeps_its_order_when_the_links_are_signed_side_by_side(world: World) -> None:
+    for n in range(30):
+        world.records.save(_image(f"i{n:02d}"))
+    response = world.call("GET", "/api/images", query={"limit": "30"})
+    ids = [i["id"] for i in response.body["items"]]  # type: ignore[index]
+    assert ids == [f"i{n:02d}" for n in range(30)]
+    assert all(i["url"].endswith(f"{i['id']}.jpg") for i in response.body["items"])  # type: ignore[index]
+
+
 def test_the_review_queue_shows_the_least_confident_images_first(world: World) -> None:
     world.records.save(_image("sure", ReviewStatus.PROPOSED, proposals=[_proposal(0.99)]))
     world.records.save(_image("unsure", ReviewStatus.PROPOSED, proposals=[_proposal(0.30)]))
