@@ -21,6 +21,7 @@ from anpr_core.models import ModelRecord
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.registry import champion_of, promote_if_better
+from anpr_core.splits import choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
@@ -65,6 +66,17 @@ class GoldenBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     golden: bool
+
+
+class GoldenSampleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(default=200, ge=20, le=1000)  # the size the golden set should reach
+
+
+class GoldenSampleResult(BaseModel):
+    added: int
+    golden_total: int
 
 
 class JobBody(BaseModel):
@@ -156,6 +168,7 @@ class Hub:
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, True),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, True),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/reopen"), self._reopen, True),
+            ("POST", re.compile(r"/api/golden/sample"), self._sample_golden, True),
             ("GET", re.compile(r"/api/jobs"), self._list_jobs, True),
             ("POST", re.compile(r"/api/jobs"), self._create_job, True),
             ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, True),
@@ -286,6 +299,19 @@ class Hub:
         record.reviewed_at = self._deps.clock()
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
+
+    def _sample_golden(self, request: Request) -> Response:
+        """Top the golden set up to `count` images, chosen from the human-reviewed ones."""
+        body = GoldenSampleBody.model_validate(request.body or {})
+        records = self._deps.records.list()
+        have = sum(r.golden for r in records)
+        chosen = set(choose_golden(records, max(0, body.count - have)))
+        for record in records:
+            if record.id in chosen:
+                record.golden = True
+                self._deps.records.save(record)
+        result = GoldenSampleResult(added=len(chosen), golden_total=have + len(chosen))
+        return Response(200, result.model_dump(mode="json"))
 
     def _golden(self, request: Request, image_id: str) -> Response:
         body = GoldenBody.model_validate(request.body)

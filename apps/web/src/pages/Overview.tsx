@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Ban, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
 import type { Stats } from "../api/types.gen";
 import { useApi } from "../ApiContext";
@@ -15,10 +15,32 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const api = useApi();
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.stats().then(setStats, (e: unknown) => setError(e instanceof Error ? e.message : "failed"));
   }, [api]);
+
+  useEffect(load, [load]);
+
+  const createGolden = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await api.createGoldenSet(GOLDEN_TARGET);
+      setNotice(
+        result.added === 0
+          ? "Nothing to add: there are no more human-reviewed vehicles to choose from."
+          : `Added ${result.added} images. The golden set now has ${result.golden_total}.`,
+      );
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "failed");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (error) {
     return (
@@ -92,10 +114,26 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
               <Step done={images.golden >= GOLDEN_TARGET} text={`Add about ${GOLDEN_TARGET} reviewed images to the golden set (${reviewed} reviewed so far)`} />
               <Step done={false} text="Train again, then promote a model that beats the champion" />
             </ul>
-            {onGoToReview && (
-              <Button onClick={onGoToReview}>
-                Start reviewing <ArrowRight />
-              </Button>
+            <div className="flex flex-wrap gap-2">
+              {onGoToReview && (
+                <Button onClick={onGoToReview}>
+                  Start reviewing <ArrowRight />
+                </Button>
+              )}
+              {images.golden < GOLDEN_TARGET && reviewed > 0 && (
+                <Button variant="outline" disabled={busy} onClick={() => void createGolden()}>
+                  <ShieldCheck /> Create golden set
+                </Button>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The golden set is the exam the models are marked on. It takes about {GOLDEN_TARGET} of your reviewed
+              images, one per vehicle and spread over the cameras. Those vehicles are never used for training.
+            </p>
+            {notice && (
+              <p role="status" className="rounded-md border bg-muted/50 p-2 text-sm">
+                {notice}
+              </p>
             )}
           </CardContent>
         </Card>

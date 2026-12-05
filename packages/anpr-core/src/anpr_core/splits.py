@@ -62,3 +62,42 @@ def _hashed_split(group: str, seed: str, val_fraction: float) -> Split:
     digest = hashlib.sha1(f"{seed}:{group}".encode(), usedforsecurity=False).digest()
     bucket = int.from_bytes(digest[:4], "big") % _BUCKETS
     return "val" if bucket < val_fraction * _BUCKETS else "train"
+
+
+def choose_golden(
+    records: Sequence[ImageRecord], count: int, *, seed: str = "golden-v1"
+) -> list[str]:
+    """Pick up to `count` human-reviewed images for the golden test set.
+
+    One image per vehicle (group), so the set is not many copies of the same truck, taken in turn
+    from each device so every camera is represented. The choice depends only on the seed and the
+    ids, so asking again gives the same images. Images already golden are not picked again, and a
+    vehicle that already has a golden image is skipped.
+    """
+    if count < 0:
+        raise ValueError("count must not be negative")
+    taken_groups = {r.group for r in records if r.golden}
+    candidates = [
+        r
+        for r in records
+        if r.status is ReviewStatus.REVIEWED and not r.golden and r.group not in taken_groups
+    ]
+    first_of_group: dict[str, ImageRecord] = {}
+    for record in sorted(candidates, key=lambda r: _order_key(seed, r.id)):
+        first_of_group.setdefault(record.group, record)
+
+    queues: dict[str, list[ImageRecord]] = {}
+    for record in sorted(first_of_group.values(), key=lambda r: _order_key(seed, r.group)):
+        queues.setdefault(record.device, []).append(record)
+
+    chosen: list[str] = []
+    devices = sorted(queues)
+    while len(chosen) < count and any(queues.values()):
+        for device in devices:
+            if queues[device] and len(chosen) < count:
+                chosen.append(queues[device].pop(0).id)
+    return chosen
+
+
+def _order_key(seed: str, value: str) -> str:
+    return hashlib.sha1(f"{seed}:{value}".encode(), usedforsecurity=False).hexdigest()

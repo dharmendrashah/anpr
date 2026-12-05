@@ -12,13 +12,14 @@ const stats = (over: Partial<Stats["images"]> = {}): Stats => ({
   jobs: [],
 });
 
-const show = (value: Stats, onGo?: () => void) => {
-  const api = { stats: vi.fn(async () => value) } as unknown as Api;
+const show = (value: Stats, onGo?: () => void, extra: Partial<Api> = {}) => {
+  const api = { stats: vi.fn(async () => value), ...extra } as unknown as Api;
   render(
     <ApiContext.Provider value={api}>
       <Overview onGoToReview={onGo} />
     </ApiContext.Provider>,
   );
+  return api;
 };
 
 describe("Overview", () => {
@@ -34,6 +35,20 @@ describe("Overview", () => {
     show(stats({ golden: 200 }));
     await screen.findByText("Champion models");
     expect(screen.queryByText("No golden set yet")).not.toBeInTheDocument();
+  });
+
+  it("creates the golden set in one tap once there are reviewed images", async () => {
+    const createGoldenSet = vi.fn(async () => ({ added: 200, golden_total: 200 }));
+    show(stats({ by_status: { reviewed: 874, auto_accepted: 1600 } }), undefined, { createGoldenSet });
+    await userEvent.click(await screen.findByRole("button", { name: /Create golden set/ }));
+    expect(createGoldenSet).toHaveBeenCalledWith(200);
+    expect(await screen.findByRole("status")).toHaveTextContent("Added 200 images. The golden set now has 200.");
+  });
+
+  it("does not offer the golden set before anything is reviewed, or once it is full", async () => {
+    show(stats({ by_status: { proposed: 10 } }));
+    await screen.findByText("Champion models");
+    expect(screen.queryByRole("button", { name: /Create golden set/ })).not.toBeInTheDocument();
   });
 
   it("takes the person to the review screen", async () => {

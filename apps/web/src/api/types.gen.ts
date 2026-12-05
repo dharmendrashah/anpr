@@ -28,6 +28,8 @@ export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "
 
 export interface ApiContract {
   GoldenBody: GoldenBody;
+  GoldenSampleBody: GoldenSampleBody;
+  GoldenSampleResult: GoldenSampleResult;
   ImagePage: ImagePage;
   ImageView: ImageView;
   IngestParams: IngestParams;
@@ -50,6 +52,21 @@ export interface ApiContract {
  */
 export interface GoldenBody {
   golden: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "GoldenSampleBody".
+ */
+export interface GoldenSampleBody {
+  count?: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "GoldenSampleResult".
+ */
+export interface GoldenSampleResult {
+  added: number;
+  golden_total: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

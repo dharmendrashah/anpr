@@ -116,6 +116,33 @@
       ],
       "type": "object"
     },
+    "GoldenSampleBody": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 200,
+          "maximum": 1000,
+          "minimum": 20,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "GoldenSampleResult": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "golden_total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "golden_total"
+      ],
+      "type": "object"
+    },
     "ImageCounts": {
       "properties": {
         "audit_pending": {
@@ -734,6 +761,12 @@
     "GoldenBody": {
       "$ref": "#/$defs/GoldenBody"
     },
+    "GoldenSampleBody": {
+      "$ref": "#/$defs/GoldenSampleBody"
+    },
+    "GoldenSampleResult": {
+      "$ref": "#/$defs/GoldenSampleResult"
+    },
     "ImagePage": {
       "$ref": "#/$defs/ImagePage"
     },
@@ -785,6 +818,8 @@
     "ImagePage",
     "ReviewBody",
     "GoldenBody",
+    "GoldenSampleBody",
+    "GoldenSampleResult",
     "JobBody",
     "JobPage",
     "JobCreated",

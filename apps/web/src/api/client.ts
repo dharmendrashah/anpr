@@ -1,5 +1,7 @@
 import type {
   GoldenBody,
+  GoldenSampleBody,
+  GoldenSampleResult,
   ImagePage,
   ImageView,
   JobBody,
@@ -35,6 +37,7 @@ export interface Api {
   review(id: string, body: ReviewBody): Promise<ImageView>;
   setGolden(id: string, golden: boolean): Promise<ImageView>;
   reopen(id: string): Promise<ImageView>;
+  createGoldenSet(count: number): Promise<GoldenSampleResult>;
   jobs(): Promise<JobPage>;
   createJob(body: JobBody): Promise<JobCreated>;
   models(task?: string): Promise<ModelPage>;
@@ -85,6 +88,10 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
       return call("PUT", `/api/images/${encodeURIComponent(id)}/golden`, body);
     },
     reopen: (id) => call("PUT", `/api/images/${encodeURIComponent(id)}/reopen`),
+    createGoldenSet: (count) => {
+      const body: GoldenSampleBody = { count };
+      return call("POST", "/api/golden/sample", body);
+    },
     jobs: () => call("GET", "/api/jobs"),
     createJob: (body) => call("POST", "/api/jobs", body),
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),

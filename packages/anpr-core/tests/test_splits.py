@@ -2,7 +2,7 @@ import pytest
 from anpr_core.boxes import Box
 from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
-from anpr_core.splits import assign_splits
+from anpr_core.splits import assign_splits, choose_golden
 
 
 def _rec(rec_id: str, group: str, status: ReviewStatus = ReviewStatus.REVIEWED) -> ImageRecord:
@@ -78,3 +78,58 @@ def test_auto_accepted_images_can_be_used_for_training() -> None:
 def test_val_fraction_must_be_strictly_between_zero_and_one(fraction: float) -> None:
     with pytest.raises(ValueError, match="val_fraction"):
         assign_splits([], val_fraction=fraction)
+
+
+def _reviewed(name: str, device: str, group: str, *, golden: bool = False) -> ImageRecord:
+    return ImageRecord(
+        id=name,
+        uri=f"gs://b/{name}.jpg",
+        width=10,
+        height=10,
+        device=device,
+        group=group,
+        status=ReviewStatus.REVIEWED,
+        golden=golden,
+    )
+
+
+def test_the_golden_choice_is_one_image_per_vehicle() -> None:
+    records = [_reviewed(f"{g}-{n}", "d1", g) for g in ("a", "b", "c") for n in (1, 2, 3)]
+    chosen = choose_golden(records, 10)
+    assert len(chosen) == 3
+    assert len({next(r.group for r in records if r.id == i) for i in chosen}) == 3
+
+
+def test_every_device_is_represented_before_one_is_repeated() -> None:
+    records = [_reviewed(f"r{n}", "right", f"gr{n}") for n in range(20)]
+    records += [_reviewed(f"l{n}", "left", f"gl{n}") for n in range(3)]
+    chosen = set(choose_golden(records, 6))
+    assert sum(i.startswith("l") for i in chosen) == 3  # all three left-camera images were taken
+
+
+def test_only_human_reviewed_images_can_be_golden() -> None:
+    auto = _reviewed("auto", "d", "g1").model_copy(update={"status": ReviewStatus.AUTO_ACCEPTED})
+    rejected = _reviewed("rej", "d", "g2").model_copy(update={"status": ReviewStatus.UNUSABLE})
+    assert choose_golden([auto, rejected], 5) == []
+
+
+def test_asking_again_tops_up_without_repeating_a_vehicle() -> None:
+    records = [_reviewed("k1", "d", "g1", golden=True), _reviewed("k2", "d", "g1")]
+    records += [_reviewed(f"x{n}", "d", f"gx{n}") for n in range(4)]
+    chosen = choose_golden(records, 3)
+    assert "k2" not in chosen  # same vehicle as an existing golden image
+    assert len(chosen) == 3
+
+
+def test_the_golden_choice_is_repeatable_and_leaves_no_leak() -> None:
+    records = [_reviewed(f"i{n}", "d", f"g{n % 12}") for n in range(60)]
+    first = choose_golden(records, 5)
+    assert first == choose_golden(list(reversed(records)), 5)
+    chosen_records = [r.model_copy(update={"golden": r.id in first}) for r in records]
+    splits = assign_splits(chosen_records, golden_ids=first)
+    assert {splits[i] for i in first} == {"golden"}  # accepted by the split rules as they are
+
+
+def test_a_negative_count_is_refused() -> None:
+    with pytest.raises(ValueError, match="negative"):
+        choose_golden([], -1)

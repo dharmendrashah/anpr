@@ -15,6 +15,8 @@ from anpr_core.models import ModelRecord
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.api import (
     GoldenBody,
+    GoldenSampleBody,
+    GoldenSampleResult,
     ImagePage,
     ImageView,
     JobBody,
@@ -35,6 +37,8 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     ImagePage,
     ReviewBody,
     GoldenBody,
+    GoldenSampleBody,
+    GoldenSampleResult,
     JobBody,
     JobPage,
     JobCreated,
@@ -54,6 +58,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
 REQUESTS = {
     ReviewBody,
     GoldenBody,
+    GoldenSampleBody,
     JobBody,
     IngestParams,
     PrelabelParams,

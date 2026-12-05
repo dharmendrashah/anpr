@@ -239,6 +239,31 @@ def test_the_golden_queue_holds_only_golden_images(world: World) -> None:
     assert [i["id"] for i in response.body["items"]] == ["g"]  # type: ignore[index]
 
 
+def test_the_golden_set_is_created_from_reviewed_images_one_per_vehicle(world: World) -> None:
+    for n in range(30):
+        world.records.save(_image(f"r{n}", ReviewStatus.REVIEWED, group=f"g{n}"))
+    world.records.save(_image("auto", ReviewStatus.AUTO_ACCEPTED, group="ga"))
+    response = world.call("POST", "/api/golden/sample", {"count": 20})
+    assert response.body == {"added": 20, "golden_total": 20}
+    golden = [r for r in world.records.list() if r.golden]
+    assert len(golden) == 20
+    assert all(r.status is ReviewStatus.REVIEWED for r in golden)
+    # asking again changes nothing, and a bigger target only tops it up
+    assert world.call("POST", "/api/golden/sample", {"count": 20}).body == {
+        "added": 0,
+        "golden_total": 20,
+    }
+    assert world.call("POST", "/api/golden/sample", {"count": 25}).body == {
+        "added": 5,
+        "golden_total": 25,
+    }
+
+
+@pytest.mark.parametrize("body", [{"count": 5}, {"count": 5000}, {"count": "many"}, {"size": 30}])
+def test_a_silly_golden_size_is_refused(world: World, body: object) -> None:
+    assert world.call("POST", "/api/golden/sample", body).status == 422
+
+
 def test_an_image_can_always_be_rejected_and_a_rejected_one_can_be_restored(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.UNUSABLE))
     assert world.call("PUT", "/api/images/a/review", REVIEW_BODY).status == 200
