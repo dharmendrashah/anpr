@@ -1,6 +1,6 @@
 import type { ImageView, ReviewBody } from "../api/types.gen";
 import type { EditableBox } from "../components/BoxEditor";
-import { HUB_CLASSES } from "../api/classes.gen";
+import { HUB_CLASSES, MIN_FRONT_AREA } from "../api/classes.gen";
 import { boxFromRect, contains, normalizeRect, rectFromBox } from "./geometry";
 
 /** The boxes to start from: a person's or the auto-accepted labels if present, else the AI's. */
@@ -15,10 +15,19 @@ export function startingBoxes(image: ImageView): EditableBox[] {
   }));
 }
 
-/** An image can only be accepted when the vehicle front is marked: that is what the plate is read from. */
-export function hasTruckFront(boxes: readonly EditableBox[]): boolean {
-  return boxes.some((box) => box.classId === TRUCK_FRONT);
+export function truckFrontCount(boxes: readonly EditableBox[]): number {
+  return boxes.filter((box) => box.classId === TRUCK_FRONT).length;
 }
+
+/**
+ * An image is accepted with exactly one vehicle front: the one nearest the camera. That is what the
+ * plate is read from, and other vehicles in the frame are not the one on the weighbridge.
+ */
+export function hasOneTruckFront(boxes: readonly EditableBox[]): boolean {
+  return truckFrontCount(boxes) === 1;
+}
+
+const area = (box: EditableBox): number => (box.rect.x2 - box.rect.x1) * (box.rect.y2 - box.rect.y1);
 
 /** Below this the AI is more often wrong than right, so the box is flagged. */
 export const DOUBTFUL_CONFIDENCE = 0.5;
@@ -33,6 +42,11 @@ const TRUCK_FRONT = HUB_CLASSES.indexOf("truck_front");
 export function isDoubtful(box: EditableBox, all: readonly EditableBox[]): boolean {
   if (box.origin !== "ai") return false;
   if (box.confidence !== null && box.confidence < DOUBTFUL_CONFIDENCE) return true;
+  if (box.classId === TRUCK_FRONT) {
+    // a vehicle in the background: too small to read, or not the largest one in the frame
+    const largest = Math.max(...all.filter((o) => o.classId === TRUCK_FRONT).map(area));
+    return area(box) < MIN_FRONT_AREA || area(box) < largest;
+  }
   if (box.classId !== PLATE) return false;
   const trucks = all.filter((other) => other.classId === TRUCK_FRONT);
   if (trucks.length === 0) return false;

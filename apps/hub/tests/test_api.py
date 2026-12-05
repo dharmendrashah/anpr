@@ -172,6 +172,19 @@ def test_an_image_without_a_truck_front_cannot_be_accepted(world: World) -> None
     assert world.call("PUT", "/api/images/a/review", {"annotations": []}).status == 422
 
 
+def test_only_the_vehicle_nearest_the_camera_may_be_marked(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    second = {"class_id": 1, "box": {"cx": 0.2, "cy": 0.3, "w": 0.1, "h": 0.1}}
+    response = world.call(
+        "PUT", "/api/images/a/review", {"annotations": [TRUCK_BOX, second, PLATE_BOX]}
+    )
+    assert response.status == 422
+    assert "nearest the camera" in response.body["error"]  # type: ignore[index]
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.status is ReviewStatus.PROPOSED
+
+
 def test_an_image_can_always_be_rejected_and_a_rejected_one_can_be_restored(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.UNUSABLE))
     assert world.call("PUT", "/api/images/a/review", REVIEW_BODY).status == 200

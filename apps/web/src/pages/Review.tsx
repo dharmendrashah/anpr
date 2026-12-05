@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import { hasTruckFront } from "../lib/review";
+import { hasOneTruckFront, truckFrontCount } from "../lib/review";
 import type { ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "../components/BoxEditor";
@@ -73,7 +73,7 @@ export function Review() {
   const finish = useCallback(
     async (unusable: boolean) => {
       if (!current || busy) return;
-      if (!unusable && !hasTruckFront(boxes)) return; // the button explains why; the keyboard just waits
+      if (!unusable && !hasOneTruckFront(boxes)) return; // the button explains why; the keyboard just waits
       setBusy(true);
       setError(null);
       try {
@@ -99,7 +99,9 @@ export function Review() {
     setDraft({ id: current?.id ?? "", boxes: boxes.filter((_, i) => i !== selected), selected: null });
   }, [boxes, current, selected]);
 
-  const frontMissing = !hasTruckFront(boxes);
+  const fronts = truckFrontCount(boxes);
+  const frontMissing = fronts === 0;
+  const tooManyFronts = fronts > 1;
   const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
   const removeDoubtful = useCallback(() => {
     setDraft({ id: current?.id ?? "", boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
@@ -262,11 +264,20 @@ export function Review() {
                     </p>
                   </div>
                 )}
+                {tooManyFronts && (
+                  <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                    <p className="font-medium">{fronts} vehicle fronts are marked.</p>
+                    <p>
+                      Keep only the vehicle nearest the camera (the biggest one). Delete the others: select a box
+                      and press Delete.
+                    </p>
+                  </div>
+                )}
                 {doubtful > 0 && (
                   <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm">
                     <p className="mb-2 text-red-900">
-                      {doubtful} red {doubtful === 1 ? "box looks" : "boxes look"} wrong (low confidence, or a
-                      plate that is not on the truck).
+                      {doubtful} red {doubtful === 1 ? "box looks" : "boxes look"} wrong (low confidence, a
+                      vehicle far in the background, or a plate that is not on the truck).
                     </p>
                     <Button type="button" size="sm" variant="outline" onClick={removeDoubtful}>
                       Remove {doubtful} doubtful {doubtful === 1 ? "box" : "boxes"}
@@ -288,7 +299,7 @@ export function Review() {
       {current && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
-            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || frontMissing} onClick={() => void finish(false)}>
+            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || fronts !== 1} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>

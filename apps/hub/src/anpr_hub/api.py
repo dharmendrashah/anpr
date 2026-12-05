@@ -247,10 +247,15 @@ class Hub:
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
-        if not body.unusable and not any(a.class_id == TRUCK_FRONT for a in body.annotations):
+        fronts = sum(a.class_id == TRUCK_FRONT for a in body.annotations)
+        if not body.unusable and fronts == 0:
             raise HttpError(
                 422,
                 "an accepted image needs its truck front box; reject it if the front is not seen",
+            )
+        if not body.unusable and fronts > 1:
+            raise HttpError(
+                422, "mark only the vehicle nearest the camera, one truck front per image"
             )
         record.annotations = [
             Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations

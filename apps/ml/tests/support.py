@@ -9,6 +9,7 @@ from anpr_core.fakes import (
     MemoryObjectStore,
     MemoryRecordRepository,
 )
+from anpr_core.front_rules import TRUCK_FRONT
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelStatus
 from anpr_core.ports import Detector
@@ -85,7 +86,12 @@ class StubDetector:
         self._class_id = class_id
 
     def detect(self, image: bytes) -> list[Annotation]:
-        box = Box(cx=0.5, cy=0.5, w=0.2, h=0.1)
+        # a truck front fills a good part of the frame; the plate sits in the middle of it
+        box = (
+            Box(cx=0.5, cy=0.4, w=0.6, h=0.5)
+            if self._class_id == TRUCK_FRONT
+            else Box(cx=0.5, cy=0.5, w=0.2, h=0.1)
+        )
         return [Annotation(class_id=self._class_id, box=box, confidence=0.7, origin="ai")]
 
 

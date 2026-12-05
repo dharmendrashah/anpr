@@ -1,10 +1,12 @@
 from anpr_core.boxes import Box
 from anpr_core.front_rules import (
+    MIN_FRONT_AREA,
     PLATE,
     TRUCK_FRONT,
     centre_inside,
     has_truck_front,
     is_complete_front,
+    keep_nearest_vehicle,
     plates_on_trucks,
 )
 from anpr_core.labels import Annotation
@@ -77,3 +79,42 @@ def test_the_vehicle_front_is_found_or_not() -> None:
     assert has_truck_front([REAL_PLATE, TRUCK])
     assert not has_truck_front([REAL_PLATE])
     assert not has_truck_front([])
+
+
+# The frame from the review screen: a big truck on the weighbridge and a sweeper far behind it.
+NEAR = _ann(TRUCK_FRONT, 0.70, 0.37, 0.25, 0.47, 0.96)
+FAR = _ann(TRUCK_FRONT, 0.29, 0.40, 0.06, 0.14, 0.88)  # confident, but small
+
+
+def test_only_the_truck_nearest_the_camera_is_kept() -> None:
+    assert keep_nearest_vehicle([FAR, NEAR]) == [NEAR]
+    assert keep_nearest_vehicle([NEAR, FAR]) == [NEAR]
+
+
+def test_the_choice_is_by_size_not_by_confidence() -> None:
+    sure_but_far = _ann(TRUCK_FRONT, 0.3, 0.4, 0.07, 0.15, 0.99)
+    unsure_but_near = _ann(TRUCK_FRONT, 0.7, 0.4, 0.25, 0.45, 0.4)
+    assert keep_nearest_vehicle([sure_but_far, unsure_but_near]) == [unsure_but_near]
+
+
+def test_plates_and_other_boxes_are_left_alone() -> None:
+    plate = _ann(PLATE, 0.7, 0.5, 0.08, 0.05)
+    assert keep_nearest_vehicle([FAR, plate, NEAR]) == [plate, NEAR]
+
+
+def test_a_vehicle_that_is_too_far_away_counts_as_no_vehicle() -> None:
+    assert FAR.box.w * FAR.box.h < MIN_FRONT_AREA
+    plate = _ann(PLATE, 0.3, 0.45, 0.02, 0.015)
+    assert keep_nearest_vehicle([FAR, plate]) == [plate]
+
+
+def test_without_any_truck_nothing_changes() -> None:
+    assert keep_nearest_vehicle([REAL_PLATE]) == [REAL_PLATE]
+    assert keep_nearest_vehicle([]) == []
+
+
+def test_the_whole_chain_on_the_weighbridge_frame() -> None:
+    near_plate = _ann(PLATE, 0.7, 0.55, 0.07, 0.04, 0.78)
+    far_plate = _ann(PLATE, 0.29, 0.5, 0.02, 0.012, 0.6)
+    kept = plates_on_trucks(keep_nearest_vehicle([FAR, NEAR, near_plate, far_plate]))
+    assert kept == [NEAR, near_plate]

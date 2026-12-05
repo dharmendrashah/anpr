@@ -6,7 +6,12 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from anpr_core.front_rules import has_truck_front, is_complete_front, plates_on_trucks
+from anpr_core.front_rules import (
+    has_truck_front,
+    is_complete_front,
+    keep_nearest_vehicle,
+    plates_on_trucks,
+)
 from anpr_core.labels import Annotation
 from anpr_core.ports import DetectionError, Detector, ObjectStore, RecordRepository
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -47,8 +52,9 @@ def prelabel(
 
     Every image is saved as soon as it is done, so an interrupted run can simply be started again.
     Images a person reviewed, or that were auto-accepted, are never touched.
-    Plates that are not on a truck front are dropped first (the detector fires on kerb marks and
-    lights), and with `best_plate_only` each truck keeps its most confident plate.
+    Only the truck front nearest the camera (the largest) is kept, and a vehicle that is too far
+    away counts as none. Plates that are not on that truck front are dropped (the detector fires
+    on kerb marks and lights), and with `best_plate_only` each truck keeps its most confident plate.
     An image where no vehicle front is found is rejected (status unusable): there is nothing to
     read a plate from. It stays visible in the "Rejected" queue so a person can overrule it.
     With `auto_accept_min_confidence`, images with a truck front, a plate on it, and every box
@@ -68,7 +74,7 @@ def prelabel(
             logger.warning("could not pre-label %s: %s", record.uri, error)
             failed += 1
             continue
-        boxes = plates_on_trucks(boxes, best_plate_only=best_plate_only)
+        boxes = plates_on_trucks(keep_nearest_vehicle(boxes), best_plate_only=best_plate_only)
         outcome = _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
         repo.save(record)
         auto_accepted += outcome is ReviewStatus.AUTO_ACCEPTED
@@ -126,7 +132,9 @@ def tidy(
     for status, record in to_check:
         checked += 1
         before = (record.status, record.proposals, record.annotations)
-        boxes = plates_on_trucks(record.proposals, best_plate_only=best_plate_only)
+        boxes = plates_on_trucks(
+            keep_nearest_vehicle(record.proposals), best_plate_only=best_plate_only
+        )
         _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
         if (record.status, record.proposals, record.annotations) == before:
             continue

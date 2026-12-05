@@ -791,5 +791,6 @@
   "x-hub-classes": [
     "plate",
     "truck_front"
-  ]
+  ],
+  "x-min-front-area": 0.03
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { hasTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
+import { hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -104,11 +104,36 @@ describe("isDoubtful", () => {
   });
 });
 
-describe("hasTruckFront", () => {
+describe("hasOneTruckFront", () => {
   const box = (classId: number) => ({ classId, rect: { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4 }, origin: "human" as const, confidence: null });
-  it("needs a truck_front box", () => {
-    expect(hasTruckFront([box(1)])).toBe(true);
-    expect(hasTruckFront([box(0)])).toBe(false);
-    expect(hasTruckFront([])).toBe(false);
+  it("needs exactly one truck_front box", () => {
+    expect(hasOneTruckFront([box(1)])).toBe(true);
+    expect(hasOneTruckFront([box(1), box(0)])).toBe(true);
+    expect(hasOneTruckFront([box(0)])).toBe(false);
+    expect(hasOneTruckFront([])).toBe(false);
+    expect(hasOneTruckFront([box(1), box(1)])).toBe(false);
+  });
+});
+
+describe("background vehicles", () => {
+  // the weighbridge frame: a big truck near the camera and a small one far behind it
+  const near = { classId: 1, rect: { x1: 0.575, y1: 0.135, x2: 0.825, y2: 0.605 }, origin: "ai" as const, confidence: 0.96 };
+  const far = { classId: 1, rect: { x1: 0.26, y1: 0.33, x2: 0.32, y2: 0.47 }, origin: "ai" as const, confidence: 0.88 };
+  const mid = { classId: 1, rect: { x1: 0.0, y1: 0.0, x2: 0.15, y2: 0.2 }, origin: "ai" as const, confidence: 0.9 }; // big enough, not the largest
+
+  it("flags the far vehicle even when the AI is 88% sure of it", () => {
+    expect([near, far].map((b) => isDoubtful(b, [near, far]))).toEqual([false, true]);
+  });
+
+  it("flags any truck that is not the largest", () => {
+    expect([near, mid].map((b) => isDoubtful(b, [near, mid]))).toEqual([false, true]);
+  });
+
+  it("a lone small truck is flagged as too far away", () => {
+    expect(isDoubtful(far, [far])).toBe(true);
+  });
+
+  it("never flags a vehicle a person drew", () => {
+    expect(isDoubtful({ ...far, origin: "human", confidence: null }, [near, far])).toBe(false);
   });
 });

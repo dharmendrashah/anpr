@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
+from anpr_core.front_rules import MIN_FRONT_AREA
 from anpr_core.models import ModelRecord
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.api import (
@@ -89,6 +90,7 @@ def build_schema() -> dict[str, object]:
     return {
         "title": "ApiContract",
         "x-hub-classes": list(HUB_CLASSES.names),
+        "x-min-front-area": MIN_FRONT_AREA,
         "type": "object",
         "additionalProperties": False,
         "properties": {m.__name__: {"$ref": f"#/$defs/{m.__name__}"} for m in CONTRACT},

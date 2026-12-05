@@ -149,6 +149,27 @@ describe("Review", () => {
     await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
   });
 
+  it("with two vehicles marked it asks for the nearest only, and one tap removes the far one", async () => {
+    const api = fakeApi([
+      image("a", {
+        proposals: [
+          { class_id: 1, box: { cx: 0.7, cy: 0.37, w: 0.25, h: 0.47 }, confidence: 0.96, origin: "ai" },
+          { class_id: 1, box: { cx: 0.29, cy: 0.4, w: 0.06, h: 0.14 }, confidence: 0.88, origin: "ai" },
+          { class_id: 0, box: { cx: 0.7, cy: 0.55, w: 0.07, h: 0.04 }, confidence: 0.78, origin: "ai" },
+        ],
+      }),
+    ]);
+    show(api);
+    await screen.findByAltText("vehicle frame");
+    expect(screen.getByRole("button", { name: /Accept/ })).toBeDisabled(); // two fronts marked
+    await userEvent.click(screen.getByRole("button", { name: /Remove 1 doubtful box/ }));
+    expect(screen.getAllByTestId("box")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(api.review).mock.calls[0]?.[1];
+    expect(sent?.annotations.filter((a) => a.class_id === 1)).toHaveLength(1);
+  });
+
   it("a rejected image can be restored once the front is drawn in", async () => {
     const api = fakeApi([image("a", { status: "unusable" })]);
     show(api);

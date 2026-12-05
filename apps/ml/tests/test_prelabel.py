@@ -279,3 +279,40 @@ def test_tidy_rejects_stored_images_without_a_vehicle_front() -> None:
         record = repo.get(name)
         assert record is not None
         assert (record.status, record.annotations) == (ReviewStatus.UNUSABLE, [])
+
+
+def test_with_two_vehicles_only_the_nearest_one_is_proposed() -> None:
+    repo, store = _repo_with(_rec("a"))
+    far = Annotation(
+        class_id=1, box=Box(cx=0.06, cy=0.3, w=0.1, h=0.1), confidence=0.96, origin="ai"
+    )
+    far_plate = Annotation(
+        class_id=0, box=Box(cx=0.06, cy=0.34, w=0.03, h=0.02), confidence=0.9, origin="ai"
+    )
+    prelabel(repo, store, StubDetector({"gs://b/a.jpg": [far, far_plate, _truck(), _ai(0.9)]}))
+    record = repo.get("a")
+    assert record is not None
+    assert record.proposals == [_truck(), _ai(0.9)]
+
+
+def test_tidy_drops_the_far_vehicle_from_stored_images() -> None:
+    far = Annotation(
+        class_id=1, box=Box(cx=0.1, cy=0.3, w=0.08, h=0.08), confidence=0.9, origin="ai"
+    )
+    stored = _stored("two", ReviewStatus.AUTO_ACCEPTED, [far, _truck(), _ai(0.9)])
+    repo, _ = _repo_with(stored)
+    tidy(repo, auto_accept_min_confidence=0.7, audit_fraction=0.0)
+    record = repo.get("two")
+    assert record is not None
+    assert (record.status, record.annotations) == (ReviewStatus.AUTO_ACCEPTED, [_truck(), _ai(0.9)])
+
+
+def test_a_vehicle_too_far_away_to_read_is_rejected() -> None:
+    repo, store = _repo_with(_rec("a"))
+    tiny = Annotation(
+        class_id=1, box=Box(cx=0.5, cy=0.4, w=0.1, h=0.1), confidence=0.97, origin="ai"
+    )
+    prelabel(repo, store, StubDetector({"gs://b/a.jpg": [tiny]}))
+    record = repo.get("a")
+    assert record is not None
+    assert record.status is ReviewStatus.UNUSABLE
