@@ -22,6 +22,8 @@ class OcrTrainParams(BaseModel):
     # How hard the blur practice gets, from 0 (clean pictures only) to 1 (up to a fifth of the
     # plate smeared). It is raised gradually during training.
     augmentation: float = Field(default=1.0, ge=0.0, le=1.0)
+    # A first phase on the noisy device reads (digits only) before learning from the typed plates.
+    pretrain_epochs: int = Field(default=60, ge=0)
 
 
 class OcrPrediction(BaseModel):
@@ -39,8 +41,12 @@ class OcrEngine(Protocol):
         val: Sequence[OcrItem],
         params: OcrTrainParams,
         on_epoch: Callable[[int, int], None] | None = None,
+        weak: Sequence[OcrItem] = (),
     ) -> Path:
-        """Train a reader from scratch on the plates under `root`. Returns the weights file."""
+        """Train a reader from scratch on the plates under `root`. Returns the weights file.
+
+        `weak` are plates with noisy digits-only labels, used for a first phase of practice.
+        """
         ...
 
     def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:

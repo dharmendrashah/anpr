@@ -991,6 +991,11 @@
           "minimum": 1,
           "type": "integer"
         },
+        "pretrain_epochs": {
+          "default": 60,
+          "minimum": 0,
+          "type": "integer"
+        },
         "val_fraction": {
           "default": 0.15,
           "exclusiveMaximum": 1.0,

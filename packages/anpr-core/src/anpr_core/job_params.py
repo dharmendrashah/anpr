@@ -32,6 +32,7 @@ class TrainOcrParams(_Params):
     val_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
     device: str = "0"
     augmentation: float = Field(default=1.0, ge=0.0, le=1.0)  # how hard the blur practice gets
+    pretrain_epochs: int = Field(default=60, ge=0)  # practice on the device reads first; 0 = none
 
 
 class TidyParams(_Params):

@@ -125,6 +125,74 @@ def test_there_is_nothing_to_train_on_until_plates_are_typed(
         export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
 
 
+def _device_named(name: str, token: str, **changes: object) -> ImageRecord:
+    """A reviewed photo whose file name carries the device's own read, like the real ones."""
+    record = _plate_record(name, None)
+    return record.model_copy(
+        update={"uri": f"gs://hub/images/20261128_061953_947445_{token}_vehicle.jpg", **changes}
+    )
+
+
+def test_photos_with_a_device_read_become_weak_pretraining_plates(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    records = [
+        *_typed(30, golden=5),
+        _device_named("w1", "4471TH"),  # digits 4471: the letters are dropped
+        _device_named("w2", "5528"),
+        _device_named("auto", "7712AK", status=ReviewStatus.AUTO_ACCEPTED),
+        _device_named("no-read", "xyz"),  # the file name has no usable read
+        _device_named("short", "12"),  # too few digits to trust
+        _device_named("blurred", "6601", plate_unreadable=True),
+        _device_named("no-box", "8803", annotations=[]),
+        _device_named("new", "9904", status=ReviewStatus.NEW),
+    ]
+    _add(services, jpeg, records)
+    manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
+    weak = {item.id: item.text for item in manifest.of_split("weak")}
+    assert weak == {"w1": "4471", "w2": "5528", "auto": "7712"}
+    assert manifest.counts["weak"] == 3
+    assert all((tmp_path / "ocr" / item.file).is_file() for item in manifest.of_split("weak"))
+
+
+def test_a_photo_that_reads_like_a_golden_plate_is_kept_out_of_pretraining(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    golden = _plate_record("g", "1871WA", golden=True)
+    records = [*_typed(30), golden, _device_named("same", "1871MA"), _device_named("other", "2222")]
+    _add(services, jpeg, records)
+    manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
+    assert {i.id for i in manifest.of_split("weak")} == {"other"}  # "same" shares the golden digits
+
+
+def test_the_data_set_version_counts_the_weak_plates_too(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    _add(services, jpeg, [*_typed(30, golden=5), _device_named("w1", "4471")])
+    first = export_ocr_dataset(services.records.list(), services.store, tmp_path / "a")
+    _add(services, jpeg, [_device_named("w2", "5528")])
+    second = export_ocr_dataset(services.records.list(), services.store, tmp_path / "b")
+    assert first.version != second.version
+
+
+def test_the_weak_plates_are_given_to_the_trainer_and_the_setting_reaches_it(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    _add(services, jpeg, [*_typed(30, golden=5), _device_named("w1", "4471")])
+    finished = run_job(
+        _queue(services, {"epochs": 2, "device": "cpu", "pretrain_epochs": 7}), services
+    )
+    assert _fake(services).weak_on == ["w1"]
+    assert _fake(services).pretrain_asked == 7
+    counts = finished.result["counts"]
+    assert isinstance(counts, dict)
+    assert counts["weak"] == 1
+
+
 def _queue(services: Services, params: dict[str, JsonValue] | None = None) -> str:
     services.jobs.save(
         JobRecord(id="job1", kind=JobKind.TRAIN_OCR, params=params or {}, created_at=NOW)

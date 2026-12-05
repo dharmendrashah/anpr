@@ -66,8 +66,9 @@ class _LazyOcr:
         val: Sequence[OcrItem],
         params: OcrTrainParams,
         on_epoch: Callable[[int, int], None] | None = None,
+        weak: Sequence[OcrItem] = (),
     ) -> Path:
-        return self._engine().train(root, train, val, params, on_epoch)
+        return self._engine().train(root, train, val, params, on_epoch, weak)
 
     def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
         return self._engine().read(weights, files, device)

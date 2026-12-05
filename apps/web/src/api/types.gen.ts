@@ -371,5 +371,6 @@ export interface TrainOcrParams {
   batch?: number;
   device?: string;
   epochs?: number;
+  pretrain_epochs?: number;
   val_fraction?: number;
 }

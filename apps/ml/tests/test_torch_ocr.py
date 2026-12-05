@@ -112,6 +112,34 @@ def test_the_reader_learns_to_read_plates_and_its_weights_load_again(tmp_path: P
     assert right >= 0.9 * len(items)
 
 
+def test_pretraining_then_training_report_one_continuous_progress(tmp_path: Path) -> None:
+    (tmp_path / "train").mkdir()
+    (tmp_path / "weak").mkdir()
+    typed, weak = [], []
+    for k, text in enumerate(["1871", "6098"]):
+        _plate_picture(text).save(tmp_path / f"train/{k}.png")
+        typed.append(
+            OcrItem(id=f"t{k}", split="train", text=text, file=f"train/{k}.png", edge_strength=2.0)
+        )
+        _plate_picture(text).save(tmp_path / f"weak/{k}.png")
+        weak.append(
+            OcrItem(id=f"w{k}", split="weak", text=text, file=f"weak/{k}.png", edge_strength=2.0)
+        )
+    seen: list[tuple[int, int]] = []
+    params = OcrTrainParams(epochs=2, batch=2, device="cpu", pretrain_epochs=3, patience=100)
+    weights = TorchOcr().train(
+        tmp_path, typed, typed, params, lambda d, t: seen.append((d, t)), weak=weak
+    )
+    assert weights.is_file()
+    assert seen == [
+        (1, 5),
+        (2, 5),
+        (3, 5),
+        (4, 5),
+        (5, 5),
+    ]  # three practice epochs, then two real ones
+
+
 def test_weights_from_another_alphabet_are_refused(tmp_path: Path) -> None:
     bad = tmp_path / "bad.pt"
     torch.save({"state": PlateReader().state_dict(), "alphabet": "ABC"}, bad)

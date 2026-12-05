@@ -106,10 +106,12 @@ class FakeOcr:
     def __init__(self) -> None:
         self.answers: dict[str, str] = {}
         self.confidence = 0.95
+        self.weak_on: list[str] = []
         self.trained_on: list[str] = []
         self.validated_on: list[str] = []
         self.epochs_asked = 0
         self.augmentation_asked = -1.0
+        self.pretrain_asked = -1
 
     def train(
         self,
@@ -118,11 +120,14 @@ class FakeOcr:
         val: Sequence[OcrItem],
         params: OcrTrainParams,
         on_epoch: Callable[[int, int], None] | None = None,
+        weak: Sequence[OcrItem] = (),
     ) -> Path:
+        self.weak_on = [item.id for item in weak]
         self.trained_on = [item.id for item in train]
         self.validated_on = [item.id for item in val]
         self.epochs_asked = params.epochs
         self.augmentation_asked = params.augmentation
+        self.pretrain_asked = params.pretrain_epochs
         for epoch in range(1, params.epochs + 1):
             if on_epoch is not None:
                 on_epoch(epoch, params.epochs)

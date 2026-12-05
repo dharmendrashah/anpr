@@ -9,9 +9,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample
+from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample, split_plate
 from anpr_core.ports import ObjectStore
-from anpr_core.records import ImageRecord
+from anpr_core.records import ImageRecord, ReviewStatus, suggest_plate
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
@@ -79,6 +79,33 @@ def cut_plate(photo: bytes, record: ImageRecord) -> Image.Image:
     return frame.crop(area).resize((PLATE_WIDTH, PLATE_HEIGHT), Image.Resampling.LANCZOS)
 
 
+WEAK = "weak"  # plates labelled only with the digits the old reader saw: noisy, for pretraining
+
+
+def weak_samples(
+    records: Sequence[ImageRecord], typed_ids: set[str], golden_digits: set[str]
+) -> list[str]:
+    """Ids of photos whose plate was never typed but has a device read worth pretraining on.
+
+    The text is the device's digits (its letters are mostly wrong, so they are dropped). A photo is
+    left out when it is golden, was typed already, is marked unreadable, or reads like a golden
+    plate: pretraining must never see the test.
+    """
+    chosen = []
+    for record in records:
+        if record.id in typed_ids or record.golden or record.plate_unreadable:
+            continue
+        if record.status not in (ReviewStatus.REVIEWED, ReviewStatus.AUTO_ACCEPTED):
+            continue
+        if not any(a.class_id == 0 for a in record.annotations):
+            continue
+        suggestion = suggest_plate(record.uri)
+        digits = split_plate(suggestion)[0] if suggestion else ""
+        if 3 <= len(digits) <= 6 and digits not in golden_digits:
+            chosen.append(record.id)
+    return chosen
+
+
 def export_ocr_dataset(
     records: Sequence[ImageRecord],
     store: ObjectStore,
@@ -112,7 +139,31 @@ def export_ocr_dataset(
                 edge_strength=edge_strength(plate),
             )
         )
-    counts = {name: sum(i.split == name for i in items) for name in ("train", "val", "golden")}
+    typed_ids = set(splits)
+    golden_digits = {split_plate(i.text)[0] for i in items if i.split == "golden"}
+    all_records = {r.id: r for r in records}
+    for record_id in weak_samples(records, typed_ids, golden_digits):
+        record = all_records[record_id]
+        suggestion = suggest_plate(record.uri) or ""
+        try:
+            plate = cut_plate(store.read_bytes(record.uri), record)
+        except DatasetError:
+            continue  # a box too small to cut is not worth stopping for
+        relative = f"{WEAK}/{record_id}.png"
+        (out_dir / WEAK).mkdir(parents=True, exist_ok=True)
+        plate.save(out_dir / relative)
+        items.append(
+            OcrItem(
+                id=record_id,
+                split=WEAK,
+                text=split_plate(suggestion)[0],
+                file=relative,
+                edge_strength=edge_strength(plate),
+            )
+        )
+    counts = {
+        name: sum(i.split == name for i in items) for name in ("train", "val", "golden", WEAK)
+    }
     if counts["train"] == 0:
         raise DatasetError(
             "there are no typed plates to train on yet; type the plate numbers first"

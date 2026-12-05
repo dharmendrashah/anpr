@@ -99,9 +99,15 @@ def train_ocr_handler(job: JobRecord, services: Services) -> dict[str, JsonValue
         batch=params.batch,
         device=params.device,
         augmentation=params.augmentation,
+        pretrain_epochs=params.pretrain_epochs,
     )
     weights = services.ocr.train(
-        dataset_dir, manifest.of_split("train"), manifest.of_split("val"), train_params, report
+        dataset_dir,
+        manifest.of_split("train"),
+        manifest.of_split("val"),
+        train_params,
+        report,
+        weak=manifest.of_split("weak"),
     )
 
     metrics: OcrMetrics | None = None

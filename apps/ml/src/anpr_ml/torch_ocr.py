@@ -186,31 +186,89 @@ class TorchOcr:
         val: Sequence[OcrItem],
         params: OcrTrainParams,
         on_epoch: Callable[[int, int], None] | None = None,
+        weak: Sequence[OcrItem] = (),
     ) -> Path:
         random.seed(params.seed)
         torch.manual_seed(params.seed)
         generator = torch.Generator().manual_seed(params.seed)
         device = pick_device(params.device)
         model = PlateReader().to(device)
+        practice = params.pretrain_epochs if weak else 0
+        total_epochs = practice + params.epochs
+
+        if practice:  # phase 1: many plates, noisy digits only; the weights simply carry on
+            self._fit(
+                model,
+                root,
+                weak,
+                [],
+                params,
+                practice,
+                device,
+                generator,
+                max_lr=2e-3,
+                first_strength=0.0,
+                report=(lambda e: on_epoch(e, total_epochs)) if on_epoch else None,
+            )
+        best_state = (
+            self._fit(  # phase 2: the typed plates; the best epoch on the validation set wins
+                model,
+                root,
+                train,
+                val,
+                params,
+                params.epochs,
+                device,
+                generator,
+                max_lr=1e-3 if practice else 2e-3,
+                first_strength=0.3 if practice else 0.0,
+                report=(lambda e: on_epoch(practice + e, total_epochs)) if on_epoch else None,
+            )
+        )
+        out = root / "reader.pt"
+        torch.save(
+            {"state": {k: v.cpu() for k, v in best_state.items()}, "alphabet": ALPHABET}, out
+        )
+        return out
+
+    def _fit(
+        self,
+        model: PlateReader,
+        root: Path,
+        train: Sequence[OcrItem],
+        val: Sequence[OcrItem],
+        params: OcrTrainParams,
+        epochs: int,
+        device: torch.device,
+        generator: torch.Generator,
+        *,
+        max_lr: float,
+        first_strength: float,
+        report: Callable[[int], None] | None,
+    ) -> dict[str, torch.Tensor]:
+        """One phase of training. Returns the best weights seen (the last ones if no validation)."""
         pictures = load_pictures(root, train).to(device)
         val_pictures = load_pictures(root, val).to(device)
         steps_per_epoch = max(MIN_STEPS_PER_EPOCH, math.ceil(len(train) / params.batch))
-        total_steps = params.epochs * steps_per_epoch
+        total_steps = epochs * steps_per_epoch
         step = 0
         optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
         schedule = torch.optim.lr_scheduler.OneCycleLR(
-            optimizer, max_lr=2e-3, total_steps=total_steps
+            optimizer, max_lr=max_lr, total_steps=total_steps
         )
         best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
         best_score, since_best = -1.0, 0
 
-        for epoch in range(1, params.epochs + 1):
+        for epoch in range(1, epochs + 1):
             model.train()
             total = 0.0
             for _ in range(steps_per_epoch):
                 size = min(params.batch, len(train))
                 chosen = torch.randint(0, len(train), (size,), generator=generator).tolist()
-                strength = min(params.augmentation, step / (WARM_UP * total_steps))
+                ramp = first_strength + (1 - first_strength) * min(
+                    1.0, step / (WARM_UP * total_steps)
+                )
+                strength = min(params.augmentation, ramp)
                 step += 1
                 batch = augment(pictures[chosen], generator, strength)
                 labels, label_lengths = _targets([train[i] for i in chosen])
@@ -230,33 +288,34 @@ class TorchOcr:
                 optimizer.step()
                 schedule.step()
                 total += loss.item()
-            score = self._score(model, val_pictures, val) if len(val) else -total / steps_per_epoch
-            if score > best_score:
-                best_score, since_best = score, 0
+            if len(val):
+                score = self._score(model, val_pictures, val)
+                if score > best_score:
+                    best_score, since_best = score, 0
+                    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+                elif step >= WARM_UP * total_steps:
+                    since_best += (
+                        1  # while the blur is still being raised, scores are not comparable
+                    )
+            else:
+                score = -total / steps_per_epoch
                 best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
-            elif step >= WARM_UP * total_steps:
-                since_best += 1  # while the blur is still being raised, scores are not comparable
             if epoch % 10 == 0 or epoch == 1:
                 logger.info(
                     "epoch %d/%d loss %.3f validation %.3f",
                     epoch,
-                    params.epochs,
+                    epochs,
                     total / steps_per_epoch,
                     score,
                 )
-            if on_epoch is not None:
-                on_epoch(epoch, params.epochs)
+            if report is not None:
+                report(epoch)
             if since_best >= params.patience:
                 logger.info("stopping at epoch %d: no improvement for %d epochs", epoch, since_best)
-                if on_epoch is not None:
-                    on_epoch(params.epochs, params.epochs)
+                if report is not None:
+                    report(epochs)
                 break
-
-        out = root / "reader.pt"
-        torch.save(
-            {"state": {k: v.cpu() for k, v in best_state.items()}, "alphabet": ALPHABET}, out
-        )
-        return out
+        return best_state
 
     @staticmethod
     @torch.inference_mode()
