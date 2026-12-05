@@ -82,6 +82,10 @@ Estimated spend so far: about USD 1 (GPU VM time is under 1 hour in total; stora
 - **Speed:** the review page takes about 3 s per 20 images (was about 8 s) after giving the function a full CPU. Signing image links is still about 0.1 s each.
 - Cost: about USD 1.5 in total so far. No VMs are running.
 
+## Update 2026-12-05 evening: images without a vehicle front are rejected
+
+Human request: reject entirely the vehicles whose front is not detected. Done in four places (L20): the pre-labeller and the tidy job set such images to `unusable` (shown in the "Rejected (no vehicle front)" queue, where a person can restore one by drawing the truck front); the API refuses to accept an image without a truck_front box (422); the review screen disables Accept and says why; the Overview shows the rejected count. Tidy run on the real data: 2,504 checked, 91 rejected (117 rejected in total with the human ones), none of the reviewed images touched. Two earlier-reviewed images without a truck front were sent back to the queue. At that moment: 1,633 auto-accepted, 736 to review, 162 reviewed, 0 golden.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
