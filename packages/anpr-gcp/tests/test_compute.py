@@ -7,6 +7,7 @@ from anpr_gcp.compute import (
     VmSpec,
     build_instance_body,
     startup_script,
+    vm_exists,
 )
 
 
@@ -126,6 +127,10 @@ class FakeSession:
         self.calls.append((url, json, timeout))
         return self._responses.pop(0)
 
+    def get(self, url: str, *, timeout: float) -> FakeResponse:
+        self.calls.append((url, {}, timeout))
+        return self._responses.pop(0)
+
 
 INSERT_OK = FakeResponse(200, {"name": "operation-1"})
 DONE = FakeResponse(200, {"status": "DONE"})
@@ -218,3 +223,20 @@ def test_the_script_swaps_opencv_for_the_headless_build() -> None:
     assert script.index("pip install --quiet --find-links") < script.index("pip uninstall")
     assert script.index("pip uninstall") < script.index("opencv-python-headless")
     assert "venv" not in script
+
+
+def test_a_machine_is_found_in_the_zone_it_runs_in() -> None:
+    session = FakeSession(FakeResponse(404), FakeResponse(200))
+    assert vm_exists(session, "lh-jss", ["asia-south1-b", "asia-south1-a"], "anpr-job-x")
+    assert session.calls[1][0].endswith("/zones/asia-south1-a/instances/anpr-job-x")
+
+
+def test_a_machine_that_is_in_no_zone_does_not_exist() -> None:
+    session = FakeSession(FakeResponse(404), FakeResponse(404))
+    assert not vm_exists(session, "lh-jss", ["asia-south1-b", "asia-south1-a"], "anpr-job-x")
+
+
+@pytest.mark.parametrize("status", [403, 500, 503])
+def test_an_unclear_answer_is_an_error_not_a_no(status: int) -> None:
+    with pytest.raises(LaunchError, match=f"HTTP {status}"):
+        vm_exists(FakeSession(FakeResponse(status)), "lh-jss", ["asia-south1-b"], "anpr-job-x")

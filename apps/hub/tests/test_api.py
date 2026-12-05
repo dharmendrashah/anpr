@@ -7,7 +7,7 @@ from anpr_core.fakes import (
     MemoryRecordRepository,
 )
 from anpr_core.gate import Metrics
-from anpr_core.jobs import JobKind, JobStatus
+from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -73,6 +73,7 @@ def test_a_short_token_is_refused_at_start_up() -> None:
         jobs=MemoryJobRepository(),
         signer=FakeUrlSigner(),
         launch=lambda job: "z",
+        vm_exists=lambda job: True,
         clock=lambda: NOW,
         new_id=lambda: "x",
         token="short",
@@ -460,6 +461,111 @@ def test_a_tidy_job_needs_no_settings_and_rejects_unknown_ones(world: World) -> 
     world.jobs.save(saved.model_copy(update={"status": JobStatus.SUCCEEDED}))
     bad = {"kind": "tidy", "params": {"surprise": 1}}
     assert world.call("POST", "/api/jobs", bad).status == 422
+
+
+def _running_job(world: World, *, started: str = NOW) -> JobRecord:
+    job = JobRecord(
+        id="lost1",
+        kind=JobKind.TRAIN,
+        params={"task": "plate"},
+        status=JobStatus.RUNNING,
+        created_at=started,
+        started_at=started,
+        launched_at=started,
+    )
+    world.jobs.save(job)
+    return job
+
+
+def test_a_job_whose_machine_was_reclaimed_is_started_again(world: World) -> None:
+    """Regression: a spot machine was reclaimed mid-training and the job stayed "running" (L24)."""
+    _running_job(world)
+    world.lost.add("lost1")
+    world.now = "2026-12-04T20:10:00Z"
+    response = world.call("GET", "/api/jobs")
+    assert response.status == 200
+    job = world.jobs.get("lost1")
+    assert job is not None
+    assert (job.status, job.attempts, job.started_at, job.launched_at) == (
+        JobStatus.QUEUED,
+        2,
+        None,
+        "2026-12-04T20:10:00Z",
+    )
+    assert "restarted (attempt 2)" in job.message
+    assert world.launched == ["lost1"]  # the same job, on a new machine
+
+
+def test_a_lost_job_is_given_up_after_three_attempts_with_a_clear_reason(world: World) -> None:
+    job = _running_job(world).model_copy(update={"attempts": 3})
+    world.jobs.save(job)
+    world.lost.add("lost1")
+    world.now = "2026-12-04T20:10:00Z"
+    world.call("GET", "/api/jobs")
+    failed = world.jobs.get("lost1")
+    assert failed is not None
+    assert failed.status is JobStatus.FAILED
+    assert "lost 3 times" in failed.message
+    assert world.launched == []
+    # and it no longer blocks a new job
+    world.lost.clear()
+    assert (
+        world.call("POST", "/api/jobs", {"kind": "ingest", "params": {"prefix": "gs://b/"}}).status
+        == 201
+    )
+
+
+def test_a_machine_that_is_still_there_is_left_alone(world: World) -> None:
+    _running_job(world)
+    world.now = "2026-12-04T20:30:00Z"
+    world.call("GET", "/api/jobs")
+    job = world.jobs.get("lost1")
+    assert job is not None
+    assert (job.status, job.attempts) == (JobStatus.RUNNING, 1)
+
+
+def test_a_new_machine_gets_a_few_minutes_before_it_counts_as_lost(world: World) -> None:
+    _running_job(world)
+    world.lost.add("lost1")
+    world.now = "2026-12-04T20:03:00Z"  # three minutes after the machine was asked for
+    world.call("GET", "/api/jobs")
+    job = world.jobs.get("lost1")
+    assert job is not None
+    assert job.status is JobStatus.RUNNING
+
+
+def test_when_google_cannot_say_whether_the_machine_exists_nothing_is_changed(world: World) -> None:
+    _running_job(world)
+    world.lost.add("lost1")
+    world.check_error = LaunchError("HTTP 503 while looking for anpr-job-lost1")
+    world.now = "2026-12-04T20:30:00Z"
+    world.call("GET", "/api/jobs")
+    job = world.jobs.get("lost1")
+    assert job is not None
+    assert (job.status, job.attempts) == (JobStatus.RUNNING, 1)
+
+
+def test_finished_jobs_are_never_checked(world: World) -> None:
+    done = _running_job(world).model_copy(update={"status": JobStatus.SUCCEEDED})
+    world.jobs.save(done)
+    world.lost.add("lost1")  # of course its machine is gone: it deleted itself
+    world.now = "2026-12-04T20:30:00Z"
+    world.call("GET", "/api/jobs")
+    after = world.jobs.get("lost1")
+    assert after is not None
+    assert after.status is JobStatus.SUCCEEDED
+
+
+def test_a_restart_that_cannot_launch_fails_the_job_with_the_reason(world: World) -> None:
+    _running_job(world)
+    world.lost.add("lost1")
+    world.launch_error = LaunchError("no capacity anywhere")
+    world.now = "2026-12-04T20:10:00Z"
+    world.call("GET", "/api/jobs")
+    job = world.jobs.get("lost1")
+    assert job is not None
+    assert job.status is JobStatus.FAILED
+    assert "no capacity anywhere" in job.message
 
 
 def test_a_finished_job_no_longer_blocks_new_ones(world: World) -> None:

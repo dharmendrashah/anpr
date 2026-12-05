@@ -156,10 +156,12 @@ export interface JobCreated {
  * via the `definition` "JobRecord".
  */
 export interface JobRecord {
+  attempts: number;
   created_at: string;
   finished_at: string | null;
   id: string;
   kind: JobKind;
+  launched_at: string | null;
   message: string;
   params: {
     [k: string]: JsonValue;

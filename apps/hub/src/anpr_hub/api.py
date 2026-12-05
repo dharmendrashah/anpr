@@ -37,6 +37,8 @@ MIN_TOKEN_CHARS = 16
 # A job whose worker died would otherwise block new jobs forever.
 STALE_JOB_AFTER = timedelta(hours=6)
 _NEWEST_FIRST = {ReviewStatus.REVIEWED.value, ReviewStatus.UNUSABLE.value}
+MAX_ATTEMPTS = 3  # a job whose worker machine is lost is started again, up to this many times
+LOST_WORKER_GRACE = timedelta(minutes=4)  # a new machine needs a moment to appear
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
 _ID = r"[A-Za-z0-9_-]{1,64}"
 
@@ -165,6 +167,7 @@ class HubDeps:
     jobs: JobRepository
     signer: UrlSigner
     launch: Callable[[JobRecord], str]  # starts the worker; returns where it started
+    vm_exists: Callable[[JobRecord], bool]  # is the job's worker machine still there?
     clock: Callable[[], str]
     new_id: Callable[[], str]
     token: str
@@ -357,6 +360,7 @@ class Hub:
     # --- jobs ---------------------------------------------------------------------------
 
     def _list_jobs(self, request: Request) -> Response:
+        self._reconcile_jobs()
         jobs = self._deps.jobs.list()[:MAX_PAGE]
         return Response(200, JobPage(items=jobs).model_dump(mode="json"))
 
@@ -366,7 +370,63 @@ class Hub:
             raise HttpError(404, f"unknown job {job_id!r}")
         return Response(200, job.model_dump(mode="json"))
 
+    def _reconcile_jobs(self) -> None:
+        """Find jobs whose worker machine has disappeared and start them again, or fail them.
+
+        Spot machines can be reclaimed by Google at any time. The worker cannot report that it
+        died, so without this a lost job would stay "running" for ever and block the next one.
+        """
+        now = _parse_time(self._deps.clock())
+        for job in self._deps.jobs.list():
+            if job.status in _FINAL_STATES:
+                continue
+            asked = _parse_time(job.launched_at or job.created_at)
+            if now - asked < LOST_WORKER_GRACE:
+                continue
+            try:
+                if self._deps.vm_exists(job):
+                    continue
+            except (LaunchError, ValueError) as error:
+                logger.warning("could not check the worker of job %s: %s", job.id, error)
+                continue  # not knowing is not the same as the machine being gone
+            self._restart_or_fail(job)
+
+    def _restart_or_fail(self, job: JobRecord) -> None:
+        stamp = self._deps.clock()
+        if job.attempts >= MAX_ATTEMPTS:
+            self._fail(
+                job, f"the worker machine was lost {job.attempts} times (spot capacity reclaimed)"
+            )
+            return
+        again = job.model_copy(
+            update={
+                "status": JobStatus.QUEUED,
+                "attempts": job.attempts + 1,
+                "started_at": None,
+                "progress": None,
+                "launched_at": stamp,
+                "message": f"restarted (attempt {job.attempts + 1}): the worker machine was lost",
+            }
+        )
+        self._deps.jobs.save(again)
+        try:
+            self._deps.launch(again)
+        except (LaunchError, ValueError) as error:
+            self._fail(again, f"could not restart after the worker machine was lost: {error}")
+
+    def _fail(self, job: JobRecord, message: str) -> None:
+        logger.warning("job %s failed: %s", job.id, message)
+        failed = job.model_copy(
+            update={
+                "status": JobStatus.FAILED,
+                "finished_at": self._deps.clock(),
+                "message": message[:500],
+            }
+        )
+        self._deps.jobs.save(failed)
+
     def _active_job(self) -> JobRecord | None:
+        self._reconcile_jobs()
         now = _parse_time(self._deps.clock())
         for job in self._deps.jobs.list():
             fresh = now - _parse_time(job.created_at) < STALE_JOB_AFTER
@@ -382,7 +442,11 @@ class Hub:
             raise HttpError(409, f"job {active.id} is still {active.status.value}")
 
         job = JobRecord(
-            id=self._deps.new_id(), kind=body.kind, params=params, created_at=self._deps.clock()
+            id=self._deps.new_id(),
+            kind=body.kind,
+            params=params,
+            created_at=self._deps.clock(),
+            launched_at=self._deps.clock(),
         )
         self._deps.jobs.save(job)
         try:

@@ -419,6 +419,11 @@
     "JobRecord": {
       "description": "`params` is checked against the kind's parameter model by whoever runs the job.",
       "properties": {
+        "attempts": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
         "created_at": {
           "type": "string"
         },
@@ -438,6 +443,17 @@
         },
         "kind": {
           "$ref": "#/$defs/JobKind"
+        },
+        "launched_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "message": {
           "default": "",
@@ -483,10 +499,12 @@
         }
       },
       "required": [
+        "attempts",
         "created_at",
         "finished_at",
         "id",
         "kind",
+        "launched_at",
         "message",
         "params",
         "progress",

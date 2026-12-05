@@ -269,6 +269,7 @@ function RunningJob({ job, now }: { job: JobRecord; now: Date }) {
         <CardTitle className="text-base">{title}</CardTitle>
         <CardDescription>
           {job.status === "queued" && "Waiting for a worker machine to start."}
+          {job.attempts > 1 && ` Attempt ${job.attempts} of 3: the earlier machine was reclaimed by Google (spot machines can be).`}
           {e?.stage === "preparing" &&
             `Preparing: starting the machine and the data. Running for ${formatDuration(e.elapsedSeconds)}; the first epoch usually starts after about 4 min.`}
           {e && e.stage !== "preparing" && `Epoch ${e.done} of ${e.total}, about ${formatDuration(e.secondsPerStep ?? 0)} per epoch.`}

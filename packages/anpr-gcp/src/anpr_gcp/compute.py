@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -40,6 +41,8 @@ class HttpSession(Protocol):
     """The part of an authorised `requests` session this adapter uses."""
 
     def post(self, url: str, *, json: dict[str, object], timeout: float) -> _Response: ...
+
+    def get(self, url: str, *, timeout: float) -> _Response: ...
 
 
 @dataclass(frozen=True)
@@ -182,6 +185,22 @@ class VmLauncher:
         if not 200 <= result.status_code < 300:
             raise LaunchError(f"HTTP {result.status_code} while waiting: {result.text[:300]}")
         _raise_if_operation_failed(result.json())
+
+
+def vm_exists(session: HttpSession, project: str, zones: Sequence[str], name: str) -> bool:
+    """True if a worker VM with this name exists in one of the zones.
+
+    A failed check raises LaunchError instead of answering "no": a VM must never be given up on
+    because Google did not answer.
+    """
+    for zone in zones:
+        url = f"{_COMPUTE}/projects/{project}/zones/{zone}/instances/{name}"
+        response = session.get(url, timeout=TIMEOUT_SECONDS)
+        if response.status_code == 200:
+            return True
+        if response.status_code != 404:
+            raise LaunchError(f"HTTP {response.status_code} while looking for {name}")
+    return False
 
 
 def _raise_if_operation_failed(operation: dict[str, object]) -> None:

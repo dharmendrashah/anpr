@@ -25,6 +25,7 @@ dev = [
 ]
 
 [tool.ruff]
+extend-exclude = ["experiments"]
 line-length = 100
 target-version = "py310"
 

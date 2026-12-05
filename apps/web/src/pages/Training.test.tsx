@@ -80,7 +80,7 @@ describe("Training", () => {
         {
           id: "run1", kind: "train", status: "running", params: { task: "plate", epochs: 40 },
           created_at: "2026-12-05T20:28:00Z", started_at: "2026-12-05T20:29:23Z", finished_at: null,
-          message: "", result: {},
+          message: "", result: {}, attempts: 1, launched_at: null,
           progress: { stage: "training", step: 27, total: 40, stage_started_at: "2026-12-05T20:33:00Z", updated_at: "2026-12-05T20:42:00Z" },
         },
       ],
@@ -91,6 +91,22 @@ describe("Training", () => {
     expect(screen.getByText("68%")).toBeInTheDocument();
     expect(screen.getByText(/Training the plate model/)).toBeInTheDocument();
     vi.useRealTimers();
+  });
+
+  it("says when a job was restarted because its machine was reclaimed", async () => {
+    const api = fakeApi();
+    vi.mocked(api.jobs).mockResolvedValue({
+      items: [
+        {
+          id: "run2", kind: "train", status: "queued", params: { task: "truck_front", epochs: 50 },
+          created_at: "2026-12-05T20:51:00Z", started_at: null, finished_at: null,
+          message: "restarted (attempt 2): the worker machine was lost", result: {}, attempts: 2,
+          launched_at: "2026-12-05T21:12:00Z", progress: null,
+        },
+      ],
+    });
+    show(api);
+    expect(await screen.findByText(/Attempt 2 of 3: the earlier machine was reclaimed/)).toBeInTheDocument();
   });
 
   it("tells the person how long a training run is expected to take", async () => {

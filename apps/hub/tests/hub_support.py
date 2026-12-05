@@ -25,6 +25,8 @@ class World:
     launched: list[str] = field(default_factory=list)
     launch_error: Exception | None = None
     now: str = NOW
+    lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
+    check_error: Exception | None = None
 
     def call(
         self,
@@ -56,12 +58,19 @@ def build_hub(token: str = TOKEN) -> World:
         current.launched.append(job.id)
         return "g2-standard-4 in asia-south1-b"
 
+    def vm_exists(job: JobRecord) -> bool:
+        current = holder["w"]
+        if current.check_error is not None:
+            raise current.check_error
+        return job.id not in current.lost
+
     deps = HubDeps(
         records=records,
         models=models,
         jobs=jobs,
         signer=FakeUrlSigner(),
         launch=launch,
+        vm_exists=vm_exists,
         clock=lambda: holder["w"].now,
         new_id=new_id,
         token=token,

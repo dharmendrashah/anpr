@@ -5,7 +5,7 @@ import { estimate, estimateTrainingSeconds, FINISHING_SECONDS, formatDuration, S
 const job = (over: Partial<JobRecord> = {}): JobRecord => ({
   id: "j", kind: "train", status: "running", params: { task: "plate", epochs: 40 },
   created_at: "2026-12-05T20:28:00Z", started_at: "2026-12-05T20:29:23Z", finished_at: null,
-  message: "", result: {}, progress: null, ...over,
+  message: "", result: {}, progress: null, attempts: 1, launched_at: null, ...over,
 });
 
 describe("estimate", () => {

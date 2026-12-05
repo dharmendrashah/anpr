@@ -12,8 +12,8 @@ from pathlib import Path
 
 from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import create_repositories, create_url_signer
-from anpr_gcp.compute import VmLauncher
-from anpr_gcp.launch import WorkerConfig, launch_with_fallback, worker_for
+from anpr_gcp.compute import VmLauncher, vm_exists
+from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.web import create_app, make_handler
 from flask import Request as FlaskRequest
@@ -48,6 +48,11 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     records, models, jobs = create_repositories(project, database)
     account = os.environ.get("ANPR_SERVICE_ACCOUNT") or str(credentials.service_account_email)
 
+    session = transport.AuthorizedSession(credentials)
+
+    def worker_vm_exists(job: JobRecord) -> bool:
+        return vm_exists(session, project, worker.zones, vm_name_for(job.id))
+
     def launch(job: JobRecord) -> str:
         return launch_with_fallback(launcher, job.id, worker_for(job.kind, worker))
 
@@ -58,6 +63,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             jobs=jobs,
             signer=create_url_signer(project, account, access_token),
             launch=launch,
+            vm_exists=worker_vm_exists,
             clock=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             new_id=lambda: uuid.uuid4().hex[:12],
             token=os.environ["ANPR_API_TOKEN"],

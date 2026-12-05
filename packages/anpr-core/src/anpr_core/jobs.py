@@ -48,3 +48,6 @@ class JobRecord(BaseModel):
     message: str = ""
     result: dict[str, JsonValue] = Field(default_factory=dict)
     progress: JobProgress | None = None
+    # A spot machine can be reclaimed while it works; the hub then starts the job again.
+    attempts: int = Field(default=1, ge=1)
+    launched_at: str | None = None  # when the current worker machine was asked for
