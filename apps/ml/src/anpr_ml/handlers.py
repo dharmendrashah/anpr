@@ -78,6 +78,7 @@ def tidy_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         "changed": report.changed,
         "demoted": report.demoted,
         "promoted": report.promoted,
+        "rejected": report.rejected,
     }
 
 
@@ -101,6 +102,7 @@ def prelabel_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]
     return {
         "proposed": report.proposed,
         "auto_accepted": report.auto_accepted,
+        "rejected": report.rejected,
         "failed": report.failed,
     }
 

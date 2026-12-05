@@ -65,13 +65,13 @@ def _rec(name: str, status: ReviewStatus = ReviewStatus.NEW) -> ImageRecord:
 
 def test_proposals_are_stored_and_images_wait_for_a_person() -> None:
     repo, store = _repo_with(_rec("a"))
-    detector = StubDetector({"gs://b/a.jpg": [_ai(0.8)]})
+    detector = StubDetector({"gs://b/a.jpg": [_truck(), _ai(0.8)]})
     report = prelabel(repo, store, detector)
     assert (report.proposed, report.auto_accepted, report.failed) == (1, 0, 0)
     record = repo.get("a")
     assert record is not None
     assert record.status is ReviewStatus.PROPOSED
-    assert record.proposals == [_ai(0.8)]
+    assert record.proposals == [_truck(), _ai(0.8)]
     assert record.annotations == []  # nothing is trusted until a person reviews it
 
 
@@ -95,7 +95,7 @@ def test_images_with_no_boxes_are_never_auto_accepted() -> None:
     prelabel(repo, store, StubDetector({}), auto_accept_min_confidence=0.9)
     record = repo.get("a")
     assert record is not None
-    assert record.status is ReviewStatus.PROPOSED
+    assert record.status is ReviewStatus.UNUSABLE  # nothing found: no vehicle front
 
 
 def test_a_share_of_auto_accepted_images_is_flagged_for_audit() -> None:
@@ -119,14 +119,14 @@ def test_trusted_images_are_never_touched(status: ReviewStatus) -> None:
 
 def test_proposed_images_are_redone_only_on_request() -> None:
     repo, store = _repo_with(_rec("a", ReviewStatus.PROPOSED))
-    detector = StubDetector({"gs://b/a.jpg": [_ai(0.7)]})
+    detector = StubDetector({"gs://b/a.jpg": [_truck(), _ai(0.7)]})
     assert prelabel(repo, store, detector).proposed == 0
     assert prelabel(repo, store, detector, redo_proposed=True).proposed == 1
 
 
 def test_one_bad_image_does_not_stop_the_run() -> None:
     repo, store = _repo_with(_rec("a"), _rec("b"))
-    detector = StubDetector({"gs://b/b.jpg": [_ai(0.8)]}, broken={"gs://b/a.jpg"})
+    detector = StubDetector({"gs://b/b.jpg": [_truck(), _ai(0.8)]}, broken={"gs://b/a.jpg"})
     report = prelabel(repo, store, detector)
     assert (report.proposed, report.failed) == (1, 1)
     broken = repo.get("a")
@@ -143,7 +143,7 @@ def test_a_missing_file_counts_as_a_failure() -> None:
 def test_limit_caps_the_batch() -> None:
     repo, store = _repo_with(*[_rec(f"i{n}") for n in range(5)])
     report = prelabel(repo, store, StubDetector({}), limit=2)
-    assert report.proposed == 2
+    assert report.rejected == 2  # nothing found counts as no vehicle front
     assert len(repo.list(ReviewStatus.NEW)) == 3
 
 
@@ -159,14 +159,14 @@ def test_a_plate_off_the_truck_is_dropped_before_anyone_sees_it() -> None:
     assert record.annotations == [_truck(), _ai(0.9)]
 
 
-def test_a_confident_plate_without_a_truck_still_goes_to_a_person() -> None:
+def test_a_confident_plate_without_a_truck_is_still_rejected() -> None:
     repo, store = _repo_with(_rec("a"))
     prelabel(
         repo, store, StubDetector({"gs://b/a.jpg": [_ai(0.99)]}), auto_accept_min_confidence=0.5
     )
     record = repo.get("a")
     assert record is not None
-    assert record.status is ReviewStatus.PROPOSED
+    assert record.status is ReviewStatus.UNUSABLE
 
 
 def test_a_truck_without_a_plate_on_it_goes_to_a_person() -> None:
@@ -248,3 +248,34 @@ def test_tidy_twice_changes_nothing_the_second_time() -> None:
     repo, _ = _repo_with(polluted)
     tidy(repo, auto_accept_min_confidence=0.7, audit_fraction=0.0)
     assert tidy(repo, auto_accept_min_confidence=0.7, audit_fraction=0.0).changed == 0
+
+
+def test_an_image_where_no_vehicle_front_is_found_is_rejected_outright() -> None:
+    repo, store = _repo_with(_rec("a"))
+    report = prelabel(
+        repo, store, StubDetector({"gs://b/a.jpg": [_ai(0.99)]}), auto_accept_min_confidence=0.5
+    )
+    record = repo.get("a")
+    assert record is not None
+    assert (report.rejected, report.proposed, report.auto_accepted) == (1, 0, 0)
+    assert record.status is ReviewStatus.UNUSABLE
+    assert record.annotations == []
+    assert record.proposals == [_ai(0.99)]  # kept, so a person can see what the AI found
+
+
+def test_an_image_with_no_boxes_at_all_is_rejected_too() -> None:
+    repo, store = _repo_with(_rec("a"))
+    report = prelabel(repo, store, StubDetector({}))
+    assert report.rejected == 1
+
+
+def test_tidy_rejects_stored_images_without_a_vehicle_front() -> None:
+    lonely = _stored("lonely", ReviewStatus.PROPOSED, [_ai(0.9)])
+    accepted_without_truck = _stored("acc", ReviewStatus.AUTO_ACCEPTED, [_ai(0.9)])
+    repo, _ = _repo_with(lonely, accepted_without_truck)
+    report = tidy(repo, auto_accept_min_confidence=0.7, audit_fraction=0.0)
+    assert (report.rejected, report.demoted) == (2, 1)
+    for name in ("lonely", "acc"):
+        record = repo.get(name)
+        assert record is not None
+        assert (record.status, record.annotations) == (ReviewStatus.UNUSABLE, [])

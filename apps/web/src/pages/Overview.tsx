@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Ban, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
 import type { Stats } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -42,6 +42,7 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const waiting = status["proposed"] ?? 0;
   const trusted = (status["auto_accepted"] ?? 0) + (status["reviewed"] ?? 0);
   const reviewed = status["reviewed"] ?? 0;
+  const rejected = status["unusable"] ?? 0;
   const goldenPercent = Math.min(100, Math.round((images.golden / GOLDEN_TARGET) * 100));
 
   return (
@@ -61,11 +62,12 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
         </Alert>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat icon={<Images className="size-4" />} label="Images" value={images.total} note="in the hub" />
         <Stat icon={<Sparkles className="size-4" />} label="Trusted for training" value={trusted} note="reviewed or auto-accepted" />
         <Stat icon={<ClipboardList className="size-4" />} label="Waiting for you" value={waiting} note="AI is not sure" highlight={waiting > 0} />
         <Stat icon={<ShieldCheck className="size-4" />} label="Golden set" value={images.golden} note={`target ${GOLDEN_TARGET}`} />
+        <Stat icon={<Ban className="size-4" />} label="Rejected" value={rejected} note="no vehicle front found" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

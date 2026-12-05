@@ -109,7 +109,7 @@ export function Training() {
               <Label htmlFor="kind">Kind</Label>
               <select id="kind" className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
                 <option value="train">Train a model</option>
-                <option value="tidy">Tidy labels (remove plates not on a truck)</option>
+                <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
                 <option value="prelabel">AI pre-label images</option>
                 <option value="ingest">Import images</option>
               </select>
@@ -138,8 +138,8 @@ export function Training() {
             )}
             {kind === "tidy" && (
               <p className="text-sm text-muted-foreground sm:col-span-2">
-                Removes plate boxes that are not on a truck front and keeps the best plate per truck. Images
-                you reviewed are never changed. Takes a few seconds.
+                Removes plate boxes that are not on a truck front, keeps the best plate per truck, and rejects
+                images where no vehicle front is found. Images you reviewed are never changed.
               </p>
             )}
             {kind === "ingest" && (

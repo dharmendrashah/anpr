@@ -42,7 +42,9 @@ def _proposal(confidence: float) -> Annotation:
     )
 
 
-REVIEW_BODY = {"annotations": [{"class_id": 0, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}]}
+TRUCK_BOX = {"class_id": 1, "box": {"cx": 0.5, "cy": 0.4, "w": 0.5, "h": 0.6}}
+PLATE_BOX = {"class_id": 0, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}
+REVIEW_BODY = {"annotations": [TRUCK_BOX, PLATE_BOX]}
 
 
 # --- auth and routing ------------------------------------------------------------------
@@ -154,7 +156,32 @@ def test_a_review_stores_human_annotations_and_clears_the_audit_flag(world: Worl
     assert saved is not None
     assert saved.status is ReviewStatus.REVIEWED
     assert saved.audit_pending is False
-    assert [(a.class_id, a.origin) for a in saved.annotations] == [(0, "human")]
+    assert [(a.class_id, a.origin) for a in saved.annotations] == [(1, "human"), (0, "human")]
+
+
+def test_an_image_without_a_truck_front_cannot_be_accepted(world: World) -> None:
+    """The vehicle front is what the whole system reads the plate from."""
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    only_plate = {"annotations": [PLATE_BOX]}
+    response = world.call("PUT", "/api/images/a/review", only_plate)
+    assert response.status == 422
+    assert "truck front" in response.body["error"]  # type: ignore[index]
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.status is ReviewStatus.PROPOSED
+    assert world.call("PUT", "/api/images/a/review", {"annotations": []}).status == 422
+
+
+def test_an_image_can_always_be_rejected_and_a_rejected_one_can_be_restored(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.UNUSABLE))
+    assert world.call("PUT", "/api/images/a/review", REVIEW_BODY).status == 200
+    restored = world.records.get("a")
+    assert restored is not None
+    assert restored.status is ReviewStatus.REVIEWED
+    assert (
+        world.call("PUT", "/api/images/a/review", {"annotations": [], "unusable": True}).status
+        == 200
+    )
 
 
 def test_marking_an_image_unusable_also_removes_it_from_the_golden_set(world: World) -> None:
@@ -170,8 +197,13 @@ def test_marking_an_image_unusable_also_removes_it_from_the_golden_set(world: Wo
     [
         None,
         {},
-        {"annotations": [{"class_id": 9, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}]},
-        {"annotations": [{"class_id": 0, "box": {"cx": 0.99, "cy": 0.5, "w": 0.2, "h": 0.1}}]},
+        {"annotations": [TRUCK_BOX, {"class_id": 9, "box": PLATE_BOX["box"]}]},
+        {
+            "annotations": [
+                TRUCK_BOX,
+                {"class_id": 0, "box": {"cx": 0.99, "cy": 0.5, "w": 0.2, "h": 0.1}},
+            ]
+        },
         {"annotations": [], "unknown": 1},
     ],
 )

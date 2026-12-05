@@ -14,7 +14,7 @@ class ReviewStatus(str, Enum):
     PROPOSED = "proposed"  # an AI model suggested boxes, a human has not reviewed them
     REVIEWED = "reviewed"  # a human confirmed or corrected the boxes
     AUTO_ACCEPTED = "auto_accepted"  # the AI boxes were accepted by the auto-accept rule
-    UNUSABLE = "unusable"  # a human marked the image as not usable for training
+    UNUSABLE = "unusable"  # rejected: no vehicle front was found, or a human said so
 
 
 class ClassMap(BaseModel):

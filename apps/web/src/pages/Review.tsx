@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
+import { hasTruckFront } from "../lib/review";
 import type { ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "../components/BoxEditor";
@@ -16,6 +17,7 @@ const QUEUES = [
   { value: "audit", label: "AI audit" },
   { value: "new", label: "No proposals" },
   { value: "reviewed", label: "Reviewed" },
+  { value: "unusable", label: "Rejected (no vehicle front)" },
 ] as const;
 
 const PAGE = 20;
@@ -71,6 +73,7 @@ export function Review() {
   const finish = useCallback(
     async (unusable: boolean) => {
       if (!current || busy) return;
+      if (!unusable && !hasTruckFront(boxes)) return; // the button explains why; the keyboard just waits
       setBusy(true);
       setError(null);
       try {
@@ -96,6 +99,7 @@ export function Review() {
     setDraft({ id: current?.id ?? "", boxes: boxes.filter((_, i) => i !== selected), selected: null });
   }, [boxes, current, selected]);
 
+  const frontMissing = !hasTruckFront(boxes);
   const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
   const removeDoubtful = useCallback(() => {
     setDraft({ id: current?.id ?? "", boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
@@ -248,6 +252,16 @@ export function Review() {
                     </Button>
                   </div>
                 )}
+                {frontMissing && (
+                  <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                    <p className="font-medium">No vehicle front on this image.</p>
+                    <p>
+                      {queue === "unusable"
+                        ? "It was rejected for that reason. Draw the truck_front box to restore it, or leave it rejected."
+                        : "Draw the truck_front box if you can see the front, otherwise press Reject. Images without a vehicle front are not used."}
+                    </p>
+                  </div>
+                )}
                 {doubtful > 0 && (
                   <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm">
                     <p className="mb-2 text-red-900">
@@ -274,14 +288,14 @@ export function Review() {
       {current && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
-            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy} onClick={() => void finish(false)}>
-              <Check /> Accept <span className="hidden lg:inline">↵</span>
+            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || frontMissing} onClick={() => void finish(false)}>
+              <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
               <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
             </Button>
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>
-              <Ban /> Unusable <span className="hidden lg:inline">(u)</span>
+              <Ban /> Reject <span className="hidden lg:inline">(u)</span>
             </Button>
           </div>
         </div>

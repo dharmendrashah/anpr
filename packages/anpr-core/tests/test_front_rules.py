@@ -3,6 +3,7 @@ from anpr_core.front_rules import (
     PLATE,
     TRUCK_FRONT,
     centre_inside,
+    has_truck_front,
     is_complete_front,
     plates_on_trucks,
 )
@@ -69,3 +70,10 @@ def test_a_complete_front_has_a_truck_and_a_plate_on_it() -> None:
     assert not is_complete_front([REAL_PLATE])
     assert not is_complete_front([])
     assert not is_complete_front([TRUCK, KERB_MARK])
+
+
+def test_the_vehicle_front_is_found_or_not() -> None:
+    assert has_truck_front([TRUCK])
+    assert has_truck_front([REAL_PLATE, TRUCK])
+    assert not has_truck_front([REAL_PLATE])
+    assert not has_truck_front([])

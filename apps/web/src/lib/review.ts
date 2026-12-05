@@ -15,6 +15,11 @@ export function startingBoxes(image: ImageView): EditableBox[] {
   }));
 }
 
+/** An image can only be accepted when the vehicle front is marked: that is what the plate is read from. */
+export function hasTruckFront(boxes: readonly EditableBox[]): boolean {
+  return boxes.some((box) => box.classId === TRUCK_FRONT);
+}
+
 /** Below this the AI is more often wrong than right, so the box is flagged. */
 export const DOUBTFUL_CONFIDENCE = 0.5;
 

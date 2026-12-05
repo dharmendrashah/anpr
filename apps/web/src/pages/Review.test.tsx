@@ -15,7 +15,10 @@ const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   device: "wb1",
   group: id,
   status: "proposed",
-  proposals: [{ class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.6, origin: "ai" }],
+  proposals: [
+    { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.6, h: 0.7 }, confidence: 0.9, origin: "ai" },
+    { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.6, origin: "ai" },
+  ],
   annotations: [],
   audit_pending: false,
   golden: false,
@@ -42,7 +45,7 @@ describe("Review", () => {
   it("shows the first image of the queue with the AI's box", async () => {
     show(fakeApi([image("a"), image("b")]));
     expect(await screen.findByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
-    expect(screen.getAllByTestId("box")).toHaveLength(1);
+    expect(screen.getAllByTestId("box")).toHaveLength(2);
     expect(screen.getByText("2 images in this queue")).toBeInTheDocument();
   });
 
@@ -53,7 +56,10 @@ describe("Review", () => {
     await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
     await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
     expect(api.review).toHaveBeenCalledWith("a", {
-      annotations: [{ class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 } }],
+      annotations: [
+        { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.6, h: 0.7 } },
+        { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 } },
+      ],
     });
     expect(screen.getByText("1 images in this queue")).toBeInTheDocument();
   });
@@ -62,7 +68,7 @@ describe("Review", () => {
     const api = fakeApi([image("a"), image("b")]);
     show(api);
     await screen.findByAltText("vehicle frame");
-    await userEvent.click(screen.getByRole("button", { name: /Unusable/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
     await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
   });
 
@@ -119,9 +125,36 @@ describe("Review", () => {
   });
 
   it("offers no removal when every box looks right", async () => {
-    show(fakeApi([image("a", { proposals: [{ class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.95, origin: "ai" }] })]));
+    show(fakeApi([image("a", { proposals: [
+      { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.6, h: 0.7 }, confidence: 0.95, origin: "ai" },
+      { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.95, origin: "ai" },
+    ] })]));
     await screen.findByAltText("vehicle frame");
     expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+  });
+
+  it("will not accept an image until the vehicle front is marked, but can always reject it", async () => {
+    const api = fakeApi([
+      image("a", {
+        proposals: [{ class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.9, origin: "ai" }],
+      }),
+    ]);
+    show(api);
+    await screen.findByAltText("vehicle frame");
+    expect(screen.getByRole("alert")).toHaveTextContent("No vehicle front on this image.");
+    expect(screen.getByRole("button", { name: /Accept/ })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(api.review).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
+  });
+
+  it("a rejected image can be restored once the front is drawn in", async () => {
+    const api = fakeApi([image("a", { status: "unusable" })]);
+    show(api);
+    await userEvent.selectOptions(await screen.findByLabelText("Queue"), "unusable");
+    await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "unusable", limit: 20 }));
+    expect(await screen.findByRole("button", { name: /Restore/ })).toBeEnabled();
   });
 
   it("says so when the queue is empty", async () => {

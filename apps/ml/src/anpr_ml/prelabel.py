@@ -6,7 +6,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from anpr_core.front_rules import is_complete_front, plates_on_trucks
+from anpr_core.front_rules import has_truck_front, is_complete_front, plates_on_trucks
 from anpr_core.labels import Annotation
 from anpr_core.ports import DetectionError, Detector, ObjectStore, RecordRepository
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -21,12 +21,14 @@ class TidyReport:
     changed: int
     demoted: int  # auto-accepted images sent back to a person
     promoted: int  # proposed images that now qualify for auto-accept
+    rejected: int  # images with no vehicle front, taken out of use
 
 
 @dataclass(frozen=True)
 class PrelabelReport:
     proposed: int
     auto_accepted: int
+    rejected: int
     failed: int
 
 
@@ -47,6 +49,8 @@ def prelabel(
     Images a person reviewed, or that were auto-accepted, are never touched.
     Plates that are not on a truck front are dropped first (the detector fires on kerb marks and
     lights), and with `best_plate_only` each truck keeps its most confident plate.
+    An image where no vehicle front is found is rejected (status unusable): there is nothing to
+    read a plate from. It stays visible in the "Rejected" queue so a person can overrule it.
     With `auto_accept_min_confidence`, images with a truck front, a plate on it, and every box
     confident enough are accepted without a person; a random `audit_fraction` of those is
     flagged for a double check.
@@ -56,7 +60,7 @@ def prelabel(
     if limit is not None:
         todo = todo[: max(0, limit)]
 
-    proposed = auto_accepted = failed = 0
+    proposed = auto_accepted = rejected = failed = 0
     for record in todo:
         try:
             boxes = detector.detect(store.read_bytes(record.uri))
@@ -65,11 +69,14 @@ def prelabel(
             failed += 1
             continue
         boxes = plates_on_trucks(boxes, best_plate_only=best_plate_only)
-        accepted = _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
+        outcome = _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
         repo.save(record)
-        auto_accepted += accepted
-        proposed += not accepted
-    return PrelabelReport(proposed=proposed, auto_accepted=auto_accepted, failed=failed)
+        auto_accepted += outcome is ReviewStatus.AUTO_ACCEPTED
+        rejected += outcome is ReviewStatus.UNUSABLE
+        proposed += outcome is ReviewStatus.PROPOSED
+    return PrelabelReport(
+        proposed=proposed, auto_accepted=auto_accepted, rejected=rejected, failed=failed
+    )
 
 
 def _apply(
@@ -77,23 +84,24 @@ def _apply(
     boxes: Sequence[Annotation],
     min_confidence: float | None,
     audit_fraction: float,
-) -> bool:
-    """Store the proposals on the record. Returns True when they were auto-accepted."""
+) -> ReviewStatus:
+    """Store the proposals on the record and decide where it goes. Returns the new status."""
     record.proposals = list(boxes)
-    trusted = (
+    record.annotations = []  # an image only keeps labels it still deserves
+    record.audit_pending = False
+    if not has_truck_front(boxes):
+        record.status = ReviewStatus.UNUSABLE
+    elif (
         min_confidence is not None
         and is_complete_front(boxes)
         and can_auto_accept(boxes, min_confidence=min_confidence)
-    )
-    if min_confidence is not None and trusted:
+    ):
         record.annotations = list(boxes)
         record.status = ReviewStatus.AUTO_ACCEPTED
         record.audit_pending = is_audit_sample(record.id, fraction=audit_fraction)
-        return True
-    record.status = ReviewStatus.PROPOSED
-    record.annotations = []  # a demoted image must not keep labels it no longer deserves
-    record.audit_pending = False
-    return False
+    else:
+        record.status = ReviewStatus.PROPOSED
+    return record.status
 
 
 def tidy(
@@ -108,7 +116,7 @@ def tidy(
     Images a person reviewed or marked unusable are never touched. An auto-accepted image that no
     longer qualifies goes back to the review queue with its labels removed.
     """
-    checked = changed = demoted = promoted = 0
+    checked = changed = demoted = promoted = rejected = 0
     # Take both lists first: an image that changes status must not be visited a second time.
     to_check = [
         (status, record)
@@ -128,4 +136,7 @@ def tidy(
         is_trusted = record.status is ReviewStatus.AUTO_ACCEPTED
         demoted += was_trusted and not is_trusted
         promoted += is_trusted and not was_trusted
-    return TidyReport(checked=checked, changed=changed, demoted=demoted, promoted=promoted)
+        rejected += record.status is ReviewStatus.UNUSABLE
+    return TidyReport(
+        checked=checked, changed=changed, demoted=demoted, promoted=promoted, rejected=rejected
+    )

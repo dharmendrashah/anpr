@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { isDoubtful, startingBoxes, toReviewBody } from "./review";
+import { hasTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -101,5 +101,14 @@ describe("isDoubtful", () => {
     const unsureTruck = { ...truck, confidence: 0.3 };
     expect(isDoubtful(unsureTruck, [unsureTruck])).toBe(true);
     expect(isDoubtful(truck, [truck, kerb])).toBe(false);
+  });
+});
+
+describe("hasTruckFront", () => {
+  const box = (classId: number) => ({ classId, rect: { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4 }, origin: "human" as const, confidence: null });
+  it("needs a truck_front box", () => {
+    expect(hasTruckFront([box(1)])).toBe(true);
+    expect(hasTruckFront([box(0)])).toBe(false);
+    expect(hasTruckFront([])).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
+from anpr_core.front_rules import TRUCK_FRONT
 from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
@@ -246,6 +247,11 @@ class Hub:
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
+        if not body.unusable and not any(a.class_id == TRUCK_FRONT for a in body.annotations):
+            raise HttpError(
+                422,
+                "an accepted image needs its truck front box; reject it if the front is not seen",
+            )
         record.annotations = [
             Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
         ]

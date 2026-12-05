@@ -57,6 +57,11 @@ def plates_on_trucks(
     return [box for index, box in enumerate(on_truck) if box.class_id != PLATE or index in winners]
 
 
+def has_truck_front(boxes: Sequence[Annotation]) -> bool:
+    """True when the vehicle front was found. Without it the image is of no use here."""
+    return any(box.class_id == TRUCK_FRONT for box in boxes)
+
+
 def is_complete_front(boxes: Sequence[Annotation]) -> bool:
     """True when there is a truck front and a plate on it. Anything else needs a person."""
     trucks = [box for box in boxes if box.class_id == TRUCK_FRONT]
