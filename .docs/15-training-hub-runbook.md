@@ -17,8 +17,18 @@ This is what exists and how to use it. Earlier documents describe the plan; wher
 1. Get the token: `gcloud secrets versions access latest --secret anpr-hub-api-token --project lh-jss`. Open the URL and paste it.
 2. **Review**: pick the queue "To review (least sure first)". Dashed boxes are the AI's. Enter accepts, `s` skips, `u` marks unusable, Delete removes the selected box, keys 1 and 2 choose the class for a new box. A person's review is final.
 3. **Golden set**: in the "Reviewed" queue, add images to the golden set. Aim for 200 or more varied images. Until it exists no model can be promoted.
+   The AI draws plate boxes only on truck fronts (a plate elsewhere is dropped). Boxes under 50% confidence, or a plate that is not on the truck, show in red; "Remove doubtful boxes" deletes them in one tap.
 4. **Training** page: start a job (one at a time). Train jobs fine-tune the current champion of a task on every trusted image (human-reviewed or auto-accepted) and register a **candidate**.
 5. With a golden set, the train job measures the candidate and the champion on it. **Promote** only works when the candidate beats the champion by the gate's rules; the reasons are shown when it does not.
+
+## Jobs
+
+| Job | What it does | Runs on |
+|---|---|---|
+| Import images | Adds new frames from storage (safe to repeat) | CPU VM, minutes |
+| AI pre-label | The current champions propose boxes; plates off the truck are dropped; clean, confident images are auto-accepted | spot GPU, about 10 min |
+| Tidy labels | Re-applies the plate-on-truck rule to stored labels; never touches reviewed images | CPU VM, minutes |
+| Train a model | Fine-tunes the champion on every trusted image and registers a candidate | spot GPU, 10 to 20 min |
 
 ## Command line (for the engineer)
 

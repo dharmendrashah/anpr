@@ -72,6 +72,16 @@ Cloud jobs (T7):
 
 Estimated spend so far: about USD 1 (GPU VM time is under 1 hour in total; storage a few cents). Cap: USD 30. No VM is running. Cap: USD 30.
 
+## Update 2026-12-05 (after the first human look at the review screen)
+
+- **Problem found by the human:** the plate detector fired on kerb marks and lights, so most images showed several false green plate boxes. Measured on all 2,643 images: 980 plate boxes (550 images) were outside any truck front, 547 of them at 70% confidence or more, and 137 auto-accepted images carried one into the training set (L19).
+- **Fix shipped:** a plate must have its centre on a truck front, otherwise it is dropped; one plate per truck is kept; an image is auto-accepted only when it has a truck and a plate on it (`front_rules.py`, `prelabel.py`). A data-only `tidy` job applied this to the stored labels (job run from the dashboard): 2,637 images checked, 962 changed, 341 auto-accepted images sent back to review, 329 queued images became clean enough to trust. Re-measured: 0 of 1,633 auto-accepted images have a plate off the truck; 2,203 images have exactly one plate.
+- **Retrained:** plate model `plate-38eb6f2c05` on the cleaned labels (30 epochs, spot T4, about 9 minutes). Replaces `plate-0a37db0b5c`, which learned from the contaminated labels (kept as an old candidate; do not use). Still unmeasured and not promotable until a golden set exists. The truck_front candidate was not retrained.
+- **Review screen:** each AI box shows its confidence; doubtful boxes (under 50% or a plate off the truck) are red, with a one-tap "Remove doubtful boxes".
+- **Redesign:** the dashboard now uses shadcn/ui and Tailwind with a sidebar, and works on phones and laptops.
+- **Speed:** the review page takes about 3 s per 20 images (was about 8 s) after giving the function a full CPU. Signing image links is still about 0.1 s each.
+- Cost: about USD 1.5 in total so far. No VMs are running.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
