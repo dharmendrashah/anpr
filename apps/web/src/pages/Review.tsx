@@ -3,7 +3,7 @@ import { HUB_CLASSES } from "../api/classes.gen";
 import type { ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "../components/BoxEditor";
-import { startingBoxes, toReviewBody } from "../lib/review";
+import { isDoubtful, startingBoxes, toReviewBody } from "../lib/review";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,11 @@ export function Review() {
     if (selected === null) return;
     setDraft({ id: current?.id ?? "", boxes: boxes.filter((_, i) => i !== selected), selected: null });
   }, [boxes, current, selected]);
+
+  const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
+  const removeDoubtful = useCallback(() => {
+    setDraft({ id: current?.id ?? "", boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
+  }, [boxes, current]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -240,6 +245,17 @@ export function Review() {
                     </select>
                     <Button type="button" size="icon" variant="outline" onClick={removeSelected} aria-label="Delete box">
                       <Trash2 />
+                    </Button>
+                  </div>
+                )}
+                {doubtful > 0 && (
+                  <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm">
+                    <p className="mb-2 text-red-900">
+                      {doubtful} red {doubtful === 1 ? "box looks" : "boxes look"} wrong (low confidence, or a
+                      plate that is not on the truck).
+                    </p>
+                    <Button type="button" size="sm" variant="outline" onClick={removeDoubtful}>
+                      Remove {doubtful} doubtful {doubtful === 1 ? "box" : "boxes"}
                     </Button>
                   </div>
                 )}

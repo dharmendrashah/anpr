@@ -6,6 +6,7 @@ const existing: EditableBox = {
   classId: 0,
   rect: { x1: 0.2, y1: 0.2, x2: 0.4, y2: 0.4 },
   origin: "ai",
+  confidence: 0.9,
 };
 
 function setup(boxes: EditableBox[] = [], selected: number | null = null) {
@@ -35,7 +36,7 @@ describe("BoxEditor", () => {
     fireEvent.pointerMove(surface, at(0.3, 0.2));
     fireEvent.pointerUp(surface, at(0.3, 0.2));
     expect(onChange).toHaveBeenCalledWith([
-      { classId: 1, rect: { x1: 0.1, y1: 0.1, x2: 0.3, y2: 0.2 }, origin: "human" },
+      { classId: 1, rect: { x1: 0.1, y1: 0.1, x2: 0.3, y2: 0.2 }, origin: "human", confidence: null },
     ]);
     expect(onSelect).toHaveBeenLastCalledWith(0);
   });

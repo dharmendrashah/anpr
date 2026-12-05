@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
+import { isDoubtful } from "../lib/review";
 import {
   boxAt,
   cornerAt,
@@ -14,6 +15,8 @@ export interface EditableBox {
   classId: number;
   rect: Rect;
   origin: "ai" | "human";
+  /** How sure the AI was. Null for boxes a person drew. */
+  confidence: number | null;
 }
 
 type Drag =
@@ -22,6 +25,7 @@ type Drag =
   | { mode: "resize"; index: number; corner: Corner };
 
 const COLORS = ["#22c55e", "#f59e0b", "#38bdf8", "#e879f9"];
+export const DOUBT_COLOR = "#ef4444";
 export const colorOf = (classId: number): string => COLORS[classId % COLORS.length] ?? "#22c55e";
 
 interface Props {
@@ -47,7 +51,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
   };
 
   const replace = (index: number, rect: Rect) =>
-    onChange(boxes.map((box, i) => (i === index ? { ...box, rect, origin: "human" } : box)));
+    onChange(boxes.map((box, i) => (i === index ? { ...box, rect, origin: "human", confidence: null } : box)));
 
   const onDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     const p = point(event);
@@ -93,7 +97,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
     if (drag?.mode === "draw") {
       const rect = normalizeRect({ x1: drag.start.x, y1: drag.start.y, x2: drag.now.x, y2: drag.now.y });
       if (rect) {
-        onChange([...boxes, { classId: drawClass, rect, origin: "human" }]);
+        onChange([...boxes, { classId: drawClass, rect, origin: "human", confidence: null }]);
         onSelect(boxes.length);
       }
     } else if (drag) {
@@ -132,7 +136,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
               width={box.rect.x2 - box.rect.x1}
               height={box.rect.y2 - box.rect.y1}
               fill={index === selected ? `${colorOf(box.classId)}33` : "none"}
-              stroke={colorOf(box.classId)}
+              stroke={isDoubtful(box, boxes) ? DOUBT_COLOR : colorOf(box.classId)}
               strokeWidth={index === selected ? 3 : 2}
               strokeDasharray={box.origin === "ai" ? "6 4" : undefined}
               vectorEffect="non-scaling-stroke"
@@ -152,6 +156,22 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
           />
         )}
       </svg>
+      {boxes.map((box, index) =>
+        box.origin === "ai" && box.confidence !== null ? (
+          <span
+            key={index}
+            data-testid="box-label"
+            className="pointer-events-none absolute -translate-y-full whitespace-nowrap rounded-sm px-1 text-[11px] font-medium leading-4 text-white"
+            style={{
+              left: `${box.rect.x1 * 100}%`,
+              top: `${box.rect.y1 * 100}%`,
+              background: isDoubtful(box, boxes) ? DOUBT_COLOR : colorOf(box.classId),
+            }}
+          >
+            {HUB_CLASSES[box.classId] ?? "box"} {Math.round(box.confidence * 100)}%
+          </span>
+        ) : null,
+      )}
       <ul className="pointer-events-none absolute left-2 top-2 space-y-1 text-xs">
         {HUB_CLASSES.map((name, id) => (
           <li key={name} className="rounded bg-black/60 px-2 py-0.5 text-white">

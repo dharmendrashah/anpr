@@ -1,0 +1,64 @@
+"""What a truck-front photo must look like: the plate sits on the truck's front.
+
+The plate detector fires on anything plate-shaped (yellow kerb marks, lights). Knowing where the
+truck front is lets us drop those before a person ever sees them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from anpr_core.boxes import Box
+from anpr_core.labels import Annotation
+from anpr_core.tasks import HUB_CLASSES
+
+PLATE = HUB_CLASSES.id_of("plate")
+TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
+
+
+def centre_inside(inner: Box, outer: Box) -> bool:
+    """True when the middle of `inner` lies inside `outer` (a plate may overhang the edge)."""
+    return abs(inner.cx - outer.cx) <= outer.w / 2 and abs(inner.cy - outer.cy) <= outer.h / 2
+
+
+def _confidence(annotation: Annotation) -> float:
+    return annotation.confidence if annotation.confidence is not None else 0.0
+
+
+def plates_on_trucks(
+    boxes: Sequence[Annotation], *, best_plate_only: bool = False
+) -> list[Annotation]:
+    """Drop plate boxes that are not on a truck front. Order is kept.
+
+    With no truck box nothing is dropped: without it we cannot tell where a plate belongs.
+    With `best_plate_only`, each truck keeps just its most confident plate (a front has one).
+    """
+    trucks = [box for box in boxes if box.class_id == TRUCK_FRONT]
+    if not trucks:
+        return list(boxes)
+
+    on_truck = [
+        box
+        for box in boxes
+        if box.class_id != PLATE or any(centre_inside(box.box, t.box) for t in trucks)
+    ]
+    if not best_plate_only:
+        return on_truck
+
+    winners: set[int] = set()
+    for truck in trucks:
+        candidates = [
+            (index, box)
+            for index, box in enumerate(on_truck)
+            if box.class_id == PLATE and centre_inside(box.box, truck.box)
+        ]
+        if candidates:
+            winners.add(max(candidates, key=lambda item: _confidence(item[1]))[0])
+    return [box for index, box in enumerate(on_truck) if box.class_id != PLATE or index in winners]
+
+
+def is_complete_front(boxes: Sequence[Annotation]) -> bool:
+    """True when there is a truck front and a plate on it. Anything else needs a person."""
+    trucks = [box for box in boxes if box.class_id == TRUCK_FRONT]
+    plates = [box for box in boxes if box.class_id == PLATE]
+    return any(centre_inside(p.box, t.box) for p in plates for t in trucks)

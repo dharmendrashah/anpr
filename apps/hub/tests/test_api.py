@@ -232,6 +232,20 @@ def test_only_one_job_may_be_active_at_a_time(world: World) -> None:
     assert world.launched == ["job1"]
 
 
+def test_a_tidy_job_needs_no_settings_and_rejects_unknown_ones(world: World) -> None:
+    assert world.call("POST", "/api/jobs", {"kind": "tidy"}).status == 201
+    saved = world.jobs.get("job1")
+    assert saved is not None
+    assert saved.params == {
+        "auto_accept_min_confidence": 0.7,
+        "audit_fraction": 0.1,
+        "best_plate_only": True,
+    }
+    world.jobs.save(saved.model_copy(update={"status": JobStatus.SUCCEEDED}))
+    bad = {"kind": "tidy", "params": {"surprise": 1}}
+    assert world.call("POST", "/api/jobs", bad).status == 422
+
+
 def test_a_finished_job_no_longer_blocks_new_ones(world: World) -> None:
     ingest = {"kind": "ingest", "params": {"prefix": "gs://b/"}}
     world.call("POST", "/api/jobs", ingest)

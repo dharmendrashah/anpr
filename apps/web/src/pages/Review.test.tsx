@@ -93,6 +93,37 @@ describe("Review", () => {
     expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
   });
 
+  it("flags the wrong boxes in red and removes them with one tap before saving", async () => {
+    const box = (class_id: number, cx: number, cy: number, w: number, h: number, confidence: number) => ({
+      class_id, box: { cx, cy, w, h }, confidence, origin: "ai" as const,
+    });
+    const api = fakeApi([
+      image("a", {
+        proposals: [
+          box(1, 0.48, 0.2, 0.35, 0.4, 0.94), // truck front
+          box(0, 0.54, 0.35, 0.08, 0.05, 0.92), // the real plate
+          box(0, 0.75, 0.37, 0.06, 0.05, 0.25), // kerb mark
+          box(0, 0.93, 0.45, 0.05, 0.04, 0.3), // kerb mark
+        ],
+      }),
+    ]);
+    show(api);
+    await screen.findByAltText("vehicle frame");
+    expect(screen.getAllByTestId("box-label")).toHaveLength(4);
+    await userEvent.click(screen.getByRole("button", { name: /Remove 2 doubtful boxes/ }));
+    expect(screen.getAllByTestId("box")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(api.review).mock.calls[0]?.[1];
+    expect(sent?.annotations.map((a) => a.class_id)).toEqual([1, 0]);
+  });
+
+  it("offers no removal when every box looks right", async () => {
+    show(fakeApi([image("a", { proposals: [{ class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.95, origin: "ai" }] })]));
+    await screen.findByAltText("vehicle frame");
+    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+  });
+
   it("says so when the queue is empty", async () => {
     show(fakeApi([]));
     expect(await screen.findByText("Nothing in this queue.")).toBeInTheDocument();

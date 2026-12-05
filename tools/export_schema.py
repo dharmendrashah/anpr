@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
+from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
 from anpr_core.models import ModelRecord
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.api import (
@@ -45,11 +45,20 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     IngestParams,
     PrelabelParams,
     TrainJobParams,
+    TidyParams,
 )
 
 
 # What the dashboard sends has optional fields; what it receives always has every field.
-REQUESTS = {ReviewBody, GoldenBody, JobBody, IngestParams, PrelabelParams, TrainJobParams}
+REQUESTS = {
+    ReviewBody,
+    GoldenBody,
+    JobBody,
+    IngestParams,
+    PrelabelParams,
+    TrainJobParams,
+    TidyParams,
+}
 
 
 def _without_titles(node: object) -> object:

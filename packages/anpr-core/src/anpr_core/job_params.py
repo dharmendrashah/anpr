@@ -22,6 +22,16 @@ class PrelabelParams(_Params):
     # The plate is small in a 4 MP frame; a larger input finds it more often.
     plate_imgsz: int = Field(default=1280, gt=0)
     device: str = "cpu"
+    # Plates not on a truck front are always dropped; this also keeps one plate per truck.
+    best_plate_only: bool = True
+
+
+class TidyParams(_Params):
+    """Re-apply the plate rules to what is already stored. No GPU needed."""
+
+    auto_accept_min_confidence: float | None = Field(default=0.7, gt=0.0, le=1.0)
+    audit_fraction: float = Field(default=0.1, ge=0.0, le=1.0)
+    best_plate_only: bool = True
 
 
 class TrainJobParams(_Params):

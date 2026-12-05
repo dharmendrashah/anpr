@@ -19,6 +19,7 @@ function message(error: unknown): string {
 
 export function buildJob(kind: Kind, form: { task: string; epochs: number; confidence: number; prefix: string }): JobBody {
   if (kind === "ingest") return { kind, params: { prefix: form.prefix } };
+  if (kind === "tidy") return { kind, params: {} };
   if (kind === "prelabel") {
     return { kind, params: { device: "0", auto_accept_min_confidence: form.confidence } };
   }
@@ -108,6 +109,7 @@ export function Training() {
               <Label htmlFor="kind">Kind</Label>
               <select id="kind" className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
                 <option value="train">Train a model</option>
+                <option value="tidy">Tidy labels (remove plates not on a truck)</option>
                 <option value="prelabel">AI pre-label images</option>
                 <option value="ingest">Import images</option>
               </select>
@@ -133,6 +135,12 @@ export function Training() {
                 <Label htmlFor="confidence">Auto-accept above confidence</Label>
                 <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...form, confidence: Number(e.target.value) })} />
               </div>
+            )}
+            {kind === "tidy" && (
+              <p className="text-sm text-muted-foreground sm:col-span-2">
+                Removes plate boxes that are not on a truck front and keeps the best plate per truck. Images
+                you reviewed are never changed. Takes a few seconds.
+              </p>
             )}
             {kind === "ingest" && (
               <div className="space-y-2 sm:col-span-2">

@@ -6,12 +6,21 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from anpr_core.front_rules import is_complete_front, plates_on_trucks
 from anpr_core.labels import Annotation
 from anpr_core.ports import DetectionError, Detector, ObjectStore, RecordRepository
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.triage import can_auto_accept, is_audit_sample
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class TidyReport:
+    checked: int
+    changed: int
+    demoted: int  # auto-accepted images sent back to a person
+    promoted: int  # proposed images that now qualify for auto-accept
 
 
 @dataclass(frozen=True)
@@ -30,13 +39,17 @@ def prelabel(
     audit_fraction: float = 0.0,
     limit: int | None = None,
     redo_proposed: bool = False,
+    best_plate_only: bool = True,
 ) -> PrelabelReport:
     """Run the detector over images that have no proposals yet.
 
     Every image is saved as soon as it is done, so an interrupted run can simply be started again.
     Images a person reviewed, or that were auto-accepted, are never touched.
-    With `auto_accept_min_confidence`, images whose boxes are all confident enough are accepted
-    without a person; a random `audit_fraction` of those is flagged for a double check.
+    Plates that are not on a truck front are dropped first (the detector fires on kerb marks and
+    lights), and with `best_plate_only` each truck keeps its most confident plate.
+    With `auto_accept_min_confidence`, images with a truck front, a plate on it, and every box
+    confident enough are accepted without a person; a random `audit_fraction` of those is
+    flagged for a double check.
     """
     wanted = [ReviewStatus.NEW] + ([ReviewStatus.PROPOSED] if redo_proposed else [])
     todo = [record for status in wanted for record in repo.list(status)]
@@ -51,6 +64,7 @@ def prelabel(
             logger.warning("could not pre-label %s: %s", record.uri, error)
             failed += 1
             continue
+        boxes = plates_on_trucks(boxes, best_plate_only=best_plate_only)
         accepted = _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
         repo.save(record)
         auto_accepted += accepted
@@ -66,10 +80,52 @@ def _apply(
 ) -> bool:
     """Store the proposals on the record. Returns True when they were auto-accepted."""
     record.proposals = list(boxes)
-    if min_confidence is not None and can_auto_accept(boxes, min_confidence=min_confidence):
+    trusted = (
+        min_confidence is not None
+        and is_complete_front(boxes)
+        and can_auto_accept(boxes, min_confidence=min_confidence)
+    )
+    if min_confidence is not None and trusted:
         record.annotations = list(boxes)
         record.status = ReviewStatus.AUTO_ACCEPTED
         record.audit_pending = is_audit_sample(record.id, fraction=audit_fraction)
         return True
     record.status = ReviewStatus.PROPOSED
+    record.annotations = []  # a demoted image must not keep labels it no longer deserves
+    record.audit_pending = False
     return False
+
+
+def tidy(
+    repo: RecordRepository,
+    *,
+    auto_accept_min_confidence: float | None,
+    audit_fraction: float,
+    best_plate_only: bool = True,
+) -> TidyReport:
+    """Apply the plate rules to proposals that are already stored.
+
+    Images a person reviewed or marked unusable are never touched. An auto-accepted image that no
+    longer qualifies goes back to the review queue with its labels removed.
+    """
+    checked = changed = demoted = promoted = 0
+    # Take both lists first: an image that changes status must not be visited a second time.
+    to_check = [
+        (status, record)
+        for status in (ReviewStatus.PROPOSED, ReviewStatus.AUTO_ACCEPTED)
+        for record in repo.list(status)
+    ]
+    for status, record in to_check:
+        checked += 1
+        before = (record.status, record.proposals, record.annotations)
+        boxes = plates_on_trucks(record.proposals, best_plate_only=best_plate_only)
+        _apply(record, boxes, auto_accept_min_confidence, audit_fraction)
+        if (record.status, record.proposals, record.annotations) == before:
+            continue
+        repo.save(record)
+        changed += 1
+        was_trusted = status is ReviewStatus.AUTO_ACCEPTED
+        is_trusted = record.status is ReviewStatus.AUTO_ACCEPTED
+        demoted += was_trusted and not is_trusted
+        promoted += is_trusted and not was_trusted
+    return TidyReport(checked=checked, changed=changed, demoted=demoted, promoted=promoted)

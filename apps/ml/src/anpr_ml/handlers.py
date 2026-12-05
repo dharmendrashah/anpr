@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from anpr_core.gate import Metrics, decide
-from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
+from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
 from anpr_core.jobs import JobKind, JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
@@ -20,7 +20,7 @@ from anpr_ml.composite import CompositeDetector
 from anpr_ml.dataset import export_dataset
 from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, train_model
 from anpr_ml.ingest import ingest_images
-from anpr_ml.prelabel import prelabel
+from anpr_ml.prelabel import prelabel, tidy
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,22 @@ def _champion_weights(services: Services, task: Task) -> tuple[ModelRecord, Path
     return champion, path
 
 
+def tidy_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
+    params = TidyParams.model_validate(job.params)
+    report = tidy(
+        services.records,
+        auto_accept_min_confidence=params.auto_accept_min_confidence,
+        audit_fraction=params.audit_fraction,
+        best_plate_only=params.best_plate_only,
+    )
+    return {
+        "checked": report.checked,
+        "changed": report.changed,
+        "demoted": report.demoted,
+        "promoted": report.promoted,
+    }
+
+
 def prelabel_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
     params = PrelabelParams.model_validate(job.params)
     detectors: list[Detector] = []
@@ -80,6 +96,7 @@ def prelabel_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]
         audit_fraction=params.audit_fraction,
         limit=params.limit,
         redo_proposed=params.redo_proposed,
+        best_plate_only=params.best_plate_only,
     )
     return {
         "proposed": report.proposed,
@@ -199,4 +216,5 @@ HANDLERS: dict[JobKind, Callable[[JobRecord, Services], dict[str, JsonValue]]] =
     JobKind.INGEST: ingest_handler,
     JobKind.PRELABEL: prelabel_handler,
     JobKind.TRAIN: train_handler,
+    JobKind.TIDY: tidy_handler,
 }

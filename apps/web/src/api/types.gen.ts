@@ -4,7 +4,7 @@
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
-export type JobKind = "ingest" | "prelabel" | "train";
+export type JobKind = "ingest" | "prelabel" | "train" | "tidy";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -41,6 +41,7 @@ export interface ApiContract {
   Promotion: Promotion;
   ReviewBody: ReviewBody;
   Stats: Stats;
+  TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
 }
 /**
@@ -206,6 +207,7 @@ export interface Metrics {
 export interface PrelabelParams {
   audit_fraction?: number;
   auto_accept_min_confidence?: number | null;
+  best_plate_only?: boolean;
   device?: string;
   limit?: number | null;
   plate_imgsz?: number;
@@ -265,6 +267,17 @@ export interface ImageCounts {
   };
   golden: number;
   total: number;
+}
+/**
+ * Re-apply the plate rules to what is already stored. No GPU needed.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "TidyParams".
+ */
+export interface TidyParams {
+  audit_fraction?: number;
+  auto_accept_min_confidence?: number | null;
+  best_plate_only?: boolean;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

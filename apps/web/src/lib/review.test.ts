@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { startingBoxes, toReviewBody } from "./review";
+import { isDoubtful, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -49,7 +49,7 @@ describe("startingBoxes", () => {
 describe("toReviewBody", () => {
   it("sends the boxes the person ended with", () => {
     const body = toReviewBody(
-      [{ classId: 1, rect: { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 }, origin: "human" }],
+      [{ classId: 1, rect: { x1: 0.1, y1: 0.2, x2: 0.3, y2: 0.4 }, origin: "human", confidence: null }],
       false,
     );
     expect(body.annotations).toHaveLength(1);
@@ -59,16 +59,47 @@ describe("toReviewBody", () => {
   });
 
   it("drops degenerate boxes instead of failing the whole save", () => {
-    const body = toReviewBody([{ classId: 0, rect: { x1: 0.5, y1: 0.5, x2: 0.5, y2: 0.5 }, origin: "human" }], false);
+    const body = toReviewBody([{ classId: 0, rect: { x1: 0.5, y1: 0.5, x2: 0.5, y2: 0.5 }, origin: "human", confidence: null }], false);
     expect(body.annotations).toEqual([]);
   });
 
   it("an unusable image has no boxes", () => {
-    const body = toReviewBody([{ classId: 0, rect: { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4 }, origin: "ai" }], true);
+    const body = toReviewBody([{ classId: 0, rect: { x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.4 }, origin: "ai", confidence: 0.9 }], true);
     expect(body).toEqual({ annotations: [], unusable: true });
   });
 
   it("an empty reviewed image is allowed: nothing to detect is an answer", () => {
     expect(toReviewBody([], false)).toEqual({ annotations: [] });
+  });
+});
+
+describe("isDoubtful", () => {
+  const truck = { classId: 1, rect: { x1: 0.3, y1: 0.0, x2: 0.65, y2: 0.45 }, origin: "ai" as const, confidence: 0.94 };
+  const goodPlate = { classId: 0, rect: { x1: 0.5, y1: 0.33, x2: 0.58, y2: 0.38 }, origin: "ai" as const, confidence: 0.92 };
+  const kerb = { classId: 0, rect: { x1: 0.72, y1: 0.35, x2: 0.78, y2: 0.4 }, origin: "ai" as const, confidence: 0.6 };
+  const weak = { ...goodPlate, confidence: 0.25 };
+
+  it("flags a weak AI box", () => {
+    expect(isDoubtful(weak, [weak])).toBe(true);
+  });
+
+  it("flags a plate outside the truck even when the AI was fairly sure (the kerb marks)", () => {
+    const all = [truck, goodPlate, kerb];
+    expect(all.map((b) => isDoubtful(b, all))).toEqual([false, false, true]);
+  });
+
+  it("does not judge the plate's position when no truck was found", () => {
+    expect(isDoubtful(kerb, [kerb])).toBe(false);
+  });
+
+  it("never flags a box a person drew or moved", () => {
+    const mine = { ...weak, origin: "human" as const, confidence: null };
+    expect(isDoubtful(mine, [mine])).toBe(false);
+  });
+
+  it("a truck box is judged by confidence only", () => {
+    const unsureTruck = { ...truck, confidence: 0.3 };
+    expect(isDoubtful(unsureTruck, [unsureTruck])).toBe(true);
+    expect(isDoubtful(truck, [truck, kerb])).toBe(false);
   });
 });

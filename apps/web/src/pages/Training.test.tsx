@@ -38,6 +38,7 @@ describe("buildJob", () => {
 
   it("builds the request for each kind", () => {
     expect(buildJob("train", form)).toEqual({ kind: "train", params: { task: "plate", epochs: 30 } });
+    expect(buildJob("tidy", form)).toEqual({ kind: "tidy", params: {} });
     expect(buildJob("ingest", form)).toEqual({ kind: "ingest", params: { prefix: "gs://b/images/" } });
     expect(buildJob("prelabel", form)).toEqual({
       kind: "prelabel",

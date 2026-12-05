@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
-from anpr_core.job_params import IngestParams, PrelabelParams, TrainJobParams
+from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
@@ -39,6 +39,7 @@ _PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
     JobKind.INGEST: IngestParams,
     JobKind.PRELABEL: PrelabelParams,
     JobKind.TRAIN: TrainJobParams,
+    JobKind.TIDY: TidyParams,
 }
 
 

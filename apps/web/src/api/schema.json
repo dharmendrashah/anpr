@@ -292,7 +292,8 @@
       "enum": [
         "ingest",
         "prelabel",
-        "train"
+        "train",
+        "tidy"
       ],
       "type": "string"
     },
@@ -530,6 +531,10 @@
           ],
           "default": null
         },
+        "best_plate_only": {
+          "default": true,
+          "type": "boolean"
+        },
         "device": {
           "default": "cpu",
           "type": "string"
@@ -637,6 +642,36 @@
       ],
       "type": "object"
     },
+    "TidyParams": {
+      "additionalProperties": false,
+      "description": "Re-apply the plate rules to what is already stored. No GPU needed.",
+      "properties": {
+        "audit_fraction": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "auto_accept_min_confidence": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "maximum": 1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.7
+        },
+        "best_plate_only": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "TrainJobParams": {
       "additionalProperties": false,
       "properties": {
@@ -726,6 +761,9 @@
     "Stats": {
       "$ref": "#/$defs/Stats"
     },
+    "TidyParams": {
+      "$ref": "#/$defs/TidyParams"
+    },
     "TrainJobParams": {
       "$ref": "#/$defs/TrainJobParams"
     }
@@ -745,7 +783,8 @@
     "Stats",
     "IngestParams",
     "PrelabelParams",
-    "TrainJobParams"
+    "TrainJobParams",
+    "TidyParams"
   ],
   "title": "ApiContract",
   "type": "object",
