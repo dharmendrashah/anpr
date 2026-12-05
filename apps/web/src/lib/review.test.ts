@@ -22,6 +22,7 @@ const image = (over: Partial<ImageView>): ImageView => ({
   annotations: [],
   audit_pending: false,
   golden: false,
+  reviewed_at: null,
   ...over,
 });
 

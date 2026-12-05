@@ -63,6 +63,8 @@ class ImageRecord(BaseModel):
     audit_pending: bool = False
     # Part of the frozen test set. Only human-reviewed images may be golden (see assign_splits).
     golden: bool = False
+    # When a person last decided on this image (accepted, edited, rejected or sent back).
+    reviewed_at: str | None = None
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.

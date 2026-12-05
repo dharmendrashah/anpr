@@ -185,6 +185,60 @@ def test_only_the_vehicle_nearest_the_camera_may_be_marked(world: World) -> None
     assert saved.status is ReviewStatus.PROPOSED
 
 
+def test_a_review_records_when_the_decision_was_made(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    world.call("PUT", "/api/images/a/review", REVIEW_BODY)
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.reviewed_at == NOW
+
+
+def test_a_wrong_decision_can_be_taken_back_to_the_review_queue(world: World) -> None:
+    proposal = Annotation(
+        class_id=1, box=Box(cx=0.5, cy=0.4, w=0.5, h=0.6), confidence=0.9, origin="ai"
+    )
+    for status in (ReviewStatus.REVIEWED, ReviewStatus.AUTO_ACCEPTED, ReviewStatus.UNUSABLE):
+        world.records.save(
+            _image(
+                "a",
+                status,
+                proposals=[proposal],
+                annotations=[proposal],
+                golden=status is ReviewStatus.REVIEWED,
+                audit_pending=status is ReviewStatus.AUTO_ACCEPTED,
+            )
+        )
+        assert world.call("PUT", "/api/images/a/reopen").status == 200
+        back = world.records.get("a")
+        assert back is not None
+        assert (back.status, back.annotations, back.golden, back.audit_pending) == (
+            ReviewStatus.PROPOSED,
+            [],
+            False,
+            False,
+        )
+        assert back.proposals == [proposal]  # the AI's suggestions are still there to start from
+    assert world.call("PUT", "/api/images/ghost/reopen").status == 404
+
+
+def test_reviewed_images_are_listed_newest_decision_first(world: World) -> None:
+    for name, when in (
+        ("old", "2026-12-01T10:00:00Z"),
+        ("new", "2026-12-05T10:00:00Z"),
+        ("mid", "2026-12-03T10:00:00Z"),
+    ):
+        world.records.save(_image(name, ReviewStatus.REVIEWED, reviewed_at=when))
+    response = world.call("GET", "/api/images", query={"status": "reviewed"})
+    assert [i["id"] for i in response.body["items"]] == ["new", "mid", "old"]  # type: ignore[index]
+
+
+def test_the_golden_queue_holds_only_golden_images(world: World) -> None:
+    world.records.save(_image("g", ReviewStatus.REVIEWED, golden=True))
+    world.records.save(_image("r", ReviewStatus.REVIEWED))
+    response = world.call("GET", "/api/images", query={"status": "golden"})
+    assert [i["id"] for i in response.body["items"]] == ["g"]  # type: ignore[index]
+
+
 def test_an_image_can_always_be_rejected_and_a_rejected_one_can_be_restored(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.UNUSABLE))
     assert world.call("PUT", "/api/images/a/review", REVIEW_BODY).status == 200

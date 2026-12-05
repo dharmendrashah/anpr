@@ -10,17 +10,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Check, SkipForward, Star, Trash2, Ban } from "lucide-react";
+import { Ban, Check, SkipForward, Star, Trash2, Undo2, Undo } from "lucide-react";
 
 const QUEUES = [
   { value: "proposed", label: "To review (least sure first)" },
   { value: "audit", label: "AI audit" },
   { value: "new", label: "No proposals" },
-  { value: "reviewed", label: "Reviewed" },
+  { value: "reviewed", label: "Reviewed (newest first)" },
+  { value: "golden", label: "Golden set" },
+  { value: "auto_accepted", label: "Auto-accepted" },
   { value: "unusable", label: "Rejected (no vehicle front)" },
 ] as const;
 
 const PAGE = 20;
+const HISTORY = 30; // how many decisions of this session can be stepped back through
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
@@ -35,6 +38,7 @@ export function Review() {
   // not even for a single render (a key press in that moment would save the wrong labels).
   const [draft, setDraft] = useState<{ id: string; boxes: EditableBox[]; selected: number | null } | null>(null);
   const [drawClass, setDrawClass] = useState(0);
+  const [history, setHistory] = useState<ImageView[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,6 +83,7 @@ export function Review() {
       try {
         const saved = await api.review(current.id, toReviewBody(boxes, unusable));
         const rest = images.slice(1);
+        setHistory((h) => [saved, ...h.filter((i) => i.id !== saved.id)].slice(0, HISTORY));
         // in the "reviewed" queue the image stays; elsewhere it leaves the queue
         setImages(queue === "reviewed" ? [...rest, saved] : rest);
         setTotal((n) => (queue === "reviewed" ? n : n - 1));
@@ -91,6 +96,32 @@ export function Review() {
     },
     [api, boxes, busy, current, images, load, queue],
   );
+
+  const goBack = useCallback(() => {
+    const [last, ...older] = history;
+    if (!last || busy) return;
+    setHistory(older);
+    setDraft(null); // start from what was saved, not from an old edit
+    setImages((list) => [last, ...list.filter((i) => i.id !== last.id)]);
+    setTotal((n) => (queue === "reviewed" ? n : n + 1));
+  }, [busy, history, queue]);
+
+  const sendBack = useCallback(async () => {
+    if (!current || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.reopen(current.id);
+      setHistory((h) => h.filter((i) => i.id !== current.id));
+      setDraft(null);
+      setImages((list) => list.slice(1));
+      setTotal((n) => (queue === "proposed" ? n : Math.max(0, n - 1)));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [api, busy, current, queue]);
 
   const skip = useCallback(() => setImages((list) => (list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list)), []);
 
@@ -114,12 +145,13 @@ export function Review() {
       if (event.key === "Enter") void finish(false);
       else if (event.key === "Delete" || event.key === "Backspace") removeSelected();
       else if (event.key === "s") skip();
+      else if (event.key === "b") goBack();
       else if (event.key === "u") void finish(true);
       else if (/^[1-9]$/.test(event.key) && Number(event.key) <= HUB_CLASSES.length) setDrawClass(Number(event.key) - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [finish, removeSelected, skip]);
+  }, [finish, goBack, removeSelected, skip]);
 
   const toggleGolden = async () => {
     if (!current) return;
@@ -195,6 +227,11 @@ export function Review() {
                   {current.golden && <Badge>golden</Badge>}
                 </div>
                 <p className="break-all font-mono text-xs text-muted-foreground">{current.id}</p>
+                {current.reviewed_at && (
+                  <p className="text-xs text-muted-foreground">
+                    Last decision {new Date(current.reviewed_at).toLocaleString()}
+                  </p>
+                )}
               </CardContent>
             )}
           </Card>
@@ -284,6 +321,12 @@ export function Review() {
                     </Button>
                   </div>
                 )}
+                {current.status !== "proposed" && current.status !== "new" && (
+                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void sendBack()}>
+                    <Undo2 />
+                    Send back to review
+                  </Button>
+                )}
                 {current.status === "reviewed" && (
                   <Button type="button" variant="outline" className="w-full" onClick={() => void toggleGolden()}>
                     <Star />
@@ -302,6 +345,11 @@ export function Review() {
             <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || fronts !== 1} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
+            {history.length > 0 && (
+              <Button type="button" size="lg" variant="outline" className="h-12 flex-none px-4 text-base lg:h-10" disabled={busy} onClick={goBack}>
+                <Undo /> Back <span className="hidden lg:inline">(b)</span>
+              </Button>
+            )}
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
               <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
             </Button>

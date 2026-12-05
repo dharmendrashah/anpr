@@ -196,6 +196,17 @@
           },
           "type": "array"
         },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "status": {
           "$ref": "#/$defs/ReviewStatus",
           "default": "new"
@@ -220,6 +231,7 @@
         "height",
         "id",
         "proposals",
+        "reviewed_at",
         "status",
         "uri",
         "url",

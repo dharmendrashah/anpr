@@ -74,6 +74,7 @@ export interface ImageView {
   height: number;
   id: string;
   proposals: Annotation[];
+  reviewed_at: string | null;
   status: "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
   uri: string;
   url: string;

@@ -35,6 +35,7 @@ DEFAULT_PAGE = 20
 MIN_TOKEN_CHARS = 16
 # A job whose worker died would otherwise block new jobs forever.
 STALE_JOB_AFTER = timedelta(hours=6)
+_NEWEST_FIRST = {ReviewStatus.REVIEWED.value, ReviewStatus.UNUSABLE.value}
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
 _ID = r"[A-Za-z0-9_-]{1,64}"
 
@@ -154,6 +155,7 @@ class Hub:
             ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, True),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, True),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, True),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/reopen"), self._reopen, True),
             ("GET", re.compile(r"/api/jobs"), self._list_jobs, True),
             ("POST", re.compile(r"/api/jobs"), self._create_job, True),
             ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, True),
@@ -236,10 +238,16 @@ class Hub:
             return repo.list()
         if wanted == "audit":
             return [r for r in repo.list(ReviewStatus.AUTO_ACCEPTED) if r.audit_pending]
+        if wanted == "golden":
+            return [r for r in repo.list(ReviewStatus.REVIEWED) if r.golden]
         try:
-            return repo.list(ReviewStatus(wanted))
+            records = repo.list(ReviewStatus(wanted))
         except ValueError as error:
             raise HttpError(422, f"unknown status {wanted!r}") from error
+        if wanted in _NEWEST_FIRST:
+            # the decision just made is the one most likely to need fixing
+            records.sort(key=lambda r: (r.reviewed_at or "", r.id), reverse=True)
+        return records
 
     def _get_image(self, request: Request, image_id: str) -> Response:
         return Response(200, self._image_view(self._record_or_404(image_id)))
@@ -261,9 +269,21 @@ class Hub:
             Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
         ]
         record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
+        record.reviewed_at = self._deps.clock()
         record.audit_pending = False
         if body.unusable:
             record.golden = False
+        self._deps.records.save(record)
+        return Response(200, self._image_view(record))
+
+    def _reopen(self, request: Request, image_id: str) -> Response:
+        """Take a decision back: the image returns to the review queue with the AI's proposals."""
+        record = self._record_or_404(image_id)
+        record.status = ReviewStatus.PROPOSED
+        record.annotations = []
+        record.golden = False
+        record.audit_pending = False
+        record.reviewed_at = self._deps.clock()
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
 

@@ -34,6 +34,7 @@ export interface Api {
   images(query?: ImageQuery): Promise<ImagePage>;
   review(id: string, body: ReviewBody): Promise<ImageView>;
   setGolden(id: string, golden: boolean): Promise<ImageView>;
+  reopen(id: string): Promise<ImageView>;
   jobs(): Promise<JobPage>;
   createJob(body: JobBody): Promise<JobCreated>;
   models(task?: string): Promise<ModelPage>;
@@ -83,6 +84,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
       const body: GoldenBody = { golden };
       return call("PUT", `/api/images/${encodeURIComponent(id)}/golden`, body);
     },
+    reopen: (id) => call("PUT", `/api/images/${encodeURIComponent(id)}/reopen`),
     jobs: () => call("GET", "/api/jobs"),
     createJob: (body) => call("POST", "/api/jobs", body),
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),

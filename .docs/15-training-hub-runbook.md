@@ -16,6 +16,7 @@ This is what exists and how to use it. Earlier documents describe the plan; wher
 
 1. Get the token: `gcloud secrets versions access latest --secret anpr-hub-api-token --project lh-jss`. Open the URL and paste it.
 2. **Review**: pick the queue "To review (least sure first)". Dashed boxes are the AI's. Enter accepts, `s` skips, `u` marks unusable, Delete removes the selected box, keys 1 and 2 choose the class for a new box. A person's review is final.
+   **Fixing a mistake:** press **Back** (or `b`) to return to the image you just decided; it opens with the boxes you saved, ready to edit and accept again. Older decisions of the session can be stepped back through one at a time. To undo a decision completely, open the image from the **Reviewed**, **Golden set**, **Auto-accepted** or **Rejected** queue (newest decision first) and press **Send back to review**: the human boxes are cleared and it returns to "To review" with the AI's proposals.
 3. **Golden set**: in the "Reviewed" queue, add images to the golden set. Aim for 200 or more varied images. Until it exists no model can be promoted.
    The AI draws plate boxes only on truck fronts (a plate elsewhere is dropped). Boxes under 50% confidence, or a plate that is not on the truck, show in red; "Remove doubtful boxes" deletes them in one tap.
 4. **Training** page: start a job (one at a time). Train jobs fine-tune the current champion of a task on every trusted image (human-reviewed or auto-accepted) and register a **candidate**.

@@ -22,14 +22,21 @@ const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   annotations: [],
   audit_pending: false,
   golden: false,
+  reviewed_at: null,
   ...over,
 });
 
 function fakeApi(items: ImageView[]): Api {
   return {
     images: vi.fn(async () => ({ total: items.length, items })),
-    review: vi.fn(async (id: string) => image(id, { status: "reviewed" })),
+    review: vi.fn(async (id: string, body: { annotations: unknown[] }) =>
+      image(id, {
+        status: "reviewed",
+        annotations: body.annotations as ImageView["annotations"],
+      }),
+    ),
     setGolden: vi.fn(async (id: string, golden: boolean) => image(id, { status: "reviewed", golden })),
+    reopen: vi.fn(async (id: string) => image(id)),
   } as unknown as Api;
 }
 
@@ -176,6 +183,54 @@ describe("Review", () => {
     await userEvent.selectOptions(await screen.findByLabelText("Queue"), "unusable");
     await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "unusable", limit: 20 }));
     expect(await screen.findByRole("button", { name: /Restore/ })).toBeEnabled();
+  });
+
+  it("lets you step back to the image you just accepted and fix it", async () => {
+    const api = fakeApi([image("a"), image("b")]);
+    show(api);
+    await screen.findByAltText("vehicle frame");
+    expect(screen.queryByRole("button", { name: /Back/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
+
+    await userEvent.click(screen.getByRole("button", { name: /Back/ }));
+    expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
+    expect(screen.getAllByTestId("box")).toHaveLength(2); // what was saved, ready to edit
+    expect(screen.getByText("2 images in this queue")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.review).mock.calls[1]?.[0]).toBe("a"); // saved again, not duplicated
+  });
+
+  it("Back also works from the keyboard and goes further back one decision at a time", async () => {
+    const api = fakeApi([image("a"), image("b"), image("c")]);
+    show(api);
+    await screen.findByAltText("vehicle frame");
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/c.jpg"));
+    fireEvent.keyDown(window, { key: "b" });
+    expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg");
+    fireEvent.keyDown(window, { key: "b" });
+    expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
+    expect(screen.queryByRole("button", { name: /Back/ })).not.toBeInTheDocument();
+  });
+
+  it("sends a wrongly accepted image back to the review queue", async () => {
+    const api = fakeApi([image("a", { status: "reviewed", reviewed_at: "2026-12-05T10:00:00Z" }), image("b", { status: "reviewed" })]);
+    show(api);
+    await userEvent.selectOptions(await screen.findByLabelText("Queue"), "reviewed");
+    await userEvent.click(await screen.findByRole("button", { name: /Send back to review/ }));
+    expect(api.reopen).toHaveBeenCalledWith("a");
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
+  });
+
+  it("offers no send-back for an image that is already waiting for review", async () => {
+    show(fakeApi([image("a")]));
+    await screen.findByAltText("vehicle frame");
+    expect(screen.queryByRole("button", { name: /Send back to review/ })).not.toBeInTheDocument();
   });
 
   it("says so when the queue is empty", async () => {
