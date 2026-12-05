@@ -86,13 +86,20 @@ Estimated spend so far: about USD 1 (GPU VM time is under 1 hour in total; stora
 
 Human request: reject entirely the vehicles whose front is not detected. Done in four places (L20): the pre-labeller and the tidy job set such images to `unusable` (shown in the "Rejected (no vehicle front)" queue, where a person can restore one by drawing the truck front); the API refuses to accept an image without a truck_front box (422); the review screen disables Accept and says why; the Overview shows the rejected count. Tidy run on the real data: 2,504 checked, 91 rejected (117 rejected in total with the human ones), none of the reviewed images touched. Two earlier-reviewed images without a truck front were sent back to the queue. At that moment: 1,633 auto-accepted, 736 to review, 162 reviewed, 0 golden.
 
+## Update 2026-12-06: nearest vehicle only, and the motion-blur study
+
+- Nearest-vehicle rule shipped (L21) in labelling, the tidy job, the API and the review screen. Tidy on the real data: 13 images changed (8 rejected as too far away, 2 recovered, 1 sent back to review). The truck_front model was not retrained for 13 changed images.
+- Motion blur was measured, not fixed in software: see the runbook section "Which vehicle counts, and motion blur". Deblurring does not work; the fix is camera exposure and picking the best of several frames. No quality gate was built because the available sharpness scores are not reliable enough to reject images.
+- Two slips recorded: the check script piped into `tail` hid a failure (L22), and a job launched during a deploy used the previous release.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
 2. **Ultralytics (AGPL) licence**: needs legal sign-off before anything trained here ships on a device (U1).
 3. **IAM side effect to confirm**: the deployer service account has `serviceAccountUser` on the default compute service account (needed by Cloud Functions builds). Tell me if you would rather use a dedicated build account.
 4. **Authentication** is one shared token for now. Do you want Google sign-in restricted to your company domain next?
-5. **Plate letters**: the production finding (letters weak, digits good) is not addressed by the detector hub; it needs the OCR work in document 04.
+5. **Camera and capture details needed for the blur problem**: camera model, current shutter/exposure time, frame rate, whether it can record a short video or a burst when a vehicle arrives, and what "frames get lost" means in practice (blurred frames, or no frame at all while the vehicle passes).
+6. **Plate letters**: the production finding (letters weak, digits good) is not addressed by the detector hub; it needs the OCR work in document 04.
 
 ## Findings so far
 

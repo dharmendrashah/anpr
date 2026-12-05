@@ -30,6 +30,16 @@ This is what exists and how to use it. Earlier documents describe the plan; wher
 | Tidy labels | Re-applies the plate-on-truck rule to stored labels; never touches reviewed images | CPU VM, minutes |
 | Train a model | Fine-tunes the champion on every trusted image and registers a candidate | spot GPU, 10 to 20 min |
 
+## Which vehicle counts, and motion blur (measured 2026-12-05)
+
+**One vehicle per frame.** The vehicle that matters is the one nearest the camera on the weighbridge: the largest truck front. In 2,531 real frames the near vehicle covers 4% to 26% of the frame (median 16%); trucks far behind it cover 0.4% to 2%, even when the detector is 88 to 96% sure of them, so confidence cannot be used. Rule (code: `anpr_core.front_rules`): keep the largest truck front and only plates on it; if even the largest is under 3% of the frame it is too far and the image is rejected. The review screen shows other trucks in red and accepts an image only with exactly one truck front. **The device must apply the same rule at run time** (pick the largest truck box, ignore the rest).
+
+**Motion blur.** In a sample of 150 plates, about 11% are smeared beyond reading and about 17% are blurry. Findings:
+- Classical deblurring (Wiener deconvolution with a searched motion kernel) was tried on the worst plates. It raises the sharpness number but produces noise and ringing; nothing became readable. The detail was never recorded, so software cannot restore it.
+- A simple sharpness score (Laplacian variance) is **not** a reliable readability test: readable plates score as low as 120 and overexposed smears score 300 to 500. Edge strength across the plate relative to its contrast separates better (smeared about 0.5 to 1.0, readable mostly 1.2 to 2.5) but still overlaps, so it is good for ranking frames of the same vehicle, not for rejecting images.
+- The same truck (plate 8747) appears in two frames, one smeared and one sharp. Choosing the best of several frames of each vehicle is the effective software fix.
+- The effective fix is at the camera: a short exposure (about 1/1000 s or faster), enough light or infrared, a higher frame rate, and a trigger from the weighbridge sensor.
+
 ## Command line (for the engineer)
 
 ```
