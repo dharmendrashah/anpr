@@ -11,6 +11,7 @@ class JobKind(str, Enum):
     INGEST = "ingest"  # add new images from storage
     PRELABEL = "prelabel"  # let the previous models propose boxes
     TRAIN = "train"  # fine-tune a detector from its champion
+    TRAIN_OCR = "train_ocr"  # teach the plate reader from the typed plate numbers
     TIDY = "tidy"  # apply the plate-on-truck rule to the stored proposals, no detection
 
 

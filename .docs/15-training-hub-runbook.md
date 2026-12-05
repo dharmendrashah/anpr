@@ -34,7 +34,8 @@ The Training page shows a running job with a bar, the epoch, the pace, time left
 | Import images | Adds new frames from storage (safe to repeat) | CPU VM, minutes |
 | AI pre-label | The current champions propose boxes; plates off the truck are dropped; clean, confident images are auto-accepted | spot GPU, about 10 min |
 | Tidy labels | Re-applies the plate-on-truck rule to stored labels; never touches reviewed images | CPU VM, minutes |
-| Train a model | Fine-tunes the champion on every trusted image and registers a candidate | spot GPU, 10 to 20 min |
+| Train a detector | Fine-tunes the champion on every trusted image and registers a candidate | spot GPU, 10 to 20 min |
+| Train the plate reader (OCR) | Teaches the reader from the typed plate numbers and measures it on the typed golden plates (document 16) | spot GPU, a few minutes plus start-up |
 
 ## Which vehicle counts, and motion blur (measured 2026-12-05)
 

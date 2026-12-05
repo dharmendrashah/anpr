@@ -8,11 +8,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from anpr_core.gate import Metrics, decide
-from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
+from anpr_core.job_params import (
+    IngestParams,
+    PrelabelParams,
+    TidyParams,
+    TrainJobParams,
+    TrainOcrParams,
+)
 from anpr_core.jobs import JobKind, JobProgress, JobRecord
 from anpr_core.models import ModelRecord
+from anpr_core.ocr import OCR_TASK, OcrMetrics, Read, score_reads
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
-from anpr_core.registry import champion_of, register_model
+from anpr_core.registry import champion_of, register_model, register_ocr_model
 from anpr_core.tasks import TASKS, Task, get_task
 from pydantic import JsonValue
 
@@ -20,6 +27,8 @@ from anpr_ml.composite import CompositeDetector
 from anpr_ml.dataset import export_dataset
 from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, train_model
 from anpr_ml.ingest import ingest_images
+from anpr_ml.ocr_dataset import export_ocr_dataset
+from anpr_ml.ocr_engine import OcrEngine, OcrTrainParams
 from anpr_ml.prelabel import prelabel, tidy
 
 logger = logging.getLogger(__name__)
@@ -42,6 +51,7 @@ class Services:
     models_prefix: str
     make_detector: Callable[[Task, Path, int, str], Detector]
     load_model: Callable[[Path], YoloModel]
+    ocr: OcrEngine
 
 
 def ingest_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
@@ -63,6 +73,80 @@ def _champion_weights(services: Services, task: Task) -> tuple[ModelRecord, Path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(services.store.read_bytes(champion.weights_uri))
     return champion, path
+
+
+def train_ocr_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
+    """Teach the plate reader from the typed plates, then measure it on the golden plates."""
+    params = TrainOcrParams.model_validate(job.params)
+    dataset_dir = services.work_dir / "ocr"
+    manifest = export_ocr_dataset(
+        services.records.list(), services.store, dataset_dir, val_fraction=params.val_fraction
+    )
+    started = services.clock()
+
+    def report(done: int, total: int) -> None:
+        progress = JobProgress(
+            stage="training",
+            step=done,
+            total=total,
+            stage_started_at=started,
+            updated_at=services.clock(),
+        )
+        services.jobs.save(job.model_copy(update={"progress": progress}))
+
+    train_params = OcrTrainParams(
+        epochs=params.epochs,
+        batch=params.batch,
+        device=params.device,
+        augmentation=params.augmentation,
+    )
+    weights = services.ocr.train(
+        dataset_dir, manifest.of_split("train"), manifest.of_split("val"), train_params, report
+    )
+
+    metrics: OcrMetrics | None = None
+    golden = manifest.of_split("golden")
+    if golden and manifest.golden_version is not None:
+        predictions = services.ocr.read(
+            weights, [dataset_dir / item.file for item in golden], params.device
+        )
+        reads = [
+            Read(
+                truth=item.text,
+                text=prediction.text,
+                confidence=prediction.confidence,
+                edge_strength=item.edge_strength,
+            )
+            for item, prediction in zip(golden, predictions, strict=True)
+        ]
+        metrics = score_reads(reads, manifest.golden_version)
+
+    champion = champion_of(services.models, OCR_TASK)
+    candidate = register_ocr_model(
+        services.models,
+        services.store,
+        weights=weights.read_bytes(),
+        models_prefix=services.models_prefix,
+        created_at=services.clock(),
+        dataset_version=manifest.version,
+        ocr=metrics,
+        parent_id=champion.id if champion else None,
+    )
+    result: dict[str, JsonValue] = {
+        "model_id": candidate.id,
+        "dataset_version": manifest.version,
+        "golden_version": manifest.golden_version,
+        "counts": dict(manifest.counts),
+    }
+    if metrics is not None:
+        result.update(
+            exact=metrics.exact,
+            digits_exact=metrics.digits_exact,
+            letters_exact=metrics.letters_exact,
+            sure_reads=metrics.sure_reads,
+            sure_exact=metrics.sure_exact,
+        )
+    return result
 
 
 def tidy_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
@@ -232,4 +316,5 @@ HANDLERS: dict[JobKind, Callable[[JobRecord, Services], dict[str, JsonValue]]] =
     JobKind.PRELABEL: prelabel_handler,
     JobKind.TRAIN: train_handler,
     JobKind.TIDY: tidy_handler,
+    JobKind.TRAIN_OCR: train_ocr_handler,
 }

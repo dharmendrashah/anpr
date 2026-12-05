@@ -4,7 +4,7 @@
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
-export type JobKind = "ingest" | "prelabel" | "train" | "tidy";
+export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "tidy";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -45,6 +45,7 @@ export interface ApiContract {
   Stats: Stats;
   TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
+  TrainOcrParams: TrainOcrParams;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -217,6 +218,7 @@ export interface ModelRecord {
   dataset_version: string | null;
   id: string;
   metrics: Metrics | null;
+  ocr: OcrMetrics | null;
   parent_id: string | null;
   status: "candidate" | "champion" | "retired";
   task: string;
@@ -236,6 +238,33 @@ export interface Metrics {
   per_class_map50_95: {
     [k: string]: number;
   };
+}
+/**
+ * How well one reader reads one golden set.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "OcrMetrics".
+ */
+export interface OcrMetrics {
+  by_blur: {
+    [k: string]: OcrBucket;
+  };
+  char_accuracy: number;
+  digits_exact: number;
+  exact: number;
+  golden_version: string;
+  images: number;
+  letters_exact: number;
+  sure_exact: number;
+  sure_reads: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "OcrBucket".
+ */
+export interface OcrBucket {
+  exact: number;
+  images: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -292,6 +321,7 @@ export interface Stats {
  * via the `definition` "ChampionSummary".
  */
 export interface ChampionSummary {
+  exact: number | null;
   id: string;
   map50_95: number | null;
 }
@@ -330,5 +360,16 @@ export interface TrainJobParams {
   epochs?: number;
   imgsz?: number | null;
   task: string;
+  val_fraction?: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "TrainOcrParams".
+ */
+export interface TrainOcrParams {
+  augmentation?: number;
+  batch?: number;
+  device?: string;
+  epochs?: number;
   val_fraction?: number;
 }

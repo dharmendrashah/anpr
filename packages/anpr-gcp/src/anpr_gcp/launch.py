@@ -51,7 +51,7 @@ class WorkerConfig:
     image: str = DEFAULT_IMAGE
 
 
-_NEEDS_GPU = {JobKind.PRELABEL, JobKind.TRAIN}
+_NEEDS_GPU = {JobKind.PRELABEL, JobKind.TRAIN, JobKind.TRAIN_OCR}
 
 
 def worker_for(kind: JobKind, base: WorkerConfig) -> WorkerConfig:

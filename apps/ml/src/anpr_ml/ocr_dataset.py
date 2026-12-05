@@ -1,0 +1,132 @@
+"""Cut the typed plates out of the reviewed photos and write them as a reading data set."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample
+from anpr_core.ports import ObjectStore
+from anpr_core.records import ImageRecord
+from PIL import Image
+from pydantic import BaseModel, ConfigDict
+
+from anpr_ml.dataset import DatasetError
+
+PLATE_WIDTH = 192  # every plate is resized to this, whatever size it was in the photo
+PLATE_HEIGHT = 64
+MARGIN = 0.08  # a little of the surroundings, so the edge of the plate is not cut
+
+
+class OcrItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    split: str
+    text: str
+    file: str  # relative to the data set folder
+    edge_strength: float
+
+
+class OcrManifest(BaseModel):
+    """What went into a reading data set. `golden_version` identifies the test plates and texts."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version: str
+    golden_version: str | None
+    counts: dict[str, int]
+    items: list[OcrItem]
+
+    def of_split(self, split: str) -> list[OcrItem]:
+        return [item for item in self.items if item.split == split]
+
+
+def edge_strength(plate: Image.Image) -> float:
+    """How sharp a plate is: strong sideways edges relative to its own contrast.
+
+    Smeared plates score about 0.5 to 1.0 and readable ones mostly 1.2 to 2.5.
+    """
+    gray = np.asarray(plate.convert("L"), dtype=np.float32)
+    sideways = np.abs(gray[:, 2:] - gray[:, :-2])
+    contrast = float(np.percentile(gray, 95) - np.percentile(gray, 5)) + 1.0
+    # x4: a 3x3 Sobel filter responds four times as strongly to a clean edge, and the thresholds
+    # in `anpr_core.ocr` were measured with that filter
+    return float(np.percentile(sideways, 95) / contrast) * 4
+
+
+def cut_plate(photo: bytes, record: ImageRecord) -> Image.Image:
+    """The plate of a reviewed image, cut from the full frame and resized."""
+    boxes = [a for a in record.annotations if a.class_id == 0]
+    if not boxes:
+        raise DatasetError(f"image {record.id} has no plate box")
+    box = max(boxes, key=lambda a: a.box.w * a.box.h).box
+    frame = Image.open(io.BytesIO(photo)).convert("RGB")
+    width, height = frame.size
+    half_w, half_h = box.w * (1 + MARGIN) / 2, box.h * (1 + MARGIN) / 2
+    area = (
+        max(0, int((box.cx - half_w) * width)),
+        max(0, int((box.cy - half_h) * height)),
+        min(width, int((box.cx + half_w) * width)),
+        min(height, int((box.cy + half_h) * height)),
+    )
+    if area[2] - area[0] < 8 or area[3] - area[1] < 4:
+        raise DatasetError(f"the plate box of image {record.id} is too small to cut out")
+    return frame.crop(area).resize((PLATE_WIDTH, PLATE_HEIGHT), Image.Resampling.LANCZOS)
+
+
+def export_ocr_dataset(
+    records: Sequence[ImageRecord],
+    store: ObjectStore,
+    out_dir: Path,
+    *,
+    val_fraction: float = 0.15,
+    seed: str = "ocr-v1",
+) -> OcrManifest:
+    """Write one PNG per typed plate under train, val and golden, and a manifest of them all."""
+    splits: dict[str, OcrSplit] = assign_ocr_splits(records, val_fraction=val_fraction, seed=seed)
+    by_id = {r.id: r for r in records if is_readable_sample(r)}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    items: list[OcrItem] = []
+    for record_id in sorted(splits):
+        split = splits[record_id]
+        if split == "excluded":
+            continue
+        record = by_id[record_id]
+        text = record.plate_text or ""
+        plate = cut_plate(store.read_bytes(record.uri), record)
+        relative = f"{split}/{record_id}.png"
+        target = out_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        plate.save(target)
+        items.append(
+            OcrItem(
+                id=record_id,
+                split=split,
+                text=text,
+                file=relative,
+                edge_strength=edge_strength(plate),
+            )
+        )
+    counts = {name: sum(i.split == name for i in items) for name in ("train", "val", "golden")}
+    if counts["train"] == 0:
+        raise DatasetError(
+            "there are no typed plates to train on yet; type the plate numbers first"
+        )
+    golden = sorted((i.id, i.text) for i in items if i.split == "golden")
+    golden_version = (
+        hashlib.sha1(json.dumps(golden).encode(), usedforsecurity=False).hexdigest()[:12]
+        if golden
+        else None
+    )
+    everything = sorted((i.id, i.split, i.text) for i in items)
+    version = hashlib.sha1(json.dumps(everything).encode(), usedforsecurity=False).hexdigest()[:12]
+    manifest = OcrManifest(
+        version=version, golden_version=golden_version, counts=counts, items=items
+    )
+    (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2))
+    return manifest

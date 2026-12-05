@@ -14,10 +14,17 @@ from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
 from anpr_core.front_rules import TRUCK_FRONT
-from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
+from anpr_core.job_params import (
+    IngestParams,
+    PrelabelParams,
+    TidyParams,
+    TrainJobParams,
+    TrainOcrParams,
+)
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
+from anpr_core.ocr import OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
 from anpr_core.registry import champion_of, promote_if_better
@@ -47,6 +54,7 @@ _PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
     JobKind.PRELABEL: PrelabelParams,
     JobKind.TRAIN: TrainJobParams,
     JobKind.TIDY: TidyParams,
+    JobKind.TRAIN_OCR: TrainOcrParams,
 }
 
 
@@ -151,7 +159,8 @@ class ImageCounts(BaseModel):
 
 class ChampionSummary(BaseModel):
     id: str
-    map50_95: float | None
+    map50_95: float | None  # detectors
+    exact: float | None = None  # the plate reader: whole plates read exactly right
 
 
 class Stats(BaseModel):
@@ -279,11 +288,13 @@ class Hub:
         if wanted == "audit":
             return [r for r in repo.list(ReviewStatus.AUTO_ACCEPTED) if r.audit_pending]
         if wanted == "needs_plate":
-            return [
+            missing = [
                 r
                 for r in repo.list(ReviewStatus.REVIEWED)
                 if r.plate_text is None and not r.plate_unreadable
             ]
+            # the golden plates first: they are the exam the reader is marked on
+            return sorted(missing, key=lambda r: (not r.golden, r.id))
         if wanted == "golden":
             return [r for r in repo.list(ReviewStatus.REVIEWED) if r.golden]
         try:
@@ -497,6 +508,14 @@ class Hub:
                     map50_95=champion.metrics.map50_95 if champion.metrics else None,
                 )
             )
+        reader = champion_of(self._deps.models, OCR_TASK)
+        champions[OCR_TASK] = (
+            None
+            if reader is None
+            else ChampionSummary(
+                id=reader.id, map50_95=None, exact=reader.ocr.exact if reader.ocr else None
+            )
+        )
         stats = Stats(
             images=ImageCounts(
                 total=len(records),

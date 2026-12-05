@@ -59,15 +59,22 @@ export function formatDuration(totalSeconds: number): string {
  * How long a new training run will take, from what the last finished run of the same task took.
  * Without one, a typical figure is used (about 20 s per epoch on the cloud GPU).
  */
-export function estimateTrainingSeconds(jobs: readonly JobRecord[], task: string, epochs: number): number {
+export function estimateTrainingSeconds(
+  jobs: readonly JobRecord[],
+  task: string,
+  epochs: number,
+  kind: "train" | "train_ocr" = "train",
+): number {
+  const typicalPerEpoch = kind === "train_ocr" ? 3 : 20; // the plate reader's epochs are short
   const last = jobs.find(
-    (j) => j.kind === "train" && j.status === "succeeded" && j.params["task"] === task &&
+    (j) => j.kind === kind && j.status === "succeeded" && (kind === "train_ocr" || j.params["task"] === task) &&
       typeof j.params["epochs"] === "number" && j.started_at !== null && j.finished_at !== null,
   );
   if (last?.started_at && last.finished_at) {
     const lastEpochs = Number(last.params["epochs"]);
-    const perEpoch = Math.max(5, (seconds(last.started_at, last.finished_at) - STARTUP_SECONDS - FINISHING_SECONDS) / lastEpochs);
+    const floor = kind === "train_ocr" ? 0.5 : 5; // seconds: a run cannot be quicker than this per epoch
+    const perEpoch = Math.max(floor, (seconds(last.started_at, last.finished_at) - STARTUP_SECONDS - FINISHING_SECONDS) / lastEpochs);
     return STARTUP_SECONDS + perEpoch * epochs + FINISHING_SECONDS;
   }
-  return STARTUP_SECONDS + 20 * epochs + FINISHING_SECONDS;
+  return STARTUP_SECONDS + typicalPerEpoch * epochs + FINISHING_SECONDS;
 }

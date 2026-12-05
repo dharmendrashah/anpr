@@ -49,7 +49,7 @@ def test_data_only_jobs_use_a_cpu_machine_and_gpu_jobs_keep_the_gpu() -> None:
     ingest = worker_for(JobKind.INGEST, CONFIG)
     assert ingest.shapes == CPU_SHAPES
     assert "nvidia-smi" not in build_spec("j", ingest, CPU_SHAPES[0], ZONE_B).startup_script
-    for kind in (JobKind.PRELABEL, JobKind.TRAIN):
+    for kind in (JobKind.PRELABEL, JobKind.TRAIN, JobKind.TRAIN_OCR):
         assert worker_for(kind, CONFIG) == CONFIG
 
 

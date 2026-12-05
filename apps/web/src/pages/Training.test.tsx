@@ -15,6 +15,7 @@ const candidate: ModelRecord = {
   created_at: "2026-12-04T00:00:00Z",
   status: "candidate",
   metrics: null,
+  ocr: null,
 };
 
 function fakeApi(): Api {
@@ -112,6 +113,29 @@ describe("Training", () => {
   it("tells the person how long a training run is expected to take", async () => {
     show(fakeApi());
     expect(await screen.findByText(/Estimated time: about 23 min/)).toBeInTheDocument(); // 4 min + 50 x 20 s + 2 min
+  });
+
+  it("starts a plate reader training job and estimates its time", async () => {
+    const api = fakeApi();
+    show(api);
+    await userEvent.selectOptions(await screen.findByLabelText("Kind"), "train_ocr");
+    expect(screen.getByText(/Estimated time: about 12 min/)).toBeInTheDocument(); // 4 min + 120 x 3 s + 2 min
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(api.createJob).toHaveBeenCalledWith({ kind: "train_ocr", params: { epochs: 120 } });
+  });
+
+  it("shows how well a plate reader reads, not a detector score", async () => {
+    const api = fakeApi();
+    vi.mocked(api.models).mockResolvedValue({
+      items: [
+        {
+          ...candidate, id: "plate_ocr-abc", task: "plate_ocr", status: "candidate",
+          ocr: { golden_version: "g", images: 80, exact: 0.74, digits_exact: 0.91, letters_exact: 0.8, char_accuracy: 0.9, by_blur: {}, sure_reads: 0, sure_exact: 0 },
+        },
+      ],
+    });
+    show(api);
+    expect(await screen.findByText("74% of plates exact (digits 91%, letters 80%)")).toBeInTheDocument();
   });
 
   it("only candidates can be promoted", async () => {

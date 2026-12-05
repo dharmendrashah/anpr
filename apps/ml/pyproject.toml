@@ -3,7 +3,7 @@ name = "anpr-ml"
 version = "0.1.0"
 description = "ML jobs for the ANPR training hub: import, pre-label, export, train, evaluate."
 requires-python = ">=3.10"
-dependencies = ["anpr-core", "pillow>=10.3", "pyyaml>=6.0"]
+dependencies = ["anpr-core", "numpy>=1.26", "pillow>=10.3", "pyyaml>=6.0"]
 
 [project.optional-dependencies]
 # Heavy. Only the training machine and local smoke tests need it; CI uses fakes.

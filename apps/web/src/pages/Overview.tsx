@@ -154,11 +154,13 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
             {Object.entries(champions).map(([task, champion]) => (
               <div key={task} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium">{task.replace("_", " ")}</p>
+                  <p className="font-medium">{task === "plate_ocr" ? "plate reader (OCR)" : task.replace("_", " ")}</p>
                   <p className="truncate font-mono text-xs text-muted-foreground">{champion ? champion.id : "none"}</p>
                 </div>
                 {champion === null ? (
                   <Badge variant="destructive">no champion</Badge>
+                ) : champion.exact !== null && champion.exact !== undefined ? (
+                  <Badge>{Math.round(champion.exact * 100)}% of plates exact</Badge>
                 ) : champion.map50_95 === null ? (
                   <Badge variant="outline">not measured</Badge>
                 ) : (

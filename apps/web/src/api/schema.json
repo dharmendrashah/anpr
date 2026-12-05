@@ -84,6 +84,17 @@
     },
     "ChampionSummary": {
       "properties": {
+        "exact": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "type": "string"
         },
@@ -99,6 +110,7 @@
         }
       },
       "required": [
+        "exact",
         "id",
         "map50_95"
       ],
@@ -368,6 +380,7 @@
         "ingest",
         "prelabel",
         "train",
+        "train_ocr",
         "tidy"
       ],
       "type": "string"
@@ -603,6 +616,17 @@
           ],
           "default": null
         },
+        "ocr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OcrMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "parent_id": {
           "anyOf": [
             {
@@ -629,6 +653,7 @@
         "dataset_version",
         "id",
         "metrics",
+        "ocr",
         "parent_id",
         "status",
         "task",
@@ -643,6 +668,83 @@
         "retired"
       ],
       "type": "string"
+    },
+    "OcrBucket": {
+      "properties": {
+        "exact": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "images": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "exact",
+        "images"
+      ],
+      "type": "object"
+    },
+    "OcrMetrics": {
+      "description": "How well one reader reads one golden set.",
+      "properties": {
+        "by_blur": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OcrBucket"
+          },
+          "type": "object"
+        },
+        "char_accuracy": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "digits_exact": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "exact": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "golden_version": {
+          "type": "string"
+        },
+        "images": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "letters_exact": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "sure_exact": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "sure_reads": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "by_blur",
+        "char_accuracy",
+        "digits_exact",
+        "exact",
+        "golden_version",
+        "images",
+        "letters_exact",
+        "sure_exact",
+        "sure_reads"
+      ],
+      "type": "object"
     },
     "PrelabelParams": {
       "additionalProperties": false,
@@ -865,6 +967,38 @@
         "task"
       ],
       "type": "object"
+    },
+    "TrainOcrParams": {
+      "additionalProperties": false,
+      "properties": {
+        "augmentation": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "batch": {
+          "default": 32,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "device": {
+          "default": "0",
+          "type": "string"
+        },
+        "epochs": {
+          "default": 120,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "val_fraction": {
+          "default": 0.15,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        }
+      },
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -922,6 +1056,9 @@
     },
     "TrainJobParams": {
       "$ref": "#/$defs/TrainJobParams"
+    },
+    "TrainOcrParams": {
+      "$ref": "#/$defs/TrainOcrParams"
     }
   },
   "required": [
@@ -942,7 +1079,8 @@
     "IngestParams",
     "PrelabelParams",
     "TrainJobParams",
-    "TidyParams"
+    "TidyParams",
+    "TrainOcrParams"
   ],
   "title": "ApiContract",
   "type": "object",

@@ -98,6 +98,10 @@ version = "0.1.0"
 source = { editable = "apps/ml" }
 dependencies = [
     { name = "anpr-core" },
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' and sys_platform == 'darwin'" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11' and sys_platform != 'darwin'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pyyaml" },
@@ -111,6 +115,7 @@ yolo = [
 [package.metadata]
 requires-dist = [
     { name = "anpr-core", editable = "packages/anpr-core" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "pillow", specifier = ">=10.3" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ultralytics", marker = "extra == 'yolo'", specifier = ">=8.3" },

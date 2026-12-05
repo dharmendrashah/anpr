@@ -68,6 +68,17 @@ describe("estimateTrainingSeconds", () => {
   });
 });
 
+describe("the plate reader's estimate", () => {
+  it("uses a short typical epoch and its own history, not the detectors'", () => {
+    expect(estimateTrainingSeconds([], "plate", 100, "train_ocr")).toBe(STARTUP_SECONDS + 3 * 100 + FINISHING_SECONDS);
+    const detector = job({ status: "succeeded", started_at: "2026-12-05T20:00:00Z", finished_at: "2026-12-05T21:00:00Z" });
+    expect(estimateTrainingSeconds([detector], "plate", 10, "train_ocr")).toBe(STARTUP_SECONDS + 30 + FINISHING_SECONDS);
+    const reader = job({ kind: "train_ocr", status: "succeeded", params: { epochs: 100 }, started_at: "2026-12-05T20:00:00Z", finished_at: "2026-12-05T20:10:00Z" });
+    // 600 s in all, 360 s of it start-up and measuring: 2.4 s per epoch
+    expect(estimateTrainingSeconds([reader], "plate", 50, "train_ocr")).toBeCloseTo(STARTUP_SECONDS + 2.4 * 50 + FINISHING_SECONDS);
+  });
+});
+
 describe("formatDuration", () => {
   it("reads naturally", () => {
     expect(formatDuration(45)).toBe("45 s");

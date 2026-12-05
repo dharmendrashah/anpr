@@ -22,6 +22,7 @@ function message(error: unknown): string {
 export function buildJob(kind: Kind, form: { task: string; epochs: number; confidence: number; prefix: string }): JobBody {
   if (kind === "ingest") return { kind, params: { prefix: form.prefix } };
   if (kind === "tidy") return { kind, params: {} };
+  if (kind === "train_ocr") return { kind, params: { epochs: form.epochs } };
   if (kind === "prelabel") {
     return { kind, params: { device: "0", auto_accept_min_confidence: form.confidence } };
   }
@@ -119,13 +120,30 @@ export function Training() {
           <form onSubmit={start} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
             <div className="space-y-2">
               <Label htmlFor="kind">Kind</Label>
-              <select id="kind" className={field} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-                <option value="train">Train a model</option>
+              <select id="kind" className={field} value={kind} onChange={(e) => {
+                  const next = e.target.value as Kind;
+                  setKind(next);
+                  setForm({ ...form, epochs: next === "train_ocr" ? 120 : 50 }); // each kind has its own usual length
+                }}>
+                <option value="train">Train a detector (plate or truck front)</option>
+                <option value="train_ocr">Train the plate reader (OCR)</option>
                 <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
                 <option value="prelabel">AI pre-label images</option>
                 <option value="ingest">Import images</option>
               </select>
             </div>
+            {kind === "train_ocr" && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="ocr-epochs">Epochs</Label>
+                  <Input id="ocr-epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...form, epochs: Number(e.target.value) })} />
+                </div>
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Teaches the reader to read the plate number from the plates you typed. Plates of the golden set
+                  are kept for the test and never used to train. The more plates are typed, the better it reads.
+                </p>
+              </>
+            )}
             {kind === "train" && (
               <>
                 <div className="space-y-2">
@@ -163,10 +181,11 @@ export function Training() {
             <Button type="submit">
               <Play /> Start
             </Button>
-            {kind === "train" && (
+            {(kind === "train" || kind === "train_ocr") && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
                 <Clock className="size-4" />
-                Estimated time: about {formatDuration(estimateTrainingSeconds(jobs, form.task, form.epochs))}{" "}
+                Estimated time: about{" "}
+                {formatDuration(estimateTrainingSeconds(jobs, form.task, form.epochs, kind))}{" "}
                 (starting the GPU machine, training, then measuring on the golden set).
               </p>
             )}
@@ -227,7 +246,7 @@ export function Training() {
                 <TableHead>Id</TableHead>
                 <TableHead className="hidden sm:table-cell">Task</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="hidden sm:table-cell">mAP50-95</TableHead>
+                <TableHead className="hidden sm:table-cell">Score on the golden set</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -239,7 +258,7 @@ export function Training() {
                   <TableCell>
                     <Badge variant={statusVariant(model.status)}>{model.status}</Badge>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">{model.metrics ? model.metrics.map50_95.toFixed(3) : "—"}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{scoreOf(model)}</TableCell>
                   <TableCell className="text-right">
                     {model.status === "candidate" && (
                       <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
@@ -255,6 +274,15 @@ export function Training() {
       </Card>
     </div>
   );
+}
+
+/** How good a model is, in the units of its kind: mAP for a detector, whole plates read for the reader. */
+function scoreOf(model: ModelRecord): string {
+  if (model.ocr) {
+    const pct = (value: number) => `${Math.round(value * 100)}%`;
+    return `${pct(model.ocr.exact)} of plates exact (digits ${pct(model.ocr.digits_exact)}, letters ${pct(model.ocr.letters_exact)})`;
+  }
+  return model.metrics ? `mAP50-95 ${model.metrics.map50_95.toFixed(3)}` : "—";
 }
 
 const clock = (date: Date): string =>

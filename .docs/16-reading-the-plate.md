@@ -46,6 +46,19 @@ Rules that follow (not built yet):
 2. At run time, deblur only after the blur strength is estimated and found mild, and treat the result as one more candidate read: accept a plate only when at least two independent frames agree on it.
 3. The better fix is to train the reader on blurred plates (so it learns what blur looks like and reports low confidence) and to capture sharper frames (exposure, burst, best-frame choice). Deblurring is a supporting step, not the cure.
 
+## The plate reader trainer (built 2026-12-06)
+
+The flow the gate follows is: **truck front, plate detection, plate reading (OCR), backend check, hand-over**. The hub trains the first two stages (detectors, document 15) and now the third.
+
+- **Job** `train_ocr` ("Train the plate reader (OCR)" on the Training page). It cuts each typed plate out of its reviewed photo (the human plate box, a small margin, resized to 192 x 64), splits the plates into train, validation and the golden test **by plate number** (every photo of one plate goes to one side, and other photos of a golden plate are kept out of training), trains, and measures the reader on the typed golden plates.
+- **Model**: a small CRNN: convolutions, a two-layer bidirectional LSTM and CTC, about 1 M parameters, reading the full plate text (digits 0-9 and letters A-Z) in one pass. Trained from scratch on the typed plates only. Backend numbers are never used.
+- **Blur practice**: while training, the pictures are blurred like a fast vehicle (a streak up to about a fifth of the plate, with over-exposure, noise, contrast and small shifts), raised gradually over the first 40% of training because a reader shown heavy blur from the start never learns (measured: 0 of 18 against 18 of 18 on a toy set). Setting `augmentation` (0 to 1) controls how hard it gets.
+- **Measures on the golden plates**: whole plates exactly right, digits right, letters right, character accuracy, the same **by blur level** (sharp, medium, blurry), and how often a read the reader was at least 90% sure of is right (if that is low, confidence cannot be used to hold back wrong plates).
+- **Promotion**: a reader is a candidate until you press Promote. The first one needs a golden set of at least 50 typed plates; a later one must beat the champion by at least 1 point of whole-plate accuracy without making digits or letters worse by more than 3 points.
+- **More typed plates, better reader.** The quality follows the number of typed plates, especially for letters. Type the golden plates first (the "plate number missing" queue lists them first): they are the test the reader is marked on.
+
+What this stage does **not** do yet: it does not check the read against the backend or hand anything over (that is the gate on the device, document 05), and it does not combine several frames of one vehicle (voting).
+
 ## Plan
 
 1. **Collect text labels (built 2026-12-06).** The review screen has a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.

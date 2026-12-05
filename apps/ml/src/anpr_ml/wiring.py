@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import os
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +17,8 @@ from anpr_gcp.launch import Launcher
 
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from anpr_ml.handlers import Services
+from anpr_ml.ocr_dataset import OcrItem
+from anpr_ml.ocr_engine import OcrEngine, OcrPrediction, OcrTrainParams
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,28 @@ def _local_credentials() -> object | None:
     return credentials
 
 
+class _LazyOcr:
+    """The PyTorch reader, loaded on first use so commands that need no GPU work without PyTorch."""
+
+    def _engine(self) -> OcrEngine:
+        module = importlib.import_module("anpr_ml.torch_ocr")
+        engine: OcrEngine = module.TorchOcr()
+        return engine
+
+    def train(
+        self,
+        root: Path,
+        train: Sequence[OcrItem],
+        val: Sequence[OcrItem],
+        params: OcrTrainParams,
+        on_epoch: Callable[[int, int], None] | None = None,
+    ) -> Path:
+        return self._engine().train(root, train, val, params, on_epoch)
+
+    def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
+        return self._engine().read(weights, files, device)
+
+
 def build_cloud_services(config: CloudConfig) -> Services:
     credentials = _local_credentials()
     records, models, jobs = create_repositories(config.project, config.database, credentials)
@@ -61,6 +86,7 @@ def build_cloud_services(config: CloudConfig) -> Services:
         models_prefix=f"gs://{config.bucket}/models",
         make_detector=_make_detector,
         load_model=load_yolo,
+        ocr=_LazyOcr(),
     )
 
 

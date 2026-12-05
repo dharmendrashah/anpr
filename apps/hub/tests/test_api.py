@@ -10,6 +10,7 @@ from anpr_core.gate import Metrics
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord, ModelStatus
+from anpr_core.ocr import OcrMetrics
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.compute import LaunchError
 from anpr_hub.api import MAX_PAGE, Hub, HubDeps
@@ -340,6 +341,14 @@ def test_images_that_still_need_a_plate_number_have_their_own_queue(world: World
     assert [i["id"] for i in response.body["items"]] == ["needs"]  # type: ignore[index]
 
 
+def test_the_missing_plate_queue_puts_golden_images_first(world: World) -> None:
+    world.records.save(_image("a-plain", ReviewStatus.REVIEWED))
+    world.records.save(_image("z-golden", ReviewStatus.REVIEWED, golden=True))
+    world.records.save(_image("m-plain", ReviewStatus.REVIEWED))
+    response = world.call("GET", "/api/images", query={"status": "needs_plate"})
+    assert [i["id"] for i in response.body["items"]] == ["z-golden", "a-plain", "m-plain"]  # type: ignore[index]
+
+
 def test_stats_count_the_typed_and_unreadable_plates(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.REVIEWED, plate_text="1871"))
     world.records.save(_image("b", ReviewStatus.REVIEWED, plate_unreadable=True))
@@ -568,6 +577,18 @@ def test_a_restart_that_cannot_launch_fails_the_job_with_the_reason(world: World
     assert "no capacity anywhere" in job.message
 
 
+def test_a_plate_reader_training_job_takes_its_own_settings(world: World) -> None:
+    response = world.call("POST", "/api/jobs", {"kind": "train_ocr", "params": {"epochs": 80}})
+    assert response.status == 201
+    saved = world.jobs.get("job1")
+    assert saved is not None
+    assert saved.kind is JobKind.TRAIN_OCR
+    assert (saved.params["epochs"], saved.params["batch"], saved.params["device"]) == (80, 32, "0")
+    world.jobs.save(saved.model_copy(update={"status": JobStatus.SUCCEEDED}))
+    for bad in ({"epochs": 0}, {"task": "plate"}, {"val_fraction": 1.2}):
+        assert world.call("POST", "/api/jobs", {"kind": "train_ocr", "params": bad}).status == 422
+
+
 def test_a_finished_job_no_longer_blocks_new_ones(world: World) -> None:
     ingest = {"kind": "ingest", "params": {"prefix": "gs://b/"}}
     world.call("POST", "/api/jobs", ingest)
@@ -679,10 +700,63 @@ def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
         "plates_typed": 0,
         "plates_unreadable": 0,
     }
-    assert body["champions"] == {"plate": {"id": "old", "map50_95": 0.60}, "truck_front": None}
+    assert body["champions"] == {
+        "plate": {"id": "old", "map50_95": 0.60, "exact": None},
+        "truck_front": None,
+        "plate_ocr": None,
+    }
 
 
 def test_a_token_from_secret_manager_with_a_trailing_newline_still_works() -> None:
     """Regression: the deployed hub rejected the right token (secret ended in a newline)."""
     world = build_hub(token=TOKEN + "\n")
     assert world.call("GET", "/api/stats").status == 200
+
+
+def _reader(model_id: str, status: ModelStatus, exact: float | None) -> ModelRecord:
+    metrics = (
+        None
+        if exact is None
+        else OcrMetrics(
+            golden_version="g1",
+            images=80,
+            exact=exact,
+            digits_exact=0.9,
+            letters_exact=0.8,
+            char_accuracy=0.9,
+            by_blur={},
+            sure_reads=0,
+            sure_exact=0.0,
+        )
+    )
+    return ModelRecord(
+        id=model_id,
+        task="plate_ocr",
+        parent_id=None,
+        dataset_version=None,
+        weights_uri=f"gs://hub/{model_id}.pt",
+        created_at=NOW,
+        status=status,
+        ocr=metrics,
+    )
+
+
+def test_the_first_plate_reader_can_be_promoted_and_then_shows_in_the_summary(world: World) -> None:
+    world.models.save(_reader("r1", ModelStatus.CANDIDATE, 0.55))
+    assert world.call("POST", "/api/models/r1/promote").body == {"promoted": True, "reasons": []}
+    stats = world.call("GET", "/api/stats").body["champions"]  # type: ignore[index]
+    assert stats["plate_ocr"] == {"id": "r1", "map50_95": None, "exact": 0.55}
+
+
+def test_a_plate_reader_that_is_not_better_is_refused_with_the_reason(world: World) -> None:
+    world.models.save(_reader("old", ModelStatus.CHAMPION, 0.60))
+    world.models.save(_reader("worse", ModelStatus.CANDIDATE, 0.58))
+    response = world.call("POST", "/api/models/worse/promote")
+    assert response.body["promoted"] is False  # type: ignore[index]
+    assert "gain" in response.body["reasons"][0]  # type: ignore[index]
+
+
+def test_a_reader_without_golden_metrics_cannot_be_promoted(world: World) -> None:
+    world.models.save(_reader("blind", ModelStatus.CANDIDATE, None))
+    response = world.call("POST", "/api/models/blind/promote")
+    assert response.body == {"promoted": False, "reasons": ["the reader needs golden-set metrics"]}

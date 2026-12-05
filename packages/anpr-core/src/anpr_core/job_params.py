@@ -26,6 +26,14 @@ class PrelabelParams(_Params):
     best_plate_only: bool = True
 
 
+class TrainOcrParams(_Params):
+    epochs: int = Field(default=120, ge=1)
+    batch: int = Field(default=32, ge=1)
+    val_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
+    device: str = "0"
+    augmentation: float = Field(default=1.0, ge=0.0, le=1.0)  # how hard the blur practice gets
+
+
 class TidyParams(_Params):
     """Re-apply the plate rules to what is already stored. No GPU needed."""
 

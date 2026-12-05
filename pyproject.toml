@@ -47,6 +47,15 @@ testpaths = ["packages", "apps", "tools"]
 pythonpath = ["tools"]
 
 [[tool.mypy.overrides]]
+# PyTorch is not installed in CI (only on the training VM and laptops), so the same file would be
+# checked differently in the two places. It is tested locally with PyTorch instead.
+module = ["anpr_ml.torch_ocr", "test_torch_ocr"]
+ignore_errors = true
+
+[tool.coverage.run]
+omit = ["*/torch_ocr.py"]
+
+[[tool.mypy.overrides]]
 module = ["google.*"]
 ignore_missing_imports = true
 

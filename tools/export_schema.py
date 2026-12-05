@@ -10,7 +10,13 @@ import json
 from pathlib import Path
 
 from anpr_core.front_rules import MIN_FRONT_AREA
-from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
+from anpr_core.job_params import (
+    IngestParams,
+    PrelabelParams,
+    TidyParams,
+    TrainJobParams,
+    TrainOcrParams,
+)
 from anpr_core.models import ModelRecord
 from anpr_core.records import PLATE_PATTERN
 from anpr_core.tasks import HUB_CLASSES
@@ -52,6 +58,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     PrelabelParams,
     TrainJobParams,
     TidyParams,
+    TrainOcrParams,
 )
 
 
@@ -65,6 +72,7 @@ REQUESTS = {
     PrelabelParams,
     TrainJobParams,
     TidyParams,
+    TrainOcrParams,
 }
 
 

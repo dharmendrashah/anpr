@@ -1,6 +1,6 @@
 """Shared fakes for the job and CLI tests: services with in-memory storage and a fake model."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +18,8 @@ from anpr_core.ports import Detector
 from anpr_core.registry import register_model
 from anpr_core.tasks import HUB_CLASSES, TASKS, Task
 from anpr_ml.handlers import Services
+from anpr_ml.ocr_dataset import OcrItem
+from anpr_ml.ocr_engine import OcrPrediction, OcrTrainParams
 from PIL import Image
 
 NOW = "2026-12-04T20:00:00Z"
@@ -98,6 +100,45 @@ class FakeModel:
         return _ValResult(QUALITY[self._weights])
 
 
+class FakeOcr:
+    """A plate reader that answers from a table: id of the plate picture to the text it "reads"."""
+
+    def __init__(self) -> None:
+        self.answers: dict[str, str] = {}
+        self.confidence = 0.95
+        self.trained_on: list[str] = []
+        self.validated_on: list[str] = []
+        self.epochs_asked = 0
+        self.augmentation_asked = -1.0
+
+    def train(
+        self,
+        root: Path,
+        train: Sequence[OcrItem],
+        val: Sequence[OcrItem],
+        params: OcrTrainParams,
+        on_epoch: Callable[[int, int], None] | None = None,
+    ) -> Path:
+        self.trained_on = [item.id for item in train]
+        self.validated_on = [item.id for item in val]
+        self.epochs_asked = params.epochs
+        self.augmentation_asked = params.augmentation
+        for epoch in range(1, params.epochs + 1):
+            if on_epoch is not None:
+                on_epoch(epoch, params.epochs)
+        weights = root / "reader.pt"
+        weights.write_bytes(
+            f"reader:{params.epochs}:".encode() + ",".join(sorted(self.trained_on)).encode()
+        )
+        return weights
+
+    def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
+        return [
+            OcrPrediction(text=self.answers.get(f.stem, "0000"), confidence=self.confidence)
+            for f in files
+        ]
+
+
 class StubDetector:
     def __init__(self, class_id: int) -> None:
         self._class_id = class_id
@@ -143,4 +184,5 @@ def build_services(tmp_path: Path, *, champions: bool = True) -> Services:
         models_prefix="gs://hub/models",
         make_detector=make_detector,
         load_model=load_model,
+        ocr=FakeOcr(),
     )

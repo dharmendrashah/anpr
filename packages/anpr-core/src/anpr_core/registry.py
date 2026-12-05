@@ -7,16 +7,21 @@ import logging
 
 from anpr_core.gate import Decision, GateConfig, Metrics, decide
 from anpr_core.models import ModelRecord, ModelStatus
+from anpr_core.ocr import OCR_TASK, OcrMetrics, decide_ocr
 from anpr_core.ports import ModelRepository, ObjectStore
 from anpr_core.tasks import Task
 
 logger = logging.getLogger(__name__)
 
 
+def _model_id(task_name: str, weights: bytes) -> str:
+    digest = hashlib.sha1(weights, usedforsecurity=False).hexdigest()[:10]
+    return f"{task_name}-{digest}"
+
+
 def model_id_for(task: Task, weights: bytes) -> str:
     """The same weights always get the same id, so registering twice cannot duplicate a model."""
-    digest = hashlib.sha1(weights, usedforsecurity=False).hexdigest()[:10]
-    return f"{task.name}-{digest}"
+    return _model_id(task.name, weights)
 
 
 def register_model(
@@ -33,22 +38,78 @@ def register_model(
     metrics: Metrics | None = None,
 ) -> ModelRecord:
     """Store the weights and record the model. Returns the existing record for known weights."""
-    model_id = model_id_for(task, weights)
+    return _register(
+        models,
+        store,
+        task.name,
+        weights,
+        models_prefix,
+        created_at,
+        status,
+        parent_id,
+        dataset_version,
+        metrics,
+        None,
+    )
+
+
+def register_ocr_model(
+    models: ModelRepository,
+    store: ObjectStore,
+    *,
+    weights: bytes,
+    models_prefix: str,
+    created_at: str,
+    dataset_version: str | None = None,
+    ocr: OcrMetrics | None = None,
+    parent_id: str | None = None,
+) -> ModelRecord:
+    """Record a trained plate reader as a candidate; a person promotes it, through the gate."""
+    return _register(
+        models,
+        store,
+        OCR_TASK,
+        weights,
+        models_prefix,
+        created_at,
+        ModelStatus.CANDIDATE,
+        parent_id,
+        dataset_version,
+        None,
+        ocr,
+    )
+
+
+def _register(
+    models: ModelRepository,
+    store: ObjectStore,
+    task_name: str,
+    weights: bytes,
+    models_prefix: str,
+    created_at: str,
+    status: ModelStatus,
+    parent_id: str | None,
+    dataset_version: str | None,
+    metrics: Metrics | None,
+    ocr: OcrMetrics | None,
+) -> ModelRecord:
+    model_id = _model_id(task_name, weights)
     existing = models.get(model_id)
     if existing is not None:
         logger.info("model %s is already registered", model_id)
         return existing
-    uri = f"{models_prefix.rstrip('/')}/{task.name}/{model_id}/best.pt"
+    uri = f"{models_prefix.rstrip('/')}/{task_name}/{model_id}/best.pt"
     store.write_bytes(uri, weights)
     record = ModelRecord(
         id=model_id,
-        task=task.name,
+        task=task_name,
         parent_id=parent_id,
         dataset_version=dataset_version,
         weights_uri=uri,
         created_at=created_at,
         status=status,
         metrics=metrics,
+        ocr=ocr,
     )
     models.save(record)
     return record
@@ -72,6 +133,8 @@ def promote_if_better(
         raise ValueError(f"model {candidate_id!r} is {candidate.status.value}, not a candidate")
 
     champion = champion_of(models, candidate.task)
+    if candidate.task == OCR_TASK:
+        return _promote_ocr(models, candidate, champion)
     if champion is None:
         return Decision(promote=False, reasons=("there is no champion to compare against",))
     if candidate.metrics is None or champion.metrics is None:
@@ -80,5 +143,21 @@ def promote_if_better(
     decision = decide(candidate.metrics, champion.metrics, config)
     if decision.promote:
         models.save(champion.model_copy(update={"status": ModelStatus.RETIRED}))
+        models.save(candidate.model_copy(update={"status": ModelStatus.CHAMPION}))
+    return decision
+
+
+def _promote_ocr(
+    models: ModelRepository, candidate: ModelRecord, champion: ModelRecord | None
+) -> Decision:
+    """The plate reader has no previous model to beat: the first only needs a big enough test."""
+    if candidate.ocr is None:
+        return Decision(promote=False, reasons=("the reader needs golden-set metrics",))
+    if champion is not None and champion.ocr is None:
+        return Decision(promote=False, reasons=("the current reader has no golden-set metrics",))
+    decision = decide_ocr(candidate.ocr, champion.ocr if champion is not None else None)
+    if decision.promote:
+        if champion is not None:
+            models.save(champion.model_copy(update={"status": ModelStatus.RETIRED}))
         models.save(candidate.model_copy(update={"status": ModelStatus.CHAMPION}))
     return decision

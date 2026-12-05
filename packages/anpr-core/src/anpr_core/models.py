@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import Enum
 
 from anpr_core.gate import Metrics
+from anpr_core.ocr import OcrMetrics
 from pydantic import BaseModel, ConfigDict
 
 
@@ -24,4 +25,5 @@ class ModelRecord(BaseModel):
     weights_uri: str
     created_at: str  # ISO 8601, supplied by the caller so models stay free of the clock
     status: ModelStatus = ModelStatus.CANDIDATE
-    metrics: Metrics | None = None
+    metrics: Metrics | None = None  # detectors: measured on the golden set
+    ocr: OcrMetrics | None = None  # the plate reader: measured on the typed golden plates
