@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 import io
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -78,6 +78,8 @@ class ValModel(Protocol):
 
 class TrainModel(Protocol):
     def train(self, **options: object) -> object: ...
+
+    def add_callback(self, event: str, func: Callable[[object], None]) -> None: ...
 
 
 class YoloModel(PredictModel, ValModel, TrainModel, Protocol):
@@ -195,8 +197,25 @@ class UltralyticsDetector:
         )
 
 
-def train_model(model: TrainModel, data_yaml: Path, out_dir: Path, params: TrainParams) -> Path:
-    """Fine-tune the loaded model and return the path of the best weights."""
+def train_model(
+    model: TrainModel,
+    data_yaml: Path,
+    out_dir: Path,
+    params: TrainParams,
+    on_epoch: Callable[[int, int], None] | None = None,
+) -> Path:
+    """Fine-tune the loaded model and return the path of the best weights.
+
+    `on_epoch(done, total)` is called after every finished epoch, to report progress.
+    """
+    if on_epoch is not None:
+        report = on_epoch
+
+        def after_epoch(trainer: object) -> None:
+            done = int(getattr(trainer, "epoch", 0)) + 1  # Ultralytics counts epochs from zero
+            report(done, int(getattr(trainer, "epochs", params.epochs)))
+
+        model.add_callback("on_fit_epoch_end", after_epoch)
     model.train(
         data=str(data_yaml),
         epochs=params.epochs,

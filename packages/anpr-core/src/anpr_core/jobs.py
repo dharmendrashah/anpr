@@ -21,6 +21,18 @@ class JobStatus(str, Enum):
     FAILED = "failed"
 
 
+class JobProgress(BaseModel):
+    """Where a running job is, so the dashboard can show a bar and estimate the finish time."""
+
+    model_config = ConfigDict(frozen=True)
+
+    stage: str  # for example "training"
+    step: int = Field(ge=0)  # steps done (epochs finished)
+    total: int = Field(ge=1)
+    stage_started_at: str  # ISO time the stage began; with `updated_at` it gives the pace
+    updated_at: str
+
+
 class JobRecord(BaseModel):
     """`params` is checked against the kind's parameter model by whoever runs the job."""
 
@@ -35,3 +47,4 @@ class JobRecord(BaseModel):
     finished_at: str | None = None
     message: str = ""
     result: dict[str, JsonValue] = Field(default_factory=dict)
+    progress: JobProgress | None = None

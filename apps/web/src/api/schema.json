@@ -157,6 +157,12 @@
         "golden": {
           "type": "integer"
         },
+        "plates_typed": {
+          "type": "integer"
+        },
+        "plates_unreadable": {
+          "type": "integer"
+        },
         "total": {
           "type": "integer"
         }
@@ -165,6 +171,8 @@
         "audit_pending",
         "by_status",
         "golden",
+        "plates_typed",
+        "plates_unreadable",
         "total"
       ],
       "type": "object"
@@ -217,6 +225,21 @@
         "id": {
           "type": "string"
         },
+        "plate_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_unreadable": {
+          "default": false,
+          "type": "boolean"
+        },
         "proposals": {
           "items": {
             "$ref": "#/$defs/Annotation"
@@ -238,6 +261,16 @@
           "$ref": "#/$defs/ReviewStatus",
           "default": "new"
         },
+        "suggested_plate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "uri": {
           "type": "string"
         },
@@ -257,9 +290,12 @@
         "group",
         "height",
         "id",
+        "plate_text",
+        "plate_unreadable",
         "proposals",
         "reviewed_at",
         "status",
+        "suggested_plate",
         "uri",
         "url",
         "width"
@@ -350,6 +386,36 @@
       ],
       "type": "object"
     },
+    "JobProgress": {
+      "description": "Where a running job is, so the dashboard can show a bar and estimate the finish time.",
+      "properties": {
+        "stage": {
+          "type": "string"
+        },
+        "stage_started_at": {
+          "type": "string"
+        },
+        "step": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "stage_started_at",
+        "step",
+        "total",
+        "updated_at"
+      ],
+      "type": "object"
+    },
     "JobRecord": {
       "description": "`params` is checked against the kind's parameter model by whoever runs the job.",
       "properties": {
@@ -383,6 +449,17 @@
           },
           "type": "object"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "result": {
           "additionalProperties": {
             "$ref": "#/$defs/JsonValue"
@@ -412,6 +489,7 @@
         "kind",
         "message",
         "params",
+        "progress",
         "result",
         "started_at",
         "status"
@@ -629,6 +707,21 @@
           },
           "type": "array"
         },
+        "plate_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_unreadable": {
+          "default": false,
+          "type": "boolean"
+        },
         "unusable": {
           "default": false,
           "type": "boolean"
@@ -839,5 +932,6 @@
     "plate",
     "truck_front"
   ],
-  "x-min-front-area": 0.03
+  "x-min-front-area": 0.03,
+  "x-plate-pattern": "[0-9]{1,6}[A-Z]{0,3}"
 }

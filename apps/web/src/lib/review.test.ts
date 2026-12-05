@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
+import { isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -23,6 +23,9 @@ const image = (over: Partial<ImageView>): ImageView => ({
   audit_pending: false,
   golden: false,
   reviewed_at: null,
+  plate_text: null,
+  plate_unreadable: false,
+  suggested_plate: null,
   ...over,
 });
 
@@ -70,7 +73,10 @@ describe("toReviewBody", () => {
   });
 
   it("an empty reviewed image is allowed: nothing to detect is an answer", () => {
-    expect(toReviewBody([], false)).toEqual({ annotations: [] });
+    expect(toReviewBody([], false, { text: "1871", unreadable: false })).toEqual({
+      annotations: [],
+      plate_text: "1871",
+    });
   });
 });
 
@@ -136,5 +142,31 @@ describe("background vehicles", () => {
 
   it("never flags a vehicle a person drew", () => {
     expect(isDoubtful({ ...far, origin: "human", confidence: null }, [near, far])).toBe(false);
+  });
+});
+
+describe("plate numbers", () => {
+  it("are tidied like the server does", () => {
+    expect(tidyPlate(" 283 th ")).toBe("283TH");
+    expect(tidyPlate("625-ak")).toBe("625AK");
+  });
+
+  it("are digits then letters", () => {
+    for (const ok of ["1871", "283TH", "33173", "8392 yr"]) expect(isValidPlate(ok)).toBe(true);
+    for (const bad of ["", "ABC", "AK625", "1871!", "1234567", "625AKXY"]) expect(isValidPlate(bad)).toBe(false);
+  });
+
+  it("count as decided when typed correctly or ticked unreadable", () => {
+    expect(plateIsDecided({ text: "1871", unreadable: false })).toBe(true);
+    expect(plateIsDecided({ text: "", unreadable: true })).toBe(true);
+    expect(plateIsDecided({ text: "", unreadable: false })).toBe(false);
+    expect(plateIsDecided({ text: "ABC", unreadable: false })).toBe(false);
+  });
+
+  it("an unreadable plate is saved without text", () => {
+    expect(toReviewBody([], false, { text: "1871", unreadable: true })).toEqual({
+      annotations: [],
+      plate_unreadable: true,
+    });
   });
 });

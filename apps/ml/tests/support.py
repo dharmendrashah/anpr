@@ -1,5 +1,7 @@
 """Shared fakes for the job and CLI tests: services with in-memory storage and a fake model."""
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from anpr_core.boxes import Box
@@ -64,14 +66,29 @@ class _NoResult:
     boxes = _NoBoxes()
 
 
+@dataclass
+class _FakeTrainer:
+    epoch: int  # counted from zero, as in Ultralytics
+    epochs: int
+
+
 class FakeModel:
     def __init__(self, weights: bytes) -> None:
         self._weights = weights
+        self.callbacks: list[tuple[str, Callable[[object], None]]] = []
 
     def predict(self, source: Image.Image, **options: object) -> list[_NoResult]:
         return [_NoResult()]
 
+    def add_callback(self, event: str, func: Callable[[object], None]) -> None:
+        self.callbacks.append((event, func))
+
     def train(self, **options: object) -> object:
+        epochs = int(str(options["epochs"]))
+        for epoch in range(epochs):  # Ultralytics reports each finished epoch to its callbacks
+            for event, func in self.callbacks:
+                if event == "on_fit_epoch_end":
+                    func(_FakeTrainer(epoch=epoch, epochs=epochs))
         best = Path(str(options["project"])) / "run" / "weights" / "best.pt"
         best.parent.mkdir(parents=True, exist_ok=True)
         best.write_bytes(b"trained")

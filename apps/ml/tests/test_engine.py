@@ -1,3 +1,5 @@
+import types
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -149,9 +151,16 @@ def test_evaluation_validates_on_the_golden_yaml(tmp_path: Path) -> None:
 class FakeTrainModel:
     def __init__(self, write_weights: bool) -> None:
         self.write_weights, self.options = write_weights, {}  # type: ignore[var-annotated]
+        self.callbacks: list[tuple[str, Callable[[object], None]]] = []
+
+    def add_callback(self, event: str, func: Callable[[object], None]) -> None:
+        self.callbacks.append((event, func))
 
     def train(self, **options: object) -> object:
         self.options = options
+        for event, func in self.callbacks:
+            if event == "on_fit_epoch_end":
+                func(types.SimpleNamespace(epoch=0, epochs=int(str(options["epochs"]))))
         if self.write_weights:
             best = Path(str(options["project"])) / "run" / "weights" / "best.pt"
             best.parent.mkdir(parents=True)
@@ -167,6 +176,18 @@ def test_training_returns_the_best_weights(tmp_path: Path) -> None:
     assert model.options["epochs"] == 3
     assert model.options["imgsz"] == 960
     assert model.options["lr0"] == 0.002  # a gentle learning rate for fine-tuning
+
+
+def test_training_reports_each_finished_epoch_counting_from_one(tmp_path: Path) -> None:
+    reports: list[tuple[int, int]] = []
+    train_model(
+        FakeTrainModel(write_weights=True),
+        tmp_path / "data.yaml",
+        tmp_path / "out",
+        TrainParams(epochs=7),
+        on_epoch=lambda done, total: reports.append((done, total)),
+    )
+    assert reports == [(1, 7)]  # Ultralytics epoch 0 is the first finished epoch
 
 
 def test_training_that_writes_no_weights_is_an_error(tmp_path: Path) -> None:

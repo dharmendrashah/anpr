@@ -98,6 +98,24 @@ def test_training_without_a_golden_set_registers_a_candidate_that_cannot_be_prom
     assert services.store.read_bytes(candidate.weights_uri) == b"trained"
 
 
+def test_a_training_job_reports_its_progress_epoch_by_epoch(tmp_path: Path) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 40)
+    seen: list[tuple[int, int, str]] = []
+    original_save = services.jobs.save
+
+    def spy(job: JobRecord) -> None:
+        if job.progress is not None:
+            seen.append((job.progress.step, job.progress.total, job.progress.stage))
+        original_save(job)
+
+    services.jobs.save = spy  # type: ignore[method-assign, assignment]  # test spy on the fake
+    params: dict[str, JsonValue] = {"task": "plate", "device": "cpu", "epochs": 4}
+    finished = run_job(_queue(services, JobKind.TRAIN, params), services)
+    assert finished.status is JobStatus.SUCCEEDED
+    assert seen == [(1, 4, "training"), (2, 4, "training"), (3, 4, "training"), (4, 4, "training")]
+
+
 def test_training_with_a_golden_set_measures_both_models_and_previews_the_gate(
     tmp_path: Path,
 ) -> None:

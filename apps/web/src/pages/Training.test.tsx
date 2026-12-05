@@ -71,6 +71,33 @@ describe("Training", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Not promoted: no golden metrics"));
   });
 
+  it("shows a running training job with its progress, pace and expected finish", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-05T20:42:00Z"));
+    const api = fakeApi();
+    vi.mocked(api.jobs).mockResolvedValue({
+      items: [
+        {
+          id: "run1", kind: "train", status: "running", params: { task: "plate", epochs: 40 },
+          created_at: "2026-12-05T20:28:00Z", started_at: "2026-12-05T20:29:23Z", finished_at: null,
+          message: "", result: {},
+          progress: { stage: "training", step: 27, total: 40, stage_started_at: "2026-12-05T20:33:00Z", updated_at: "2026-12-05T20:42:00Z" },
+        },
+      ],
+    });
+    show(api);
+    expect(await screen.findByText(/Epoch 27 of 40, about 20 s per epoch/)).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Training progress" })).toBeInTheDocument();
+    expect(screen.getByText("68%")).toBeInTheDocument();
+    expect(screen.getByText(/Training the plate model/)).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("tells the person how long a training run is expected to take", async () => {
+    show(fakeApi());
+    expect(await screen.findByText(/Estimated time: about 23 min/)).toBeInTheDocument(); // 4 min + 50 x 20 s + 2 min
+  });
+
   it("only candidates can be promoted", async () => {
     const api = fakeApi();
     vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, status: "champion" }] });

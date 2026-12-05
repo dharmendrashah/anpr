@@ -8,7 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Play } from "lucide-react";
+import { Clock, Play } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { estimate, estimateTrainingSeconds, formatDuration } from "../lib/eta";
 
 const TASKS = ["plate", "truck_front"] as const;
 type Kind = JobBody["kind"];
@@ -35,6 +37,12 @@ export function Training() {
   const [kind, setKind] = useState<Kind>("train");
   const [form, setForm] = useState({ task: "plate", epochs: 50, confidence: 0.7, prefix: "gs://anpr-hub-lh-jss/images/" });
 
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 5000);
+    return () => clearInterval(timer);
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const [j, m] = await Promise.all([api.jobs(), api.models()]);
@@ -47,7 +55,7 @@ export function Training() {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 15000);
+    const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
   }, [load]);
 
@@ -97,6 +105,10 @@ export function Training() {
           {notice}
         </div>
       )}
+
+      {jobs.filter((j) => j.status === "running" || j.status === "queued").map((job) => (
+        <RunningJob key={job.id} job={job} now={now} />
+      ))}
 
       <Card>
         <CardHeader>
@@ -151,6 +163,13 @@ export function Training() {
             <Button type="submit">
               <Play /> Start
             </Button>
+            {kind === "train" && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
+                <Clock className="size-4" />
+                Estimated time: about {formatDuration(estimateTrainingSeconds(jobs, form.task, form.epochs))}{" "}
+                (starting the GPU machine, training, then measuring on the golden set).
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>
@@ -235,5 +254,46 @@ export function Training() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+const clock = (date: Date): string =>
+  date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function RunningJob({ job, now }: { job: JobRecord; now: Date }) {
+  const e = estimate(job, now);
+  const title = `${job.kind === "train" ? `Training the ${String(job.params["task"] ?? "").replace("_", " ")} model` : job.kind} (${job.id})`;
+  return (
+    <Card className="border-primary/30">
+      <CardHeader>
+        <CardTitle className="text-base">{title}</CardTitle>
+        <CardDescription>
+          {job.status === "queued" && "Waiting for a worker machine to start."}
+          {e?.stage === "preparing" &&
+            `Preparing: starting the machine and the data. Running for ${formatDuration(e.elapsedSeconds)}; the first epoch usually starts after about 4 min.`}
+          {e && e.stage !== "preparing" && `Epoch ${e.done} of ${e.total}, about ${formatDuration(e.secondsPerStep ?? 0)} per epoch.`}
+        </CardDescription>
+      </CardHeader>
+      {e && e.stage !== "preparing" && e.remainingSeconds !== null && e.finishAt !== null && (
+        <CardContent className="space-y-3">
+          <Progress value={e.percent} aria-label="Training progress" />
+          <div className="grid gap-2 text-sm sm:grid-cols-3">
+            <p>
+              <span className="text-muted-foreground">Done</span> {e.percent}%
+            </p>
+            <p>
+              <span className="text-muted-foreground">Running for</span> {formatDuration(e.elapsedSeconds)}
+            </p>
+            <p>
+              <span className="text-muted-foreground">About</span> {formatDuration(e.remainingSeconds)}{" "}
+              <span className="text-muted-foreground">left, finishing around</span> {clock(e.finishAt)}
+            </p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The last 2 minutes are spent measuring the new model on the golden set and saving it.
+          </p>
+        </CardContent>
+      )}
+    </Card>
   );
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from enum import Enum
 
 from anpr_core.labels import Annotation
@@ -65,6 +66,10 @@ class ImageRecord(BaseModel):
     golden: bool = False
     # When a person last decided on this image (accepted, edited, rejected or sent back).
     reviewed_at: str | None = None
+    # What a person reads on the plate: the training text for the plate reader. Never taken from
+    # the backend. `plate_unreadable` means too blurred or dirty to read; then there is no text.
+    plate_text: str | None = None
+    plate_unreadable: bool = False
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.
@@ -74,6 +79,32 @@ class ImageRecord(BaseModel):
         """
         if self.status in (ReviewStatus.REVIEWED, ReviewStatus.AUTO_ACCEPTED):
             return list(self.annotations)
+        return None
+
+
+# Digits then Latin letters, as on Omani plates (for example 1871, 625AK, 33173).
+PLATE_PATTERN = re.compile(r"[0-9]{1,6}[A-Z]{0,3}")
+
+
+def normalize_plate(text: str) -> str:
+    """Upper case, without spaces or dashes. Raises ValueError when it cannot be a plate."""
+    cleaned = re.sub(r"[\s\-]", "", text).upper()
+    if not PLATE_PATTERN.fullmatch(cleaned):
+        raise ValueError("a plate is digits followed by letters, for example 1871 or 283KH")
+    return cleaned
+
+
+def suggest_plate(uri: str) -> str | None:
+    """What the device read, from its file name `YYYYMMDD_HHMMSS_micro_<plate>_<kind>.jpg`.
+
+    Only a suggestion for the person typing: the old reader is often wrong about the letters.
+    """
+    tokens = uri.rsplit("/", 1)[-1].rsplit(".", 1)[0].split("_")
+    if len(tokens) < 5 or not tokens[0].isdigit():
+        return None
+    try:
+        return normalize_plate(tokens[3])
+    except ValueError:
         return None
 
 

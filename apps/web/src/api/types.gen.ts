@@ -90,9 +90,12 @@ export interface ImageView {
   group: string;
   height: number;
   id: string;
+  plate_text: string | null;
+  plate_unreadable: boolean;
   proposals: Annotation[];
   reviewed_at: string | null;
   status: "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
+  suggested_plate: string | null;
   uri: string;
   url: string;
   width: number;
@@ -161,11 +164,25 @@ export interface JobRecord {
   params: {
     [k: string]: JsonValue;
   };
+  progress: JobProgress | null;
   result: {
     [k: string]: JsonValue;
   };
   started_at: string | null;
   status: "queued" | "running" | "succeeded" | "failed";
+}
+/**
+ * Where a running job is, so the dashboard can show a bar and estimate the finish time.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "JobProgress".
+ */
+export interface JobProgress {
+  stage: string;
+  stage_started_at: string;
+  step: number;
+  total: number;
+  updated_at: string;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -245,6 +262,8 @@ export interface Promotion {
  */
 export interface ReviewBody {
   annotations: AnnotationIn[];
+  plate_text?: string | null;
+  plate_unreadable?: boolean;
   unusable?: boolean;
 }
 /**
@@ -284,6 +303,8 @@ export interface ImageCounts {
     [k: string]: number;
   };
   golden: number;
+  plates_typed: number;
+  plates_unreadable: number;
   total: number;
 }
 /**

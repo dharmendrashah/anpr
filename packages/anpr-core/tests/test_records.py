@@ -1,7 +1,15 @@
 import pytest
 from anpr_core.boxes import Box
 from anpr_core.labels import Annotation
-from anpr_core.records import ClassMap, ImageRecord, ReviewStatus, group_key, image_id_for
+from anpr_core.records import (
+    ClassMap,
+    ImageRecord,
+    ReviewStatus,
+    group_key,
+    image_id_for,
+    normalize_plate,
+    suggest_plate,
+)
 
 
 def _record(status: ReviewStatus, with_box: bool) -> ImageRecord:
@@ -80,3 +88,42 @@ def test_unrecognised_names_fall_back_to_the_file_stem() -> None:
 
 def test_records_are_not_golden_by_default() -> None:
     assert _record(ReviewStatus.REVIEWED, with_box=True).golden is False
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("1871", "1871"),
+        (" 283 th ", "283TH"),
+        ("625-ak", "625AK"),
+        ("33173", "33173"),
+        ("8392YR", "8392YR"),
+    ],
+)
+def test_a_typed_plate_is_tidied(typed: str, expected: str) -> None:
+    assert normalize_plate(typed) == expected
+
+
+@pytest.mark.parametrize("bad", ["", "ABC", "AK625", "12 345 678 9", "1871!", "١٨٧١", "625AKXY"])
+def test_text_that_cannot_be_a_plate_is_refused(bad: str) -> None:
+    with pytest.raises(ValueError, match="digits followed by letters"):
+        normalize_plate(bad)
+
+
+@pytest.mark.parametrize(
+    ("uri", "expected"),
+    [
+        (
+            "gs://b/images/sohar/wb1-right/2026-12-04/20261128_061953_947445_1568MH_vehicle.jpg",
+            "1568MH",
+        ),
+        ("gs://b/20261013_161540_393130_1871_vehicle.jpg", "1871"),
+        ("gs://b/20261013_161540_393130_xx-yy_vehicle.jpg", None),
+        ("gs://b/random-photo.jpg", None),
+        ("gs://b/20261013_161540_vehicle.jpg", None),
+    ],
+)
+def test_the_devices_read_is_taken_from_the_file_name_as_a_suggestion(
+    uri: str, expected: str | None
+) -> None:
+    assert suggest_plate(uri) == expected

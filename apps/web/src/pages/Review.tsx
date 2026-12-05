@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import { hasOneTruckFront, truckFrontCount } from "../lib/review";
+import { hasOneTruckFront, plateIsDecided, plateToShow, truckFrontCount, type PlateEntry } from "../lib/review";
+import { PlateZoom } from "../components/PlateZoom";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "../components/BoxEditor";
@@ -16,6 +19,7 @@ const QUEUES = [
   { value: "proposed", label: "To review (least sure first)" },
   { value: "audit", label: "AI audit" },
   { value: "new", label: "No proposals" },
+  { value: "needs_plate", label: "Reviewed, plate number missing" },
   { value: "reviewed", label: "Reviewed (newest first)" },
   { value: "golden", label: "Golden set" },
   { value: "auto_accepted", label: "Auto-accepted" },
@@ -38,6 +42,8 @@ export function Review() {
   // not even for a single render (a key press in that moment would save the wrong labels).
   const [draft, setDraft] = useState<{ id: string; boxes: EditableBox[]; selected: number | null } | null>(null);
   const [drawClass, setDrawClass] = useState(0);
+  // What is typed for the plate belongs to one image, so it is keyed by id like the boxes.
+  const [typed, setTyped] = useState<{ id: string; entry: PlateEntry } | null>(null);
   const [history, setHistory] = useState<ImageView[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +61,18 @@ export function Review() {
     (index: number | null) => current && setDraft((d) => ({ id: current.id, boxes: d?.id === current.id ? d.boxes : startingBoxes(current), selected: index })),
     [current],
   );
+
+  const plate: PlateEntry =
+    current && typed?.id === current.id
+      ? typed.entry
+      : {
+          // what the person saved before, else what the device read (a starting point only)
+          text: current?.plate_text ?? current?.suggested_plate ?? "",
+          unreadable: current?.plate_unreadable ?? false,
+        };
+  const setPlate = (entry: PlateEntry) => current && setTyped({ id: current.id, entry });
+  const plateDecided = plateIsDecided(plate);
+  const shownPlate = plateToShow(boxes, selected);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,11 +95,11 @@ export function Review() {
   const finish = useCallback(
     async (unusable: boolean) => {
       if (!current || busy) return;
-      if (!unusable && !hasOneTruckFront(boxes)) return; // the button explains why; the keyboard just waits
+      if (!unusable && (!hasOneTruckFront(boxes) || !plateIsDecided(plate))) return; // the screen says why
       setBusy(true);
       setError(null);
       try {
-        const saved = await api.review(current.id, toReviewBody(boxes, unusable));
+        const saved = await api.review(current.id, toReviewBody(boxes, unusable, plate));
         const rest = images.slice(1);
         setHistory((h) => [saved, ...h.filter((i) => i.id !== saved.id)].slice(0, HISTORY));
         // in the "reviewed" queue the image stays; elsewhere it leaves the queue
@@ -94,7 +112,7 @@ export function Review() {
         setBusy(false);
       }
     },
-    [api, boxes, busy, current, images, load, queue],
+    [api, boxes, busy, current, images, load, plate, queue],
   );
 
   const goBack = useCallback(() => {
@@ -214,7 +232,7 @@ export function Review() {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <Card>
+          <Card className="order-3">
             <CardHeader>
               <CardTitle className="text-base">This queue</CardTitle>
               <CardDescription>{total} images in this queue</CardDescription>
@@ -237,7 +255,80 @@ export function Review() {
           </Card>
 
           {current && (
-            <Card>
+            <Card className="order-1">
+              <CardHeader>
+                <CardTitle className="text-base">Plate number</CardTitle>
+                <CardDescription>Type what is written on the plate, digits then letters.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {shownPlate ? (
+                  <PlateZoom
+                    imageUrl={current.url}
+                    imageWidth={current.width}
+                    imageHeight={current.height}
+                    rect={shownPlate.rect}
+                  />
+                ) : (
+                  <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                    No plate box on this image. Draw one to see it enlarged.
+                  </p>
+                )}
+                <div className="space-y-2">
+                  <Label htmlFor="plate-number">Plate number</Label>
+                  <Input
+                    id="plate-number"
+                    value={plate.unreadable ? "" : plate.text}
+                    disabled={plate.unreadable}
+                    onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void finish(false);
+                    }}
+                    placeholder="for example 1871 or 283KH"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-12 font-mono text-xl tracking-widest"
+                    aria-invalid={!plate.unreadable && plate.text !== "" && !plateDecided}
+                  />
+                  {current.suggested_plate && !plate.unreadable && plate.text !== current.suggested_plate && (
+                    <button
+                      type="button"
+                      className="text-xs text-muted-foreground underline"
+                      onClick={() => setPlate({ text: current.suggested_plate ?? "", unreadable: false })}
+                    >
+                      Use the device's read: {current.suggested_plate}
+                    </button>
+                  )}
+                  {current.suggested_plate && !current.plate_text && plate.text === current.suggested_plate && (
+                    <p className="text-xs text-muted-foreground">
+                      Prefilled from the device's read. Check it against the picture: the letters are often wrong.
+                    </p>
+                  )}
+                </div>
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4"
+                    checked={plate.unreadable}
+                    onChange={(e) => setPlate({ text: plate.text, unreadable: e.target.checked })}
+                  />
+                  <span>
+                    <span className="font-medium">Cannot be read</span>
+                    <span className="block text-muted-foreground">Too blurred, dirty or hidden to read.</span>
+                  </span>
+                </label>
+                {!plateDecided && (
+                  <p className="text-xs text-amber-800">
+                    Type the plate number, or tick "Cannot be read", before accepting.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {current && (
+            <Card className="order-2">
               <CardHeader>
                 <CardTitle className="text-base">Boxes</CardTitle>
                 <CardDescription>
@@ -342,7 +433,7 @@ export function Review() {
       {current && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
-            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || fronts !== 1} onClick={() => void finish(false)}>
+            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || fronts !== 1 || !plateDecided} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
             {history.length > 0 && (

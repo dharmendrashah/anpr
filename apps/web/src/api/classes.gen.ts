@@ -2,3 +2,5 @@
 export const HUB_CLASSES = ["plate","truck_front"] as const;
 /** Smaller than this share of the frame, a vehicle is too far away to count. */
 export const MIN_FRONT_AREA = 0.03;
+/** What a plate looks like once tidied: digits, then letters. */
+export const PLATE_PATTERN = /^[0-9]{1,6}[A-Z]{0,3}$/;

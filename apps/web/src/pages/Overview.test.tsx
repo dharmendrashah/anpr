@@ -7,7 +7,7 @@ import { ApiContext } from "../ApiContext";
 import { Overview } from "./Overview";
 
 const stats = (over: Partial<Stats["images"]> = {}): Stats => ({
-  images: { total: 2643, by_status: { auto_accepted: 1645, proposed: 998 }, golden: 0, audit_pending: 159, ...over },
+  images: { total: 2643, plates_typed: 0, plates_unreadable: 0, by_status: { auto_accepted: 1645, proposed: 998 }, golden: 0, audit_pending: 159, ...over },
   champions: { plate: { id: "plate-1", map50_95: null }, truck_front: null },
   jobs: [],
 });

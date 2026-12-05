@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Ban, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Ban, Type, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
 import type { Stats } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -90,6 +90,12 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
         <Stat icon={<ClipboardList className="size-4" />} label="Waiting for you" value={waiting} note="AI is not sure" highlight={waiting > 0} />
         <Stat icon={<ShieldCheck className="size-4" />} label="Golden set" value={images.golden} note={`target ${GOLDEN_TARGET}`} />
         <Stat icon={<Ban className="size-4" />} label="Rejected" value={rejected} note="no vehicle front found" />
+        <Stat
+          icon={<Type className="size-4" />}
+          label="Plates typed"
+          value={images.plates_typed}
+          note={`${images.plates_unreadable} marked unreadable`}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -111,6 +117,7 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
             <ul className="space-y-2 text-sm">
               <Step done={waiting === 0} text={`Review the ${waiting} images the AI was unsure about`} />
               <Step done={images.audit_pending === 0} text={`Check ${images.audit_pending} auto-accepted images (AI audit)`} />
+              <Step done={reviewed > 0 && images.plates_typed >= reviewed} text={`Type the plate number on every reviewed image (${images.plates_typed} of ${reviewed} done)`} />
               <Step done={images.golden >= GOLDEN_TARGET} text={`Add about ${GOLDEN_TARGET} reviewed images to the golden set (${reviewed} reviewed so far)`} />
               <Step done={false} text="Train again, then promote a model that beats the champion" />
             </ul>

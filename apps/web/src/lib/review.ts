@@ -1,6 +1,6 @@
 import type { ImageView, ReviewBody } from "../api/types.gen";
 import type { EditableBox } from "../components/BoxEditor";
-import { HUB_CLASSES, MIN_FRONT_AREA } from "../api/classes.gen";
+import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN } from "../api/classes.gen";
 import { boxFromRect, contains, normalizeRect, rectFromBox } from "./geometry";
 
 /** The boxes to start from: a person's or the auto-accepted labels if present, else the AI's. */
@@ -55,12 +55,41 @@ export function isDoubtful(box: EditableBox, all: readonly EditableBox[]): boole
   return !trucks.some((t) => contains(t.rect, cx, cy));
 }
 
-export function toReviewBody(boxes: readonly EditableBox[], unusable: boolean): ReviewBody {
+export interface PlateEntry {
+  text: string;
+  unreadable: boolean;
+}
+
+/** Upper case, without spaces or dashes: the same tidying the server does. */
+export function tidyPlate(text: string): string {
+  return text.replace(/[\s-]/g, "").toUpperCase();
+}
+
+export const isValidPlate = (text: string): boolean => PLATE_PATTERN.test(tidyPlate(text));
+
+/** What the person typed counts when it is a plate, or when they ticked that it cannot be read. */
+export const plateIsDecided = (entry: PlateEntry): boolean => entry.unreadable || isValidPlate(entry.text);
+
+/** The plate box to show enlarged: the selected one if it is a plate, else the most confident. */
+export function plateToShow(boxes: readonly EditableBox[], selected: number | null): EditableBox | null {
+  const chosen = selected === null ? undefined : boxes[selected];
+  if (chosen && chosen.classId === PLATE) return chosen;
+  const plates = boxes.filter((box) => box.classId === PLATE);
+  if (plates.length === 0) return null;
+  return plates.reduce((best, box) => ((box.confidence ?? 1) > (best.confidence ?? 1) ? box : best));
+}
+
+export function toReviewBody(
+  boxes: readonly EditableBox[],
+  unusable: boolean,
+  plate: PlateEntry = { text: "", unreadable: true },
+): ReviewBody {
   if (unusable) return { annotations: [], unusable: true };
-  return {
-    annotations: boxes.flatMap((box) => {
-      const rect = normalizeRect(box.rect);
-      return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
-    }),
-  };
+  const annotations = boxes.flatMap((box) => {
+    const rect = normalizeRect(box.rect);
+    return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
+  });
+  return plate.unreadable
+    ? { annotations, plate_unreadable: true }
+    : { annotations, plate_text: tidyPlate(plate.text) };
 }

@@ -44,7 +44,7 @@ def _proposal(confidence: float) -> Annotation:
 
 TRUCK_BOX = {"class_id": 1, "box": {"cx": 0.5, "cy": 0.4, "w": 0.5, "h": 0.6}}
 PLATE_BOX = {"class_id": 0, "box": {"cx": 0.5, "cy": 0.5, "w": 0.2, "h": 0.1}}
-REVIEW_BODY = {"annotations": [TRUCK_BOX, PLATE_BOX]}
+REVIEW_BODY = {"annotations": [TRUCK_BOX, PLATE_BOX], "plate_text": "1871"}
 
 
 # --- auth and routing ------------------------------------------------------------------
@@ -162,21 +162,28 @@ def test_a_review_stores_human_annotations_and_clears_the_audit_flag(world: Worl
 def test_an_image_without_a_truck_front_cannot_be_accepted(world: World) -> None:
     """The vehicle front is what the whole system reads the plate from."""
     world.records.save(_image("a", ReviewStatus.PROPOSED))
-    only_plate = {"annotations": [PLATE_BOX]}
+    only_plate = {"annotations": [PLATE_BOX], "plate_text": "1871"}
     response = world.call("PUT", "/api/images/a/review", only_plate)
     assert response.status == 422
     assert "truck front" in response.body["error"]  # type: ignore[index]
     saved = world.records.get("a")
     assert saved is not None
     assert saved.status is ReviewStatus.PROPOSED
-    assert world.call("PUT", "/api/images/a/review", {"annotations": []}).status == 422
+    assert (
+        world.call(
+            "PUT", "/api/images/a/review", {"annotations": [], "plate_unreadable": True}
+        ).status
+        == 422
+    )
 
 
 def test_only_the_vehicle_nearest_the_camera_may_be_marked(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.PROPOSED))
     second = {"class_id": 1, "box": {"cx": 0.2, "cy": 0.3, "w": 0.1, "h": 0.1}}
     response = world.call(
-        "PUT", "/api/images/a/review", {"annotations": [TRUCK_BOX, second, PLATE_BOX]}
+        "PUT",
+        "/api/images/a/review",
+        {"annotations": [TRUCK_BOX, second, PLATE_BOX], "plate_text": "1871"},
     )
     assert response.status == 422
     assert "nearest the camera" in response.body["error"]  # type: ignore[index]
@@ -262,6 +269,82 @@ def test_the_golden_set_is_created_from_reviewed_images_one_per_vehicle(world: W
 @pytest.mark.parametrize("body", [{"count": 5}, {"count": 5000}, {"count": "many"}, {"size": 30}])
 def test_a_silly_golden_size_is_refused(world: World, body: object) -> None:
     assert world.call("POST", "/api/golden/sample", body).status == 422
+
+
+def test_the_plate_text_is_tidied_and_stored_with_the_review(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    body = {"annotations": [TRUCK_BOX, PLATE_BOX], "plate_text": " 283 th "}
+    assert world.call("PUT", "/api/images/a/review", body).status == 200
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.plate_text, saved.plate_unreadable) == ("283TH", False)
+
+
+def test_an_unreadable_plate_is_stored_as_such_without_text(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    body = {"annotations": [TRUCK_BOX, PLATE_BOX], "plate_unreadable": True}
+    assert world.call("PUT", "/api/images/a/review", body).status == 200
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.plate_text, saved.plate_unreadable) == (None, True)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"plate_text": "ABC"},
+        {"plate_text": ""},
+        {"plate_text": "1871", "plate_unreadable": True},
+    ],
+)
+def test_an_accepted_image_needs_a_valid_plate_number_or_the_unreadable_tick(
+    world: World, extra: dict[str, object]
+) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    body = {"annotations": [TRUCK_BOX, PLATE_BOX], **extra}
+    assert world.call("PUT", "/api/images/a/review", body).status == 422
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.status is ReviewStatus.PROPOSED
+
+
+def test_rejecting_an_image_needs_no_plate_and_clears_any_typed_one(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.REVIEWED, plate_text="1871"))
+    assert (
+        world.call("PUT", "/api/images/a/review", {"annotations": [], "unusable": True}).status
+        == 200
+    )
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.plate_text, saved.plate_unreadable) == (None, False)
+
+
+def test_the_device_read_is_offered_as_a_suggestion_from_the_file_name(world: World) -> None:
+    named = _image("a").model_copy(
+        update={"uri": "gs://hub/images/20261128_061953_947445_1568MH_vehicle.jpg"}
+    )
+    world.records.save(named)
+    view = world.call("GET", "/api/images/a").body
+    assert view["suggested_plate"] == "1568MH"  # type: ignore[index]
+    assert view["plate_text"] is None  # type: ignore[index]
+
+
+def test_images_that_still_need_a_plate_number_have_their_own_queue(world: World) -> None:
+    world.records.save(_image("needs", ReviewStatus.REVIEWED))
+    world.records.save(_image("typed", ReviewStatus.REVIEWED, plate_text="1871"))
+    world.records.save(_image("blurred", ReviewStatus.REVIEWED, plate_unreadable=True))
+    world.records.save(_image("waiting", ReviewStatus.PROPOSED))
+    response = world.call("GET", "/api/images", query={"status": "needs_plate"})
+    assert [i["id"] for i in response.body["items"]] == ["needs"]  # type: ignore[index]
+
+
+def test_stats_count_the_typed_and_unreadable_plates(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.REVIEWED, plate_text="1871"))
+    world.records.save(_image("b", ReviewStatus.REVIEWED, plate_unreadable=True))
+    world.records.save(_image("c", ReviewStatus.REVIEWED))
+    images = world.call("GET", "/api/stats").body["images"]  # type: ignore[index]
+    assert (images["plates_typed"], images["plates_unreadable"]) == (1, 1)
 
 
 def test_an_image_can_always_be_rejected_and_a_rejected_one_can_be_restored(world: World) -> None:
@@ -487,6 +570,8 @@ def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
         "by_status": {"reviewed": 1, "auto_accepted": 1},
         "golden": 1,
         "audit_pending": 1,
+        "plates_typed": 0,
+        "plates_unreadable": 0,
     }
     assert body["champions"] == {"plate": {"id": "old", "map50_95": 0.60}, "truck_front": None}
 

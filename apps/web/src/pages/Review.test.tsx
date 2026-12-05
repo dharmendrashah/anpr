@@ -23,6 +23,9 @@ const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   audit_pending: false,
   golden: false,
   reviewed_at: null,
+  plate_text: null,
+  plate_unreadable: false,
+  suggested_plate: "1871",
   ...over,
 });
 
@@ -67,6 +70,7 @@ describe("Review", () => {
         { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.6, h: 0.7 } },
         { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 } },
       ],
+      plate_text: "1871",
     });
     expect(screen.getByText("1 images in this queue")).toBeInTheDocument();
   });
@@ -231,6 +235,70 @@ describe("Review", () => {
     show(fakeApi([image("a")]));
     await screen.findByAltText("vehicle frame");
     expect(screen.queryByRole("button", { name: /Send back to review/ })).not.toBeInTheDocument();
+  });
+
+  it("prefills the plate number from the device's read and shows the plate enlarged", async () => {
+    show(fakeApi([image("a", { suggested_plate: "1568MH" })]));
+    await screen.findByAltText("vehicle frame");
+    expect(screen.getByLabelText("Plate number")).toHaveValue("1568MH");
+    expect(screen.getByTestId("plate-zoom")).toBeInTheDocument();
+    expect(screen.getByText(/Prefilled from the device's read/)).toBeInTheDocument();
+  });
+
+  it("saves the number the person typed, tidied", async () => {
+    const api = fakeApi([image("a", { suggested_plate: "1568MH" }), image("b")]);
+    show(api);
+    const field = await screen.findByLabelText("Plate number");
+    await userEvent.clear(field);
+    await userEvent.type(field, "283 th");
+    expect(field).toHaveValue("283 TH");
+    await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.review).mock.calls[0]?.[1].plate_text).toBe("283TH");
+  });
+
+  it("will not accept without a plate number, until it is typed or ticked unreadable", async () => {
+    const api = fakeApi([image("a", { suggested_plate: null })]);
+    show(api);
+    const field = await screen.findByLabelText("Plate number");
+    const accept = screen.getByRole("button", { name: /Accept/ });
+    expect(accept).toBeDisabled();
+    await userEvent.type(field, "ABC");
+    expect(accept).toBeDisabled(); // letters first is not a plate
+    await userEvent.clear(field);
+    await userEvent.type(field, "4471");
+    expect(accept).toBeEnabled();
+    await userEvent.clear(field);
+    expect(accept).toBeDisabled();
+    await userEvent.click(screen.getByLabelText(/Cannot be read/));
+    expect(accept).toBeEnabled();
+    await userEvent.click(accept);
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(api.review).mock.calls[0]?.[1];
+    expect(sent?.plate_unreadable).toBe(true);
+    expect(sent?.plate_text).toBeUndefined();
+  });
+
+  it("Enter in the plate field accepts, so a prefilled plate takes one key press", async () => {
+    const api = fakeApi([image("a"), image("b")]);
+    show(api);
+    const field = await screen.findByLabelText("Plate number");
+    await userEvent.type(field, "{Enter}");
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+  });
+
+  it("an image keeps the plate number saved on it, ahead of the device's read", async () => {
+    show(fakeApi([image("a", { status: "reviewed", plate_text: "8392YR", suggested_plate: "8392" })]));
+    expect(await screen.findByLabelText("Plate number")).toHaveValue("8392YR");
+    expect(screen.queryByText(/Prefilled from the device/)).not.toBeInTheDocument();
+  });
+
+  it("a rejected image needs no plate number", async () => {
+    const api = fakeApi([image("a", { suggested_plate: null })]);
+    show(api);
+    await screen.findByLabelText("Plate number");
+    await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
   });
 
   it("says so when the queue is empty", async () => {

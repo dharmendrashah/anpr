@@ -9,7 +9,7 @@ from pathlib import Path
 
 from anpr_core.gate import Metrics, decide
 from anpr_core.job_params import IngestParams, PrelabelParams, TidyParams, TrainJobParams
-from anpr_core.jobs import JobKind, JobRecord
+from anpr_core.jobs import JobKind, JobProgress, JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
 from anpr_core.registry import champion_of, register_model
@@ -128,11 +128,24 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
     train_params = TrainParams(
         epochs=params.epochs, imgsz=imgsz, batch=params.batch, device=params.device
     )
+    started = services.clock()
+
+    def report(done: int, total: int) -> None:
+        progress = JobProgress(
+            stage="training",
+            step=done,
+            total=total,
+            stage_started_at=started,
+            updated_at=services.clock(),
+        )
+        services.jobs.save(job.model_copy(update={"progress": progress}))
+
     best = train_model(
         services.load_model(base_weights),
         dataset_dir / "data.yaml",
         services.work_dir / "runs",
         train_params,
+        on_epoch=report,
     )
 
     candidate_metrics: Metrics | None = None

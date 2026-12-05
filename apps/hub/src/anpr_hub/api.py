@@ -19,14 +19,14 @@ from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
-from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
 from anpr_core.registry import champion_of, promote_if_better
 from anpr_core.splits import choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
 from anpr_hub.http import HttpError, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,21 @@ class ReviewBody(BaseModel):
 
     annotations: list[AnnotationIn]
     unusable: bool = False
+    # What is written on the plate, or a tick that it cannot be read. An accepted image needs one.
+    plate_text: str | None = None
+    plate_unreadable: bool = False
+
+    @model_validator(mode="after")
+    def _plate_text_or_unreadable(self) -> ReviewBody:
+        if self.unusable:
+            return self
+        if self.plate_text is not None:
+            self.plate_text = normalize_plate(self.plate_text)
+            if self.plate_unreadable:
+                raise ValueError("a plate cannot be both typed and unreadable")
+        elif not self.plate_unreadable:
+            raise ValueError("type the plate number, or tick that it cannot be read")
+        return self
 
 
 class GoldenBody(BaseModel):
@@ -90,6 +105,9 @@ class ImageView(ImageRecord):
     """An image as the dashboard sees it: the record plus a short-lived link to the file."""
 
     url: str
+    suggested_plate: (
+        str | None
+    )  # what the device read; a starting point, often wrong in the letters
 
 
 class ImagePage(BaseModel):
@@ -122,6 +140,8 @@ class Promotion(BaseModel):
 
 class ImageCounts(BaseModel):
     total: int
+    plates_typed: int
+    plates_unreadable: int
     by_status: dict[str, int]
     golden: int
     audit_pending: int
@@ -220,7 +240,11 @@ class Hub:
     # --- images -------------------------------------------------------------------------
 
     def _view_of(self, record: ImageRecord) -> ImageView:
-        return ImageView(**record.model_dump(), url=self._deps.signer.sign(record.uri))
+        return ImageView(
+            **record.model_dump(),
+            url=self._deps.signer.sign(record.uri),
+            suggested_plate=suggest_plate(record.uri),
+        )
 
     def _image_view(self, record: ImageRecord) -> dict[str, object]:
         return self._view_of(record).model_dump(mode="json")
@@ -251,6 +275,12 @@ class Hub:
             return repo.list()
         if wanted == "audit":
             return [r for r in repo.list(ReviewStatus.AUTO_ACCEPTED) if r.audit_pending]
+        if wanted == "needs_plate":
+            return [
+                r
+                for r in repo.list(ReviewStatus.REVIEWED)
+                if r.plate_text is None and not r.plate_unreadable
+            ]
         if wanted == "golden":
             return [r for r in repo.list(ReviewStatus.REVIEWED) if r.golden]
         try:
@@ -284,6 +314,8 @@ class Hub:
         record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
         record.reviewed_at = self._deps.clock()
         record.audit_pending = False
+        record.plate_text = None if body.unusable else body.plate_text
+        record.plate_unreadable = False if body.unusable else body.plate_unreadable
         if body.unusable:
             record.golden = False
         self._deps.records.save(record)
@@ -404,6 +436,8 @@ class Hub:
         stats = Stats(
             images=ImageCounts(
                 total=len(records),
+                plates_typed=sum(r.plate_text is not None for r in records),
+                plates_unreadable=sum(r.plate_unreadable for r in records),
                 by_status=dict(Counter(r.status.value for r in records)),
                 golden=sum(r.golden for r in records),
                 audit_pending=sum(r.audit_pending for r in records),
