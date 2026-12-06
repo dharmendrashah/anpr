@@ -59,6 +59,29 @@ The flow the gate follows is: **truck front, plate detection, plate reading (OCR
 
 What this stage does **not** do yet: it does not check the read against the backend or hand anything over (that is the gate on the device, document 05), and it does not combine several frames of one vehicle (voting).
 
+## First measurements (2026-12-06, on the 271 plates you typed; 37 of them golden)
+
+The old production reader, run on the same plate pictures the new trainer uses and compared with what a person typed:
+
+| | Exactly right |
+|---|---|
+| **Digits**, all typed plates | 217 of 271 = **80%** (golden plates: 78%) |
+| Digits, sharp plates | 88% |
+| Digits, medium blur | 51% |
+| Digits, blurry plates | 27% |
+| Digits, reads it was at least 90% sure of | 199 of 203 = **98%** (so its confidence can be trusted for digits) |
+| Digits as the device stored them (file name) | 72% |
+| **Letters** as the device stored them | 53 of 230 = **23%** |
+
+So the weak part is **the letters** (23%), and then **digits on blurred plates** (51% and 27%). The digits on sharp plates are already good.
+
+A plate reader trained **from scratch** did not work with this little text: on the 153 typed plates (plus 1,751 plates with the device's noisy digits for practice) it read 0 of 37 golden plates, and in a local test it fitted the plates it was shown (training error 0.1) but read unseen plates at chance. Few hundred plates are not enough to learn what digits look like from nothing, with a recurrent layer or with a convolutional one. The pipeline is built and tested; what it needs is a **starting point that already reads**.
+
+Next steps, in order:
+1. **Fine-tune the old digit reader** (its code and weights are in the old project) on the typed digits with blur practice, so it keeps its 80% and improves on blurred plates. This is the "fine-tune from the previous model" rule used for the detectors.
+2. **Letters**: fine-tune the old letter reader, or train a small letter classifier, on the typed letters. Letters need the most typed plates: type those with letters, golden plates first.
+3. Voting across several frames of one vehicle, the format check and the backend check at the gate.
+
 ## Plan
 
 1. **Collect text labels (built 2026-12-06).** The review screen has a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.
