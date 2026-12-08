@@ -742,10 +742,10 @@ def _reader(model_id: str, status: ModelStatus, exact: float | None) -> ModelRec
 
 
 def test_the_first_plate_reader_can_be_promoted_and_then_shows_in_the_summary(world: World) -> None:
-    world.models.save(_reader("r1", ModelStatus.CANDIDATE, 0.55))
+    world.models.save(_reader("r1", ModelStatus.CANDIDATE, 0.65))
     assert world.call("POST", "/api/models/r1/promote").body == {"promoted": True, "reasons": []}
     stats = world.call("GET", "/api/stats").body["champions"]  # type: ignore[index]
-    assert stats["plate_ocr"] == {"id": "r1", "map50_95": None, "exact": 0.55}
+    assert stats["plate_ocr"] == {"id": "r1", "map50_95": None, "exact": 0.65}
 
 
 def test_a_plate_reader_that_is_not_better_is_refused_with_the_reason(world: World) -> None:

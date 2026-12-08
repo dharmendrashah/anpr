@@ -178,6 +178,7 @@ class OcrGateConfig(BaseModel):
 
     min_images: int = 50  # a smaller golden set cannot separate two readers
     min_gain: float = 0.01  # whole-plate exact match must improve by at least this much
+    min_exact: float = 0.5  # the first reader must already read at least this share of plates
     max_part_regression: float = 0.03  # digits or letters may not get worse by more than this
 
 
@@ -190,6 +191,11 @@ def decide_ocr(
     if candidate.images < rules.min_images:
         problems.append(
             f"golden set has {candidate.images} typed plates, need at least {rules.min_images}"
+        )
+    if candidate.exact < rules.min_exact:
+        problems.append(
+            f"it reads {candidate.exact:.0%} of the golden plates exactly, "
+            f"the minimum to become champion is {rules.min_exact:.0%}"
         )
     if champion is None:
         return Decision(promote=not problems, reasons=tuple(problems))
