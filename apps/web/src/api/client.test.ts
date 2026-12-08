@@ -55,4 +55,34 @@ describe("api client", () => {
     await api.models("plate");
     expect((fetchFn.mock.calls[0] as unknown as [string])[0]).toBe("/api/models?task=plate");
   });
+
+  it("asks for edge events with only the filters that were given", async () => {
+    const { api, fetchFn } = setup(reply(200, { items: [], total: 0 }));
+    await api.edgeEvents({ device: "gate-01", decision: "held", limit: 20 });
+    expect((fetchFn.mock.calls[0] as unknown as [string])[0]).toBe("/api/edge/events?device=gate-01&decision=held&limit=20");
+  });
+
+  it("registers a device and manages it by its id", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.createDevice({ id: "gate-01", gate: "WB01 in" });
+    await api.setDeviceEnabled("gate/01", false);
+    await api.rotateDeviceToken("gate-01");
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][];
+    expect([calls[0]?.[0], calls[0]?.[1].method]).toEqual(["/api/edge/devices", "POST"]);
+    expect(calls[0]?.[1].body).toBe(JSON.stringify({ id: "gate-01", gate: "WB01 in" }));
+    expect([calls[1]?.[0], calls[1]?.[1].method, calls[1]?.[1].body]).toEqual([
+      "/api/edge/devices/gate%2F01/enabled",
+      "PUT",
+      JSON.stringify({ enabled: false }),
+    ]);
+    expect([calls[2]?.[0], calls[2]?.[1].method]).toEqual(["/api/edge/devices/gate-01/token", "POST"]);
+  });
+
+  it("asks for statistics over a number of hours", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.edgeStats();
+    await api.edgeStats(168);
+    const urls = (fetchFn.mock.calls as unknown as [string][]).map((c) => c[0]);
+    expect(urls).toEqual(["/api/edge/stats", "/api/edge/stats?hours=168"]);
+  });
 });

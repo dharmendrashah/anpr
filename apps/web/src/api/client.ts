@@ -1,4 +1,12 @@
 import type {
+  DeviceCreate,
+  DeviceCreated,
+  DeviceEnable,
+  DevicePage,
+  DeviceView,
+  EdgeDecision,
+  EdgeStats,
+  EventPage,
   GoldenBody,
   GoldenSampleBody,
   GoldenSampleResult,
@@ -31,6 +39,14 @@ export interface ImageQuery {
   offset?: number;
 }
 
+export interface EventQuery {
+  device?: string;
+  decision?: EdgeDecision;
+  hours?: number;
+  limit?: number;
+  offset?: number;
+}
+
 export interface Api {
   stats(): Promise<Stats>;
   images(query?: ImageQuery): Promise<ImagePage>;
@@ -42,6 +58,12 @@ export interface Api {
   createJob(body: JobBody): Promise<JobCreated>;
   models(task?: string): Promise<ModelPage>;
   promote(modelId: string): Promise<Promotion>;
+  edgeDevices(): Promise<DevicePage>;
+  createDevice(body: DeviceCreate): Promise<DeviceCreated>;
+  setDeviceEnabled(id: string, enabled: boolean): Promise<DeviceView>;
+  rotateDeviceToken(id: string): Promise<DeviceCreated>;
+  edgeEvents(query?: EventQuery): Promise<EventPage>;
+  edgeStats(hours?: number): Promise<EdgeStats>;
 }
 
 function errorText(payload: unknown, fallback: string): string {
@@ -72,7 +94,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     return payload as T;
   }
 
-  const queryString = (query: ImageQuery): string => {
+  const queryString = (query: ImageQuery | EventQuery): string => {
     const parts = Object.entries(query)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
@@ -96,5 +118,14 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     createJob: (body) => call("POST", "/api/jobs", body),
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),
     promote: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/promote`),
+    edgeDevices: () => call("GET", "/api/edge/devices"),
+    createDevice: (body) => call("POST", "/api/edge/devices", body),
+    setDeviceEnabled: (id, enabled) => {
+      const body: DeviceEnable = { enabled };
+      return call("PUT", `/api/edge/devices/${encodeURIComponent(id)}/enabled`, body);
+    },
+    rotateDeviceToken: (id) => call("POST", `/api/edge/devices/${encodeURIComponent(id)}/token`),
+    edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
+    edgeStats: (hours) => call("GET", `/api/edge/stats${hours ? `?hours=${hours}` : ""}`),
   };
 }

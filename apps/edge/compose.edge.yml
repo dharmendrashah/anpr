@@ -1,0 +1,41 @@
+name: anpr-edge
+
+services:
+  edge:
+    build:
+      context: ../..
+      dockerfile: apps/edge/Dockerfile
+    image: ${ANPR_EDGE_IMAGE:-anpr-edge:latest}
+    runtime: nvidia
+    # GPU device nodes are root:video 0660 on the Jetson.
+    user: "999:994"
+    group_add: ["${VIDEO_GID:-44}"]
+    restart: unless-stopped
+    stop_grace_period: 30s # time to hand the last vehicle pass to the queue
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    environment:
+      # The secret is shown once when the device is registered. Put it in edge.env, mode 600.
+      ANPR_EDGE_TOKEN: ${ANPR_EDGE_TOKEN:?set ANPR_EDGE_TOKEN in edge.env}
+    volumes:
+      - ./config.json:/etc/anpr-edge/config.json:ro
+      - ./models:/models:ro
+      - /var/lib/anpr-edge:/var/lib/anpr-edge
+
+  # The same image on a plain CPU machine, for the bench: `docker compose --profile cpu up edge-cpu`
+  edge-cpu:
+    profiles: ["cpu"]
+    build:
+      context: ../..
+      dockerfile: apps/edge/Dockerfile.cpu
+    image: ${ANPR_EDGE_IMAGE:-anpr-edge:cpu}
+    restart: "no"
+    environment:
+      ANPR_EDGE_TOKEN: ${ANPR_EDGE_TOKEN:?set ANPR_EDGE_TOKEN in edge.env}
+    volumes:
+      - ./config.json:/etc/anpr-edge/config.json:ro
+      - ./models:/models:ro
+      - ./spool:/var/lib/anpr-edge

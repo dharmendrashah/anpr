@@ -96,6 +96,14 @@ Human request: reject entirely the vehicles whose front is not detected. Done in
 
 Training from scratch does not work with this little text (all four OCR candidates read 0%); none is promoted, and a minimum score of 50% now guards the first promotion (L28). Fine-tuning the old digit reader works: digits on golden plates 71% to 80%, on never-seen plates 65% to 70% (L29). Weights stored as a candidate in the bucket; not in production. Details in document 16.
 
+## Update 2026-12-09: the gate device (edge)
+
+- Hub: edge endpoints are live (`apps/hub/src/anpr_hub/edge_api.py`): per-device token (only a hash is stored), heartbeat, idempotent event ingest, signed picture upload plus confirm, statistics, and the dashboard **Gates** page.
+- Device: `apps/edge` (document 17). Pipeline, pass voting, disk queue, hub client with retry, service and CLI are tested; container files are `apps/edge/Dockerfile` (Jetson), `Dockerfile.cpu`, `compose.edge.yml`, `config.example.json`.
+- Smoke test on 14 real gate photos with the old models on a laptop CPU: 9 vehicle passes, about 60 ms a frame. It found a real bug (L30, passes merged across a long gap), fixed with a regression test.
+- **Not verified**: the Jetson image build and run, a real RTSP camera, the live hub with a real device token. Models are copied onto the device by hand.
+- Gaps: letters are not read on the device; backend verification and the controller hand-over are outside this service.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.

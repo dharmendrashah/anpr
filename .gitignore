@@ -23,3 +23,10 @@ dist/
 *.pt
 *.onnx
 *.engine
+
+# Platform wheels for the Jetson image are copied in by hand (see .docs/17-edge-device.md)
+apps/edge/wheels/*.whl
+apps/edge/edge.env
+apps/edge/config.json
+apps/edge/models/
+apps/edge/spool/

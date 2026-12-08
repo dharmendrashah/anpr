@@ -1,0 +1,21 @@
+{
+  "device_id": "gate-wb1-in",
+  "hub_url": "https://anpr-hub-fjpq6txaga-el.a.run.app",
+  "cameras": [
+    {
+      "id": "wb1-left",
+      "kind": "rtsp",
+      "source": "rtsp://USER:PASSWORD@CAMERA_IP:554/STREAM_PATH",
+      "frame_stride": 5
+    }
+  ],
+  "models": {
+    "truck_front": "/models/truck_front.pt",
+    "plate": "/models/plate.pt",
+    "digits": "/models/oman-lp-ocr-digit.pt"
+  },
+  "device": "auto",
+  "read_confidence": 0.85,
+  "spool_dir": "/var/lib/anpr-edge/spool",
+  "max_spool_mb": 2048
+}

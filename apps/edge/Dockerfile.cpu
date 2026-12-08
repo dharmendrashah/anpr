@@ -1,0 +1,25 @@
+# The same gate on a plain CPU machine (laptop, bench, CI). Not for production: no GPU, no
+# hardware video decoder. Build from the repository root:
+#   docker build -f apps/edge/Dockerfile.cpu -t anpr-edge:cpu .
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/tmp YOLO_VERBOSE=False
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY apps/edge/requirements-edge.txt ./
+RUN pip install --no-cache-dir -r requirements-edge.txt opencv-python-headless \
+ && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir --no-deps "ultralytics>=8.3"
+
+COPY packages/anpr-core /src/packages/anpr-core
+COPY apps/ml /src/apps/ml
+COPY apps/edge /src/apps/edge
+RUN pip install --no-cache-dir --no-deps /src/packages/anpr-core /src/apps/ml /src/apps/edge \
+ && rm -rf /src
+
+ENTRYPOINT ["anpr-edge"]
+CMD ["--config", "/etc/anpr-edge/config.json"]

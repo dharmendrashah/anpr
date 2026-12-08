@@ -1,0 +1,15 @@
+# Pure-Python dependencies of the gate. OpenCV, PyTorch and torchvision are not here: on the Jetson
+# they come from JetPack and NVIDIA's wheels (see Dockerfile), and a generic wheel would replace
+# the GStreamer build of OpenCV and the CUDA build of PyTorch.
+numpy>=1.26.4,<2
+pillow>=10.3.0
+pydantic>=2.7,<3
+pyyaml>=6.0
+requests>=2.31.0
+
+# ultralytics runtime dependencies, listed because ultralytics is installed with --no-deps.
+psutil>=5.8.0
+matplotlib>=3.3.0
+polars>=0.20.0
+ultralytics-thop>=2.2.3
+scipy>=1.4.1

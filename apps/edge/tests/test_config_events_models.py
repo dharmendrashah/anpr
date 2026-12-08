@@ -140,3 +140,19 @@ def test_a_model_is_named_from_its_content_not_its_file_name(tmp_path: Path) -> 
     assert model_id("plate", one).startswith("plate-")
     assert len(model_id("plate", one)) == 16
     assert at(0).tzinfo is timezone.utc
+
+
+def test_the_example_config_shipped_with_the_device_is_valid() -> None:
+    example = Path(__file__).parents[1] / "config.example.json"
+    config = load_config(example)
+    assert config.cameras[0].kind == "rtsp"
+    assert config.hub_url.startswith("https://")
+
+
+def test_the_device_names_a_model_exactly_as_the_hub_registry_does(tmp_path: Path) -> None:
+    """The dashboard compares what a gate runs with the registry, so the ids must agree."""
+    from anpr_core.registry import _model_id
+
+    weights = tmp_path / "best.pt"
+    weights.write_bytes(b"w" * 3_000_000 + b"tail")  # larger than the hashing chunk
+    assert model_id("truck_front", weights) == _model_id("truck_front", weights.read_bytes())

@@ -1,7 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { ClipboardCheck, Cpu, LayoutDashboard, LogOut, ScanLine } from "lucide-react";
+import { ClipboardCheck, Cpu, LayoutDashboard, LogOut, RadioTower, ScanLine } from "lucide-react";
 import { createApi } from "./api/client";
 import { ApiContext } from "./ApiContext";
+import { Edge } from "./pages/Edge";
 import { Overview } from "./pages/Overview";
 import { Review } from "./pages/Review";
 import { Training } from "./pages/Training";
@@ -32,6 +33,7 @@ const PAGES = {
   overview: { title: "Overview", icon: LayoutDashboard },
   review: { title: "Review", icon: ClipboardCheck },
   training: { title: "Training", icon: Cpu },
+  edge: { title: "Gates", icon: RadioTower },
 } as const;
 type Page = keyof typeof PAGES;
 
@@ -132,6 +134,7 @@ export function App() {
             {page === "overview" && <Overview onGoToReview={() => setPage("review")} />}
             {page === "review" && <Review />}
             {page === "training" && <Training />}
+            {page === "edge" && <Edge />}
           </main>
         </SidebarInset>
       </SidebarProvider>
