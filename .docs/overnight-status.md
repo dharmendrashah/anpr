@@ -92,6 +92,10 @@ Human request: reject entirely the vehicles whose front is not detected. Done in
 - Motion blur was measured, not fixed in software: see the runbook section "Which vehicle counts, and motion blur". Deblurring does not work; the fix is camera exposure and picking the best of several frames. No quality gate was built because the available sharpness scores are not reliable enough to reject images.
 - Two slips recorded: the check script piped into `tail` hid a failure (L22), and a job launched during a deploy used the previous release.
 
+## Update 2026-12-09: plate reader
+
+Training from scratch does not work with this little text (all four OCR candidates read 0%); none is promoted, and a minimum score of 50% now guards the first promotion (L28). Fine-tuning the old digit reader works: digits on golden plates 71% to 80%, on never-seen plates 65% to 70% (L29). Weights stored as a candidate in the bucket; not in production. Details in document 16.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.

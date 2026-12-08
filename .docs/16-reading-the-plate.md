@@ -82,6 +82,28 @@ Next steps, in order:
 2. **Letters**: fine-tune the old letter reader, or train a small letter classifier, on the typed letters. Letters need the most typed plates: type those with letters, golden plates first.
 3. Voting across several frames of one vehicle, the format check and the backend check at the gate.
 
+## Fine-tuning the old digit reader (2026-12-09)
+
+Typed plates: 659 (150 golden). The old production digit reader was fine-tuned from its own weights (`experiments/ocr_finetune/`): 266 typed plates plus 613 plates labelled where the old reader (at least 90% sure) and the device's own read agree, with synthetic motion blur raised during training. Every plate that shares its digits with a golden plate is kept out of the weak labels, and the typed plates of the same plate number as a golden one are kept out too (209 typed plates, because the same trucks keep coming back). The final checkpoint is used; nothing is picked by looking at a score.
+
+| Digits exactly right | Old reader | Fine-tuned (two seeds) |
+|---|---|---|
+| All 150 golden plates | 71% (106) | **80% / 79%** (120 / 118) |
+| 84 golden plates whose digits were **never seen** in training | 65% (55) | **70% / 70%** (59 / 59) |
+| Sharp (123) | 81% | 88% / 86% |
+| Medium blur (20) | 25% | 50% / 50% |
+| Blurry (7) | 14% | 29% / 29% |
+| Reads it was at least 90% sure of: how many are right | 97% | 94% / 92% |
+
+How to read this:
+- **The gain is real and repeatable, but smaller than the headline.** 66 of the 150 golden plates share digits with training plates (the same trucks pass again), and on those the reader partly remembers them. On plates it has never seen the gain is **5 points (65% to 70%)**. Remembering the regular fleet still helps in production, but it is not better reading.
+- **Blurred plates improved most** (medium blur 25% to 50%), as intended, from only 20 and 7 test plates: treat as encouraging, not proven.
+- **Its confidence got slightly less reliable** (94% and 92% right when 90% sure, against 97%), though it is sure about more plates (110 against 101). For the gate this matters: the hand-over threshold must be set again on the golden set.
+- **Letters are not touched.** This reader reads digits only. Letters are still 23% from the device and are the biggest remaining gap.
+- The fine-tuned weights are stored as a candidate at `gs://anpr-hub-lh-jss/models/plate_digits/d5b45bfa1f/best.pt` (with `metrics.json`). They are **not** in production and not in the hub's model list; the old reader stays in use until a person decides.
+
+What would raise the unseen-plate score most, in order: more typed plates with **different** plate numbers (not repeat trucks), a smaller golden set that does not use up the distinct plates, and capturing sharper frames. Then letters.
+
 ## Plan
 
 1. **Collect text labels (built 2026-12-06).** The review screen has a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.
