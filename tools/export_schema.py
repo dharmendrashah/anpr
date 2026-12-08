@@ -35,6 +35,14 @@ from anpr_hub.api import (
     ReviewBody,
     Stats,
 )
+from anpr_hub.edge_api import (
+    DeviceCreate,
+    DeviceCreated,
+    DeviceEnable,
+    DevicePage,
+    EdgeStats,
+    EventPage,
+)
 from pydantic import BaseModel
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
@@ -59,6 +67,12 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     TrainJobParams,
     TidyParams,
     TrainOcrParams,
+    DeviceCreate,
+    DeviceCreated,
+    DeviceEnable,
+    DevicePage,
+    EventPage,
+    EdgeStats,
 )
 
 
@@ -73,6 +87,8 @@ REQUESTS = {
     TrainJobParams,
     TidyParams,
     TrainOcrParams,
+    DeviceCreate,
+    DeviceEnable,
 }
 
 

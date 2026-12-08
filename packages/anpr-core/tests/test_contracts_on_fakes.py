@@ -1,12 +1,16 @@
 """The in-memory fakes must satisfy the same contracts as the real adapters."""
 
 from anpr_core.contracts import (
+    check_edge_device_repository,
+    check_edge_event_repository,
     check_job_repository,
     check_model_repository,
     check_object_store,
     check_record_repository,
 )
 from anpr_core.fakes import (
+    MemoryEdgeDeviceRepository,
+    MemoryEdgeEventRepository,
     MemoryJobRepository,
     MemoryModelRepository,
     MemoryObjectStore,
@@ -28,3 +32,11 @@ def test_model_repository_fake() -> None:
 
 def test_job_repository_fake() -> None:
     check_job_repository(MemoryJobRepository())
+
+
+def test_edge_device_repository_fake() -> None:
+    check_edge_device_repository(MemoryEdgeDeviceRepository())
+
+
+def test_edge_event_repository_fake() -> None:
+    check_edge_event_repository(MemoryEdgeEventRepository())

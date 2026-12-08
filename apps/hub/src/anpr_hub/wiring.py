@@ -11,10 +11,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from anpr_core.jobs import JobRecord
-from anpr_gcp.clients import create_repositories, create_url_signer
+from anpr_gcp.clients import (
+    create_edge_repositories,
+    create_object_store,
+    create_repositories,
+    create_url_signer,
+)
 from anpr_gcp.compute import VmLauncher, vm_exists
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.edge_api import EdgeService
 from anpr_hub.web import create_app, make_handler
 from flask import Request as FlaskRequest
 from flask import Response as FlaskResponse
@@ -56,17 +62,30 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     def launch(job: JobRecord) -> str:
         return launch_with_fallback(launcher, job.id, worker_for(job.kind, worker))
 
+    signer = create_url_signer(project, account, access_token)
+    devices, events = create_edge_repositories(project, database)
+    clock = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    edge = EdgeService(
+        devices=devices,
+        events=events,
+        store=create_object_store(project),
+        upload_signer=signer,
+        url_signer=signer,
+        bucket=bucket,
+        clock=clock,
+    )
     hub = Hub(
         HubDeps(
             records=records,
             models=models,
             jobs=jobs,
-            signer=create_url_signer(project, account, access_token),
+            signer=signer,
             launch=launch,
             vm_exists=worker_vm_exists,
-            clock=lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            clock=clock,
             new_id=lambda: uuid.uuid4().hex[:12],
             token=os.environ["ANPR_API_TOKEN"],
+            edge=edge,
         )
     )
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))

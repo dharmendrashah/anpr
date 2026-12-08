@@ -106,8 +106,13 @@ class FakeCollection(FakeQuery):
 
     def where(self, *, filter: object) -> FakeQuery:
         assert isinstance(filter, FakeFilter)
-        assert filter.operator == "=="
-        kept = {k: d for k, d in self._docs.items() if d.get(filter.field) == filter.value}
+        assert filter.operator in ("==", ">=")
+        if filter.operator == "==":
+            kept = {k: d for k, d in self._docs.items() if d.get(filter.field) == filter.value}
+        else:
+            kept = {
+                k: d for k, d in self._docs.items() if str(d.get(filter.field, "")) >= filter.value
+            }
         return FakeQuery(kept, self._timeouts)
 
 

@@ -6,9 +6,17 @@ logic be tested with fakes and still trust it in the cloud.
 
 from __future__ import annotations
 
+from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelRecord, ModelStatus
-from anpr_core.ports import JobRepository, ModelRepository, ObjectStore, RecordRepository
+from anpr_core.ports import (
+    EdgeDeviceRepository,
+    EdgeEventRepository,
+    JobRepository,
+    ModelRepository,
+    ObjectStore,
+    RecordRepository,
+)
 from anpr_core.records import ImageRecord, ReviewStatus
 
 
@@ -107,3 +115,51 @@ def check_job_repository(repo: JobRepository) -> None:
     running = repo.get("new")
     assert running is not None
     assert running.status is JobStatus.RUNNING
+
+
+def check_edge_device_repository(repo: EdgeDeviceRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("missing") is None
+    assert repo.get_by_token_hash("nothing") is None
+    for name, digest in (("b-gate", "hash-b"), ("a-gate", "hash-a")):
+        repo.save(EdgeDevice(id=name, gate=name.upper(), created_at="t", token_hash=digest))
+    assert [d.id for d in repo.list()] == ["a-gate", "b-gate"]
+    found = repo.get_by_token_hash("hash-b")
+    assert found is not None
+    assert found.id == "b-gate"
+    repo.save(found.model_copy(update={"last_seen_at": "2026-12-09T10:00:00Z", "queue_depth": 3}))
+    updated = repo.get("b-gate")
+    assert updated is not None
+    assert (updated.last_seen_at, updated.queue_depth) == ("2026-12-09T10:00:00Z", 3)
+    assert len(repo.list()) == 2  # saving again replaces
+
+
+def _event(event_id: str, captured_at: str) -> EdgeEvent:
+    return EdgeEvent(
+        id=event_id,
+        device_id="d",
+        gate="G1",
+        camera_id="cam",
+        captured_at=captured_at,
+        decision=EdgeDecision.READ,
+        digits="1871",
+        ocr_confidence=0.95,
+    )
+
+
+def check_edge_event_repository(repo: EdgeEventRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("missing") is None
+    assert repo.list_since("2000-01-01T00:00:00Z") == []
+    repo.save(_event("old", "2026-12-01T10:00:00Z"))
+    repo.save(_event("new", "2026-12-09T10:00:00Z"))
+    repo.save(_event("mid", "2026-12-05T10:00:00Z"))
+    assert [e.id for e in repo.list_since("2026-12-04T00:00:00Z")] == ["new", "mid"]  # newest first
+    assert len(repo.list_since("2026-01-01T00:00:00Z")) == 3
+    stored = repo.get("mid")
+    assert stored is not None
+    repo.save(stored.model_copy(update={"image_uploaded": True}))  # saving again replaces
+    again = repo.get("mid")
+    assert again is not None
+    assert again.image_uploaded is True
+    assert len(repo.list_since("2026-01-01T00:00:00Z")) == 3

@@ -32,6 +32,7 @@ from anpr_core.splits import choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
+from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
@@ -180,6 +181,7 @@ class HubDeps:
     clock: Callable[[], str]
     new_id: Callable[[], str]
     token: str
+    edge: EdgeService | None = None
 
 
 Handler = Callable[..., Response]
@@ -192,26 +194,28 @@ class Hub:
         if len(deps.token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
         self._deps = deps
-        self._routes: list[tuple[str, re.Pattern[str], Handler, bool]] = [
-            ("GET", re.compile(r"/api/health"), self._health, False),
-            ("GET", re.compile(r"/api/stats"), self._stats, True),
-            ("GET", re.compile(r"/api/images"), self._list_images, True),
-            ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, True),
-            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, True),
-            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, True),
-            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/reopen"), self._reopen, True),
-            ("POST", re.compile(r"/api/golden/sample"), self._sample_golden, True),
-            ("GET", re.compile(r"/api/jobs"), self._list_jobs, True),
-            ("POST", re.compile(r"/api/jobs"), self._create_job, True),
-            ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, True),
-            ("GET", re.compile(r"/api/models"), self._list_models, True),
+        self._routes: list[tuple[str, re.Pattern[str], Handler, str]] = [
+            ("GET", re.compile(r"/api/health"), self._health, "none"),
+            ("GET", re.compile(r"/api/stats"), self._stats, "admin"),
+            ("GET", re.compile(r"/api/images"), self._list_images, "admin"),
+            ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, "admin"),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, "admin"),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, "admin"),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/reopen"), self._reopen, "admin"),
+            ("POST", re.compile(r"/api/golden/sample"), self._sample_golden, "admin"),
+            ("GET", re.compile(r"/api/jobs"), self._list_jobs, "admin"),
+            ("POST", re.compile(r"/api/jobs"), self._create_job, "admin"),
+            ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, "admin"),
+            ("GET", re.compile(r"/api/models"), self._list_models, "admin"),
             (
                 "POST",
                 re.compile(rf"/api/models/(?P<model_id>{_ID})/promote"),
                 self._promote,
-                True,
+                "admin",
             ),
         ]
+        if deps.edge is not None:
+            self._routes += deps.edge.routes()
 
     def handle(self, request: Request) -> Response:
         try:
@@ -224,16 +228,20 @@ class Hub:
 
     def _dispatch(self, request: Request) -> Response:
         path_matched = False
-        for method, pattern, handler, needs_auth in self._routes:
+        for method, pattern, handler, auth in self._routes:
             match = pattern.fullmatch(request.path)
             if match is None:
                 continue
             path_matched = True
             if method != request.method:
                 continue
-            if needs_auth:
+            arguments: dict[str, object] = dict(match.groupdict())
+            if auth == "admin":
                 self._require_token(request.headers)
-            return handler(request, **match.groupdict())
+            elif auth == "device":
+                assert self._deps.edge is not None  # device routes exist only with the service
+                arguments["device"] = self._deps.edge.authenticate(request.headers)
+            return handler(request, **arguments)
         if path_matched:
             raise HttpError(405, "method not allowed")
         raise HttpError(404, "not found")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -67,6 +68,43 @@ class MemoryJobRepository:
 
     def save(self, record: JobRecord) -> None:
         self._jobs[record.id] = record
+
+
+class MemoryEdgeDeviceRepository:
+    def __init__(self) -> None:
+        self._devices: dict[str, EdgeDevice] = {}
+
+    def get(self, device_id: str) -> EdgeDevice | None:
+        return self._devices.get(device_id)
+
+    def get_by_token_hash(self, token_hash: str) -> EdgeDevice | None:
+        return next((d for d in self._devices.values() if d.token_hash == token_hash), None)
+
+    def list(self) -> list[EdgeDevice]:
+        return sorted(self._devices.values(), key=lambda d: d.id)
+
+    def save(self, device: EdgeDevice) -> None:
+        self._devices[device.id] = device
+
+
+class MemoryEdgeEventRepository:
+    def __init__(self) -> None:
+        self._events: dict[str, EdgeEvent] = {}
+
+    def get(self, event_id: str) -> EdgeEvent | None:
+        return self._events.get(event_id)
+
+    def save(self, event: EdgeEvent) -> None:
+        self._events[event.id] = event
+
+    def list_since(self, since: str) -> list[EdgeEvent]:
+        found = [e for e in self._events.values() if e.captured_at >= since]
+        return sorted(found, key=lambda e: (e.captured_at, e.id), reverse=True)
+
+
+class FakeUploadSigner:
+    def sign_upload(self, uri: str, content_type: str) -> str:
+        return f"https://upload.example/{uri.removeprefix('gs://')}?type={content_type}"
 
 
 class FakeUrlSigner:

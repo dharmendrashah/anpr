@@ -7,6 +7,8 @@ from collections.abc import Callable
 
 from anpr_gcp.firestore import (
     FieldFilterFactory,
+    FirestoreEdgeDeviceRepository,
+    FirestoreEdgeEventRepository,
     FirestoreJobRepository,
     FirestoreModelRepository,
     FirestoreRecordRepository,
@@ -47,4 +49,16 @@ def create_repositories(
         FirestoreRecordRepository(client, field_filter),
         FirestoreModelRepository(client, field_filter),
         FirestoreJobRepository(client, field_filter),
+    )
+
+
+def create_edge_repositories(
+    project: str, database: str, credentials: object | None = None
+) -> tuple[FirestoreEdgeDeviceRepository, FirestoreEdgeEventRepository]:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    field_filter = _field_filter()
+    return (
+        FirestoreEdgeDeviceRepository(client, field_filter),
+        FirestoreEdgeEventRepository(client, field_filter),
     )

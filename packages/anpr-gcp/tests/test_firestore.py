@@ -1,5 +1,7 @@
 import pytest
 from anpr_core.contracts import (
+    check_edge_device_repository,
+    check_edge_event_repository,
     check_job_repository,
     check_model_repository,
     check_record_repository,
@@ -7,6 +9,8 @@ from anpr_core.contracts import (
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.firestore import (
     TIMEOUT_SECONDS,
+    FirestoreEdgeDeviceRepository,
+    FirestoreEdgeEventRepository,
     FirestoreJobRepository,
     FirestoreModelRepository,
     FirestoreRecordRepository,
@@ -65,3 +69,19 @@ def test_a_corrupt_document_fails_loudly_instead_of_being_ignored() -> None:
     client.collection("images").document("bad").set({"id": "bad"}, timeout=1.0)
     with pytest.raises(ValueError, match="validation error"):
         FirestoreRecordRepository(client, tuple_filter).get("bad")
+
+
+def test_edge_device_repository_meets_the_contract() -> None:
+    check_edge_device_repository(FirestoreEdgeDeviceRepository(FakeFirestoreClient(), tuple_filter))
+
+
+def test_edge_event_repository_meets_the_contract() -> None:
+    check_edge_event_repository(FirestoreEdgeEventRepository(FakeFirestoreClient(), tuple_filter))
+
+
+def test_edge_records_live_in_their_own_collections_without_secrets_in_clear() -> None:
+    client = FakeFirestoreClient()
+    check_edge_device_repository(FirestoreEdgeDeviceRepository(client, tuple_filter))
+    stored = client.data["edge_devices"]["a-gate"]
+    assert stored["token_hash"] == "hash-a"
+    assert "token" not in stored  # only the hash is ever written

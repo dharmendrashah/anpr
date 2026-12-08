@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
@@ -48,6 +49,32 @@ class JobRepository(Protocol):
     def list(self) -> list[JobRecord]: ...
 
     def save(self, record: JobRecord) -> None: ...
+
+
+class EdgeDeviceRepository(Protocol):
+    def get(self, device_id: str) -> EdgeDevice | None: ...
+
+    def get_by_token_hash(self, token_hash: str) -> EdgeDevice | None: ...
+
+    def list(self) -> list[EdgeDevice]: ...
+
+    def save(self, device: EdgeDevice) -> None: ...
+
+
+class EdgeEventRepository(Protocol):
+    def get(self, event_id: str) -> EdgeEvent | None: ...
+
+    def save(self, event: EdgeEvent) -> None: ...
+
+    def list_since(self, since: str) -> list[EdgeEvent]:
+        """Events captured at or after `since` (ISO 8601), newest first."""
+        ...
+
+
+class UploadSigner(Protocol):
+    """Makes a short-lived link a device can send one file to."""
+
+    def sign_upload(self, uri: str, content_type: str) -> str: ...
 
 
 class UrlSigner(Protocol):

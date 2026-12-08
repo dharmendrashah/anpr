@@ -2,6 +2,11 @@
 
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EdgeDecision".
+ */
+export type EdgeDecision = "read" | "held" | "no_plate";
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
 export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "tidy";
@@ -27,6 +32,12 @@ export type ModelStatus = "candidate" | "champion" | "retired";
 export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
 
 export interface ApiContract {
+  DeviceCreate: DeviceCreate;
+  DeviceCreated: DeviceCreated;
+  DeviceEnable: DeviceEnable;
+  DevicePage: DevicePage;
+  EdgeStats: EdgeStats;
+  EventPage: EventPage;
   GoldenBody: GoldenBody;
   GoldenSampleBody: GoldenSampleBody;
   GoldenSampleResult: GoldenSampleResult;
@@ -46,6 +57,152 @@ export interface ApiContract {
   TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceCreate".
+ */
+export interface DeviceCreate {
+  gate: string;
+  id: string;
+  name?: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceCreated".
+ */
+export interface DeviceCreated {
+  device: DeviceView;
+  token: string;
+}
+/**
+ * A device as the dashboard sees it. The token hash is never shown.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceView".
+ */
+export interface DeviceView {
+  camera_status: {
+    [k: string]: string;
+  };
+  created_at: string;
+  enabled: boolean;
+  gate: string;
+  id: string;
+  last_seen_at: string | null;
+  models: {
+    [k: string]: string;
+  };
+  name: string;
+  online: boolean;
+  queue_depth: number | null;
+  software_version: string | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceEnable".
+ */
+export interface DeviceEnable {
+  enabled: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DevicePage".
+ */
+export interface DevicePage {
+  items: DeviceView[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EdgeStats".
+ */
+export interface EdgeStats {
+  by_decision: {
+    [k: string]: number;
+  };
+  devices: DeviceStats[];
+  events: number;
+  hours: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceStats".
+ */
+export interface DeviceStats {
+  device_id: string;
+  events: number;
+  gate: string;
+  held: number;
+  last_seen_at: string | null;
+  mean_latency_ms: number | null;
+  mean_ocr_confidence: number | null;
+  no_plate: number;
+  online: boolean;
+  read: number;
+  shaky_reads: number;
+  unsent_pictures: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EventPage".
+ */
+export interface EventPage {
+  items: EventView[];
+  total: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EventView".
+ */
+export interface EventView {
+  agreeing_frames: number;
+  camera_id: string;
+  captured_at: string;
+  decision: EdgeDecision;
+  detections: Annotation[];
+  device_id: string;
+  digits: string | null;
+  frames_seen: number;
+  gate: string;
+  id: string;
+  image_uploaded: boolean;
+  image_uri: string | null;
+  image_url: string | null;
+  latency_ms: number | null;
+  letters: string | null;
+  models: {
+    [k: string]: string;
+  };
+  ocr_confidence: number | null;
+  other_vehicles: number;
+  plate_sharpness: number | null;
+  received_at: string | null;
+  software_version: string;
+  vehicle_area: number | null;
+}
+/**
+ * A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Annotation".
+ */
+export interface Annotation {
+  box: Box;
+  class_id: number;
+  confidence: number | null;
+  origin: "ai" | "human";
+}
+/**
+ * A box inside an image. Coordinates are fractions of the image width and height.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Box".
+ */
+export interface Box {
+  cx: number;
+  cy: number;
+  h: number;
+  w: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -100,30 +257,6 @@ export interface ImageView {
   uri: string;
   url: string;
   width: number;
-}
-/**
- * A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Annotation".
- */
-export interface Annotation {
-  box: Box;
-  class_id: number;
-  confidence: number | null;
-  origin: "ai" | "human";
-}
-/**
- * A box inside an image. Coordinates are fractions of the image width and height.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Box".
- */
-export interface Box {
-  cx: number;
-  cy: number;
-  h: number;
-  w: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

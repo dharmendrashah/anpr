@@ -20,6 +20,7 @@ class _SignableBlob(Protocol):
         method: str,
         service_account_email: str,
         access_token: str,
+        content_type: str | None = None,
     ) -> str: ...
 
 
@@ -29,6 +30,9 @@ class _Bucket(Protocol):
 
 class SigningClient(Protocol):
     def bucket(self, bucket_name: str) -> _Bucket: ...
+
+
+UPLOAD_LIFETIME = timedelta(minutes=15)
 
 
 class GcsUrlSigner:
@@ -55,5 +59,21 @@ class GcsUrlSigner:
                 method="GET",
                 service_account_email=self._email,
                 access_token=self._access_token(),
+            )
+        )
+
+    def sign_upload(self, uri: str, content_type: str) -> str:
+        """A link that accepts one PUT of this exact content type, and nothing else."""
+        bucket, name = split_uri(uri)
+        return (
+            self._client.bucket(bucket)
+            .blob(name)
+            .generate_signed_url(
+                version="v4",
+                expiration=UPLOAD_LIFETIME,
+                method="PUT",
+                service_account_email=self._email,
+                access_token=self._access_token(),
+                content_type=content_type,
             )
         )

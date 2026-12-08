@@ -116,6 +116,470 @@
       ],
       "type": "object"
     },
+    "DeviceCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "gate": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "gate"
+      ],
+      "type": "object"
+    },
+    "DeviceCreated": {
+      "properties": {
+        "device": {
+          "$ref": "#/$defs/DeviceView"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "device",
+        "token"
+      ],
+      "type": "object"
+    },
+    "DeviceEnable": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "DevicePage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DeviceView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "DeviceStats": {
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "events": {
+          "type": "integer"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "held": {
+          "type": "integer"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_ocr_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "no_plate": {
+          "type": "integer"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "read": {
+          "type": "integer"
+        },
+        "shaky_reads": {
+          "type": "integer"
+        },
+        "unsent_pictures": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "device_id",
+        "events",
+        "gate",
+        "held",
+        "last_seen_at",
+        "mean_latency_ms",
+        "mean_ocr_confidence",
+        "no_plate",
+        "online",
+        "read",
+        "shaky_reads",
+        "unsent_pictures"
+      ],
+      "type": "object"
+    },
+    "DeviceView": {
+      "description": "A device as the dashboard sees it. The token hash is never shown.",
+      "properties": {
+        "camera_status": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "queue_depth": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "software_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "camera_status",
+        "created_at",
+        "enabled",
+        "gate",
+        "id",
+        "last_seen_at",
+        "models",
+        "name",
+        "online",
+        "queue_depth",
+        "software_version"
+      ],
+      "type": "object"
+    },
+    "EdgeDecision": {
+      "enum": [
+        "read",
+        "held",
+        "no_plate"
+      ],
+      "type": "string"
+    },
+    "EdgeStats": {
+      "properties": {
+        "by_decision": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/DeviceStats"
+          },
+          "type": "array"
+        },
+        "events": {
+          "type": "integer"
+        },
+        "hours": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "by_decision",
+        "devices",
+        "events",
+        "hours"
+      ],
+      "type": "object"
+    },
+    "EventPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/EventView"
+          },
+          "type": "array"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "items",
+        "total"
+      ],
+      "type": "object"
+    },
+    "EventView": {
+      "properties": {
+        "agreeing_frames": {
+          "default": 1,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "camera_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "captured_at": {
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/EdgeDecision"
+        },
+        "detections": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "frames_seen": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "image_uploaded": {
+          "default": false,
+          "type": "boolean"
+        },
+        "image_uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "letters": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "ocr_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "other_vehicles": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "plate_sharpness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "received_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "software_version": {
+          "default": "",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "vehicle_area": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "agreeing_frames",
+        "camera_id",
+        "captured_at",
+        "decision",
+        "detections",
+        "device_id",
+        "digits",
+        "frames_seen",
+        "gate",
+        "id",
+        "image_uploaded",
+        "image_uri",
+        "image_url",
+        "latency_ms",
+        "letters",
+        "models",
+        "ocr_confidence",
+        "other_vehicles",
+        "plate_sharpness",
+        "received_at",
+        "software_version",
+        "vehicle_area"
+      ],
+      "type": "object"
+    },
     "GoldenBody": {
       "additionalProperties": false,
       "properties": {
@@ -1008,6 +1472,24 @@
   },
   "additionalProperties": false,
   "properties": {
+    "DeviceCreate": {
+      "$ref": "#/$defs/DeviceCreate"
+    },
+    "DeviceCreated": {
+      "$ref": "#/$defs/DeviceCreated"
+    },
+    "DeviceEnable": {
+      "$ref": "#/$defs/DeviceEnable"
+    },
+    "DevicePage": {
+      "$ref": "#/$defs/DevicePage"
+    },
+    "EdgeStats": {
+      "$ref": "#/$defs/EdgeStats"
+    },
+    "EventPage": {
+      "$ref": "#/$defs/EventPage"
+    },
     "GoldenBody": {
       "$ref": "#/$defs/GoldenBody"
     },
@@ -1085,7 +1567,13 @@
     "PrelabelParams",
     "TrainJobParams",
     "TidyParams",
-    "TrainOcrParams"
+    "TrainOcrParams",
+    "DeviceCreate",
+    "DeviceCreated",
+    "DeviceEnable",
+    "DevicePage",
+    "EventPage",
+    "EdgeStats"
   ],
   "title": "ApiContract",
   "type": "object",

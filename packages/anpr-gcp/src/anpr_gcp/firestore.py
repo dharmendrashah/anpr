@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Generic, Protocol, TypeVar
 
+from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -73,10 +74,12 @@ class _Documents(Generic[T]):
             record.model_dump(mode="json"), timeout=TIMEOUT_SECONDS
         )
 
-    def stream(self, field: str | None = None, value: str | None = None) -> list[T]:
+    def stream(
+        self, field: str | None = None, value: str | None = None, operator: str = "=="
+    ) -> list[T]:
         query: _Query = self._collection
         if field is not None and value is not None:
-            query = self._collection.where(filter=self._field_filter(field, "==", value))
+            query = self._collection.where(filter=self._field_filter(field, operator, value))
         records: list[T] = []
         for snapshot in query.stream(timeout=TIMEOUT_SECONDS):
             data = snapshot.to_dict()
@@ -133,3 +136,40 @@ class FirestoreJobRepository:
 
     def save(self, record: JobRecord) -> None:
         self._docs.save(record.id, record)
+
+
+class FirestoreEdgeDeviceRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "edge_devices"
+    ) -> None:
+        self._docs = _Documents(client, name, EdgeDevice, field_filter)
+
+    def get(self, device_id: str) -> EdgeDevice | None:
+        return self._docs.get(device_id)
+
+    def get_by_token_hash(self, token_hash: str) -> EdgeDevice | None:
+        found = self._docs.stream("token_hash", token_hash)
+        return found[0] if found else None
+
+    def list(self) -> list[EdgeDevice]:
+        return sorted(self._docs.stream(), key=lambda device: device.id)
+
+    def save(self, device: EdgeDevice) -> None:
+        self._docs.save(device.id, device)
+
+
+class FirestoreEdgeEventRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "edge_events"
+    ) -> None:
+        self._docs = _Documents(client, name, EdgeEvent, field_filter)
+
+    def get(self, event_id: str) -> EdgeEvent | None:
+        return self._docs.get(event_id)
+
+    def save(self, event: EdgeEvent) -> None:
+        self._docs.save(event.id, event)
+
+    def list_since(self, since: str) -> list[EdgeEvent]:
+        found = self._docs.stream("captured_at", since, ">=")
+        return sorted(found, key=lambda event: (event.captured_at, event.id), reverse=True)

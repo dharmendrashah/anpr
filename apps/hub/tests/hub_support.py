@@ -3,13 +3,18 @@
 from dataclasses import dataclass, field
 
 from anpr_core.fakes import (
+    FakeUploadSigner,
     FakeUrlSigner,
+    MemoryEdgeDeviceRepository,
+    MemoryEdgeEventRepository,
     MemoryJobRepository,
     MemoryModelRepository,
+    MemoryObjectStore,
     MemoryRecordRepository,
 )
 from anpr_core.jobs import JobRecord
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 
 TOKEN = "t" * 24
@@ -25,6 +30,9 @@ class World:
     launched: list[str] = field(default_factory=list)
     launch_error: Exception | None = None
     now: str = NOW
+    devices: MemoryEdgeDeviceRepository = field(default_factory=MemoryEdgeDeviceRepository)
+    events: MemoryEdgeEventRepository = field(default_factory=MemoryEdgeEventRepository)
+    store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
 
@@ -64,6 +72,18 @@ def build_hub(token: str = TOKEN) -> World:
             raise current.check_error
         return job.id not in current.lost
 
+    devices = MemoryEdgeDeviceRepository()
+    events = MemoryEdgeEventRepository()
+    store = MemoryObjectStore()
+    edge = EdgeService(
+        devices=devices,
+        events=events,
+        store=store,
+        upload_signer=FakeUploadSigner(),
+        url_signer=FakeUrlSigner(),
+        bucket="hub",
+        clock=lambda: holder["w"].now,
+    )
     deps = HubDeps(
         records=records,
         models=models,
@@ -74,7 +94,8 @@ def build_hub(token: str = TOKEN) -> World:
         clock=lambda: holder["w"].now,
         new_id=new_id,
         token=token,
+        edge=edge,
     )
-    created = World(Hub(deps), records, models, jobs)
+    created = World(Hub(deps), records, models, jobs, devices=devices, events=events, store=store)
     holder["w"] = created
     return created
