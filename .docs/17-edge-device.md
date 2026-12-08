@@ -85,13 +85,17 @@ On a plain computer (bench, laptop) use the CPU image: `docker compose --profile
 Verified: all logic is unit tested (98 to 100% coverage of the edge code) with fakes for
 detectors, reader, hub and network; the hub endpoints are tested; the real models were run on
 real gate photos on a laptop CPU (about 60 ms a frame); the package installs and starts from
-only its declared dependencies.
+only its declared dependencies. **Against the live hub** (a bench device, since deleted): register,
+heartbeat, three vehicle reports, signed picture upload and confirm all worked, the stored events
+carried the gate from the device's login, and the pictures landed under `images/edge/`.
 
 **Not yet verified**: the Jetson image build and run (needs the device or an arm64 build), a real
-RTSP camera, the GPU path, and the live hub with a real device token. Run steps 1 to 6 on the bench
-device first. Models are copied by hand; the device does not yet download champions itself.
+RTSP camera, and the GPU path. Run steps 1 to 6 on the bench device first. Models are copied by hand; the device does not yet download champions itself.
 
 ## Known gaps
+
+- The Gates page lists and counts events by their **capture time**, at most 14 days back. Photos
+  replayed from long ago (a bench replay) are stored but do not show there.
 
 - Letters are not read on the device (the old letter reader is only about 23% right).
 - Backend verification and the hand-over to the hardware controller are not part of this service.

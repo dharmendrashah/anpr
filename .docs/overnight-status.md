@@ -101,7 +101,8 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Hub: edge endpoints are live (`apps/hub/src/anpr_hub/edge_api.py`): per-device token (only a hash is stored), heartbeat, idempotent event ingest, signed picture upload plus confirm, statistics, and the dashboard **Gates** page.
 - Device: `apps/edge` (document 17). Pipeline, pass voting, disk queue, hub client with retry, service and CLI are tested; container files are `apps/edge/Dockerfile` (Jetson), `Dockerfile.cpu`, `compose.edge.yml`, `config.example.json`.
 - Smoke test on 14 real gate photos with the old models on a laptop CPU: 9 vehicle passes, about 60 ms a frame. It found a real bug (L30, passes merged across a long gap), fixed with a regression test.
-- **Not verified**: the Jetson image build and run, a real RTSP camera, the live hub with a real device token. Models are copied onto the device by hand.
+- Live hub check with a bench device (deleted afterwards): register, heartbeat, 3 reports, picture upload and confirm all worked.
+- **Not verified**: the Jetson image build and run, a real RTSP camera, the GPU path. Models are copied onto the device by hand.
 - Gaps: letters are not read on the device; backend verification and the controller hand-over are outside this service.
 
 ## Open questions for the human
