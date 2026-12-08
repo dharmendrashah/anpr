@@ -9,7 +9,13 @@ import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from anpr_edge.config import ConfigError, EdgeConfig, load_config, read_token
+from anpr_edge.config import (
+    ConfigError,
+    EdgeConfig,
+    load_config,
+    read_backend_token,
+    read_token,
+)
 from anpr_edge.service import Service
 
 logger = logging.getLogger(__name__)
@@ -32,6 +38,8 @@ def main(
     try:
         config = load_config(args.config)
         read_token(config)
+        if config.verification is not None:
+            read_backend_token(config.verification)
     except ConfigError as error:
         logger.error("%s", error)
         return 2

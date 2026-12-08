@@ -2,7 +2,7 @@ import pytest
 from anpr_core.front_rules import PLATE, TRUCK_FRONT
 from anpr_core.labels import Annotation
 from anpr_edge.pipeline import FramePipeline
-from anpr_edge.types import Frame, PlateRead
+from anpr_edge.types import Frame, PlateRead, StageTimes
 from edge_support import (
     FAR_TRUCK,
     ITS_PLATE,
@@ -42,7 +42,8 @@ def test_a_vehicle_front_with_its_plate_is_read() -> None:
     assert observation.vehicle_area == pytest.approx(0.25)
     assert observation.other_vehicles == 0
     assert observation.plate_sharpness is not None
-    assert observation.processing_ms == 25
+    assert observation.stages == StageTimes(vehicle_ms=25, plate_ms=25, ocr_ms=25)
+    assert observation.processing_ms == 125  # five ticks of the fake clock, 25 ms each
 
 
 def test_only_the_vehicle_nearest_the_camera_counts() -> None:
@@ -112,3 +113,23 @@ def test_a_frame_scores_higher_for_a_confident_read_of_a_sharp_plate() -> None:
     unread = _pipeline([NEAR_TRUCK], [ITS_PLATE], FakeReader(None)).observe(frame())
     assert good is not None and weak is not None and unread is not None  # noqa: PT018
     assert good.score > weak.score > unread.score
+
+
+def test_the_reading_step_is_not_timed_when_there_was_no_plate_to_read() -> None:
+    observation = _pipeline([NEAR_TRUCK], []).observe(frame())
+    assert observation is not None
+    assert observation.stages == StageTimes(vehicle_ms=25, plate_ms=25, ocr_ms=None)
+    assert observation.processing_ms == 75
+
+
+def test_the_reading_step_is_timed_even_when_the_reader_finds_nothing() -> None:
+    observation = _pipeline([NEAR_TRUCK], [ITS_PLATE], FakeReader(None)).observe(frame())
+    assert observation is not None
+    assert observation.stages.ocr_ms == 25
+
+
+def test_warming_up_runs_every_model_once_and_reports_nothing() -> None:
+    vehicles, plates, reader = FakeDetector(NEAR_TRUCK), FakeDetector(ITS_PLATE), FakeReader(None)
+    pipeline = FramePipeline(vehicles, plates, reader, timer=FakeTimer())
+    pipeline.warm_up()
+    assert (vehicles.calls, plates.calls, reader.calls) == (1, 1, 1)

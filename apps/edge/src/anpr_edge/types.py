@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from anpr_core.edge import EdgeDecision
@@ -25,6 +25,15 @@ class PlateRead:
 
 
 @dataclass(frozen=True)
+class StageTimes:
+    """Milliseconds each step took for one frame. None: the step did not run."""
+
+    vehicle_ms: int | None = None
+    plate_ms: int | None = None
+    ocr_ms: int | None = None
+
+
+@dataclass(frozen=True)
 class Observation:
     """What one frame showed: the nearest vehicle front, its plate and what was read from it."""
 
@@ -38,6 +47,7 @@ class Observation:
     read: PlateRead | None
     plate_sharpness: float | None
     processing_ms: int
+    stages: StageTimes = field(default_factory=StageTimes)
 
     @property
     def score(self) -> float:
@@ -65,3 +75,4 @@ class Judgement:
     other_vehicles: int
     latency_ms: int
     image: Image.Image
+    stages: StageTimes = field(default_factory=StageTimes)

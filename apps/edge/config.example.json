@@ -6,7 +6,8 @@
       "id": "wb1-left",
       "kind": "rtsp",
       "source": "rtsp://USER:PASSWORD@CAMERA_IP:554/STREAM_PATH",
-      "frame_stride": 5
+      "frame_stride": 5,
+      "bound": "inbound"
     }
   ],
   "models": {
@@ -17,5 +18,10 @@
   "device": "auto",
   "read_confidence": 0.85,
   "spool_dir": "/var/lib/anpr-edge/spool",
-  "max_spool_mb": 2048
+  "max_spool_mb": 2048,
+  "verification": {
+    "url": "https://BACKEND_HOST/api/tms/camera/vehicle-details",
+    "weighbridge": "WB01",
+    "timeout_seconds": 5
+  }
 }

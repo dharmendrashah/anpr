@@ -89,3 +89,44 @@ def test_confidences_and_areas_must_be_fractions() -> None:
         _event(vehicle_area=-0.1)
     with pytest.raises(ValidationError):
         _event(frames_seen=0)
+
+
+def test_timings_and_verification_travel_with_the_event_and_survive_a_round_trip() -> None:
+    from anpr_core.edge import Timings, Verification, VerificationStatus
+
+    timings = Timings(vehicle_ms=40, plate_ms=25, ocr_ms=12, backend_ms=180, total_ms=257)
+    verification = Verification(
+        status=VerificationStatus.VERIFIED,
+        queried="1871",
+        match_type="ALL_DIGITS",
+        matched_value="1871",
+        http_status=200,
+    )
+    event = _event(timings=timings, verification=verification)
+    again = EdgeEvent.model_validate_json(event.model_dump_json())
+    assert again.timings == timings
+    assert again.verification == verification
+
+
+def test_an_event_without_timings_or_verification_is_still_valid() -> None:
+    event = _event()
+    assert (event.timings, event.verification) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"vehicle_ms": -1}, {"total_ms": 9_999_999}, {"surprise": 1}],
+)
+def test_timings_that_make_no_sense_are_refused(bad: dict[str, int]) -> None:
+    from anpr_core.edge import Timings
+
+    with pytest.raises(ValidationError):
+        Timings(**bad)
+
+
+@pytest.mark.parametrize("bad", [{"status": "maybe"}, {"status": "verified", "http_status": 99}])
+def test_a_verification_that_makes_no_sense_is_refused(bad: dict[str, object]) -> None:
+    from anpr_core.edge import Verification
+
+    with pytest.raises(ValidationError):
+        Verification(**bad)

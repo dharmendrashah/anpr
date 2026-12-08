@@ -99,7 +99,7 @@ def test_a_judgement_becomes_the_event_the_hub_validates() -> None:
         _judgement(),
         models={"plate": "plate-abc"},
         software_version="0.1.0",
-        new_id=lambda: "evt-1",
+        event_id="evt-1",
         jpeg_quality=80,
     )
     assert (event.id, event.camera_id, event.decision) == ("evt-1", "cam-1", EdgeDecision.READ)
@@ -115,7 +115,7 @@ def test_a_vehicle_filling_the_frame_does_not_break_the_area_limit() -> None:
         _judgement(vehicle_area=1.0000001),
         models={},
         software_version="0.1.0",
-        new_id=lambda: "e",
+        event_id="e",
         jpeg_quality=80,
     )
     assert event.vehicle_area == 1.0
@@ -156,3 +156,36 @@ def test_the_device_names_a_model_exactly_as_the_hub_registry_does(tmp_path: Pat
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"w" * 3_000_000 + b"tail")  # larger than the hashing chunk
     assert model_id("truck_front", weights) == _model_id("truck_front", weights.read_bytes())
+
+
+def test_backend_verification_is_off_unless_configured_and_needs_its_own_token(
+    tmp_path: Path,
+) -> None:
+    from anpr_edge.config import read_backend_token
+
+    assert load_config(_write(tmp_path)).verification is None
+    verification = {"url": "https://backend.example/v", "weighbridge": "WB01"}
+    config = load_config(_write(tmp_path, verification=verification))
+    assert config.verification is not None
+    assert config.verification.timeout_seconds == 5.0
+    assert read_backend_token(config.verification, {"ANPR_BACKEND_TOKEN": "b" * 30}) == "b" * 30
+    for environ in ({}, {"ANPR_BACKEND_TOKEN": "short"}):
+        with pytest.raises(ConfigError, match="ANPR_BACKEND_TOKEN"):
+            read_backend_token(config.verification, environ)
+    for bad in (
+        {"url": "ftp://x", "weighbridge": "w"},
+        {"url": "https://x"},
+        {**verification, "timeout_seconds": 0},
+        {**verification, "token": "inline-secret"},
+    ):
+        with pytest.raises(ConfigError, match="has problems"):
+            load_config(_write(tmp_path, verification=bad))
+
+
+def test_a_camera_direction_is_inbound_unless_set(tmp_path: Path) -> None:
+    config = load_config(_write(tmp_path))
+    assert config.cameras[0].bound == "inbound"
+    camera = {"id": "cam-1", "kind": "rtsp", "source": "rtsp://c", "bound": "outbound"}
+    assert load_config(_write(tmp_path, cameras=[camera])).cameras[0].bound == "outbound"
+    with pytest.raises(ConfigError):
+        load_config(_write(tmp_path, cameras=[{**camera, "bound": "sideways"}]))

@@ -14,6 +14,7 @@ from anpr_edge.passes import PassSettings, PassTracker
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.spool import Spool
 from anpr_edge.types import Frame, Judgement
+from anpr_edge.verification import Verifier, verify_judgement
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class GateRunner:
         jpeg_quality: int,
         new_id: Callable[[], str],
         clock: Callable[[], float],
+        verifier: Verifier | None = None,
     ) -> None:
         self._pipeline = pipeline
         self._spool = spool
@@ -41,10 +43,12 @@ class GateRunner:
         self._quality = jpeg_quality
         self._new_id = new_id
         self._clock = clock
+        self._verifier = verifier
         self._trackers = {camera: PassTracker(settings) for camera in camera_ids}
         self._last_frame: dict[str, float | None] = dict.fromkeys(camera_ids)
         self._errors: dict[str, str] = {}
-        self._lock = threading.Lock()  # cameras run in their own threads
+        self._lock = threading.Lock()  # guards the pass trackers: cameras run in their own threads
+        self._spool_lock = threading.Lock()  # a slow backend call must not hold either lock
 
     def process(self, frame: Frame) -> list[str]:
         """Look at one frame. Returns the ids of any events that were queued because of it."""
@@ -60,19 +64,24 @@ class GateRunner:
             return []
         self._errors.pop(frame.camera_id, None)
         with self._lock:
-            if observation is not None:
-                return self._queue(tracker.add(observation))
-            return self._queue(tracker.tick(frame.captured_at))
+            judgement = (
+                tracker.add(observation)
+                if observation is not None
+                else tracker.tick(frame.captured_at)
+            )
+        return self._queue(judgement)
 
     def flush(self, now: datetime) -> list[str]:
         """Close passes whose vehicle has left. Call regularly, in case a camera goes silent."""
         with self._lock:
-            return [i for t in self._trackers.values() for i in self._queue(t.tick(now))]
+            judgements = [t.tick(now) for t in self._trackers.values()]
+        return [i for j in judgements for i in self._queue(j)]
 
     def finish(self) -> list[str]:
         """Report whatever is still pending (the input ended)."""
         with self._lock:
-            return [i for t in self._trackers.values() for i in self._queue(t.finish())]
+            judgements = [t.finish() for t in self._trackers.values()]
+        return [i for j in judgements for i in self._queue(j)]
 
     def heartbeat(self) -> HeartbeatIn:
         now = self._clock()
@@ -96,20 +105,30 @@ class GateRunner:
     def _queue(self, judgement: Judgement | None) -> list[str]:
         if judgement is None:
             return []
+        event_id = self._new_id()
+        verified = verify_judgement(self._verifier, judgement, event_id)  # outside every lock
         event, jpeg = build_event(
             judgement,
+            event_id=event_id,
             models=self._models,
             software_version=self._version,
-            new_id=self._new_id,
             jpeg_quality=self._quality,
+            verified=verified,
         )
-        self._spool.add(event, jpeg)
+        with self._spool_lock:
+            self._spool.add(event, jpeg)
+        timings = event.timings
         logger.info(
-            "pass on %s: %s %s%s (%d frames)",
+            "pass on %s: %s %s%s (%d frames) vehicle %s plate %s ocr %s backend %s total %s ms: %s",
             judgement.camera_id,
             judgement.decision.value,
             judgement.digits or "-",
             f" at {judgement.ocr_confidence:.2f}" if judgement.ocr_confidence is not None else "",
             judgement.frames_seen,
+            *(
+                getattr(timings, name) if timings else None
+                for name in ("vehicle_ms", "plate_ms", "ocr_ms", "backend_ms", "total_ms")
+            ),
+            verified.verification.status.value,
         )
         return [event.id]

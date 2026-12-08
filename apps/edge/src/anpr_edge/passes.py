@@ -126,6 +126,7 @@ class PassTracker:
             other_vehicles=self._others,
             latency_ms=best.processing_ms,
             image=best.frame,
+            stages=best.stages,
         )
 
     def _winner(self) -> tuple[str, float, int] | None:

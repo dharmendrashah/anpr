@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import io
-from collections.abc import Callable
 
-from anpr_core.edge import EventIn
+from anpr_core.edge import EventIn, Timings
 
 from anpr_edge.types import Judgement
+from anpr_edge.verification import VerifyResult
 
 
 def encode_picture(judgement: Judgement, quality: int) -> bytes:
@@ -19,13 +19,14 @@ def encode_picture(judgement: Judgement, quality: int) -> bytes:
 def build_event(
     judgement: Judgement,
     *,
+    event_id: str,
     models: dict[str, str],
     software_version: str,
-    new_id: Callable[[], str],
     jpeg_quality: int,
+    verified: VerifyResult | None = None,
 ) -> tuple[EventIn, bytes]:
     event = EventIn(
-        id=new_id(),
+        id=event_id,
         camera_id=judgement.camera_id,
         captured_at=judgement.captured_at.isoformat(),
         decision=judgement.decision,
@@ -39,7 +40,21 @@ def build_event(
         agreeing_frames=judgement.agreeing_frames,
         other_vehicles=judgement.other_vehicles,
         latency_ms=judgement.latency_ms,
+        timings=_timings(judgement, verified),
+        verification=verified.verification if verified else None,
         models=models,
         software_version=software_version,
     )
     return event, encode_picture(judgement, jpeg_quality)
+
+
+def _timings(judgement: Judgement, verified: VerifyResult | None) -> Timings:
+    stages = judgement.stages
+    backend_ms = verified.elapsed_ms if verified else None
+    return Timings(
+        vehicle_ms=stages.vehicle_ms,
+        plate_ms=stages.plate_ms,
+        ocr_ms=stages.ocr_ms,
+        backend_ms=backend_ms,
+        total_ms=judgement.latency_ms + (backend_ms or 0),
+    )

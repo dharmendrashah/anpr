@@ -406,3 +406,87 @@ def test_a_device_with_no_events_still_appears_with_empty_figures(world: World) 
     _register(world)
     [row] = world.call("GET", "/api/edge/stats").body["devices"]  # type: ignore[index]
     assert (row["events"], row["mean_ocr_confidence"], row["mean_latency_ms"]) == (0, None, None)
+
+
+# --- timings and the backend's verdict --------------------------------------------------------
+
+
+def _timed(
+    event_id: str, total: int, backend: int | None, status: str, **extra: int | None
+) -> dict[str, Any]:
+    timings = {
+        "vehicle_ms": 100,
+        "plate_ms": 60,
+        "ocr_ms": 40,
+        "backend_ms": backend,
+        "total_ms": total,
+    }
+    timings.update(extra)
+    verification: dict[str, Any] = {"status": status, "queried": "1871"}
+    if status == "verified":
+        verification.update(match_type="ALL_DIGITS", matched_value="1871", http_status=200)
+    return _event(event_id, timings=timings, verification=verification)
+
+
+def test_the_timings_and_the_backend_verdict_are_stored_and_shown(world: World) -> None:
+    token = _register(world)
+    sent = _timed("evt-t", 330, 130, "verified")
+    assert _device_call(world, token, "POST", "/api/edge/events", sent).status == 201
+    shown = world.call("GET", "/api/edge/events").body["items"][0]  # type: ignore[index]
+    assert shown["timings"] == sent["timings"]
+    assert shown["verification"]["match_type"] == "ALL_DIGITS"
+    assert shown["verification"]["status"] == "verified"
+
+
+def test_an_event_without_timings_or_a_verdict_still_shows_with_blanks(world: World) -> None:
+    token = _register(world)
+    _device_call(world, token, "POST", "/api/edge/events", _event())
+    shown = world.call("GET", "/api/edge/events").body["items"][0]  # type: ignore[index]
+    assert (shown["timings"], shown["verification"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"timings": {"vehicle_ms": -4}},
+        {"timings": {"total_ms": 99_999_999}},
+        {"timings": {"surprise": 1}},
+        {"verification": {"status": "maybe"}},
+        {"verification": {"status": "verified", "http_status": 7}},
+        {"verification": {"status": "error", "message": "x" * 500}},
+    ],
+)
+def test_nonsense_timings_or_verdicts_are_refused(world: World, changes: dict[str, Any]) -> None:
+    token = _register(world)
+    assert _device_call(world, token, "POST", "/api/edge/events", _event(**changes)).status == 422
+    assert world.events.list_since("2000-01-01T00:00:00Z") == []
+
+
+def test_statistics_average_each_step_only_over_the_events_where_it_ran(world: World) -> None:
+    token = _register(world)
+    spec = [
+        _timed("a", 300, 100, "verified"),
+        _timed("b", 500, 300, "not_found"),
+        _timed("c", 200, None, "skipped", ocr_ms=None),  # nothing read, no backend call
+        _timed("d", 900, 700, "error"),
+        _timed("e", 250, 50, "rejected"),
+        _event("f"),  # an older device that reports no timings at all
+    ]
+    for event in spec:
+        assert _device_call(world, token, "POST", "/api/edge/events", event).status == 201
+    [row] = world.call("GET", "/api/edge/stats").body["devices"]  # type: ignore[index]
+    assert row["events"] == 6
+    assert row["mean_vehicle_ms"] == pytest.approx(100)
+    assert row["mean_ocr_ms"] == pytest.approx(40)  # event c did not read, so it is not averaged
+    assert row["mean_backend_ms"] == pytest.approx((100 + 300 + 700 + 50) / 4)
+    assert row["mean_total_ms"] == pytest.approx((300 + 500 + 200 + 900 + 250) / 5)
+    assert row["slowest_total_ms"] == 900
+    assert (row["verified"], row["not_found"], row["backend_problems"]) == (1, 1, 2)
+
+
+def test_a_device_that_has_reported_no_timings_shows_blanks_not_zeros(world: World) -> None:
+    _register(world)
+    [row] = world.call("GET", "/api/edge/stats").body["devices"]  # type: ignore[index]
+    assert row["mean_total_ms"] is None
+    assert row["slowest_total_ms"] is None
+    assert (row["verified"], row["not_found"], row["backend_problems"]) == (0, 0, 0)

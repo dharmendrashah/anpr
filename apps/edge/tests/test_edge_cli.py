@@ -67,3 +67,26 @@ def test_the_service_exit_code_becomes_the_process_exit_code(
         return StubService(code)  # type: ignore[return-value]
 
     assert main(["--config", str(_config(tmp_path))], build=build) == code
+
+
+def test_a_configured_backend_without_its_token_stops_the_device_before_it_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANPR_EDGE_TOKEN", "t" * 30)
+    monkeypatch.delenv("ANPR_BACKEND_TOKEN", raising=False)
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                **CONFIG,
+                "verification": {"url": "https://backend.example/v", "weighbridge": "WB01"},
+            }
+        )
+    )
+
+    def build(config: EdgeConfig, stop: threading.Event) -> Service:
+        raise AssertionError("must not start")
+
+    assert main(["--config", str(path)], build=build) == 2
+    monkeypatch.setenv("ANPR_BACKEND_TOKEN", "b" * 30)
+    assert main(["--config", str(path), "--check"], build=build) == 0

@@ -27,6 +27,44 @@ class EdgeDecision(str, Enum):
     NO_PLATE = "no_plate"  # a vehicle front was found but no plate on it
 
 
+class VerificationStatus(str, Enum):
+    VERIFIED = "verified"  # the backend found a vehicle for the plate (see `match_type`)
+    NOT_FOUND = "not_found"  # the backend answered, but knows no such vehicle
+    REJECTED = "rejected"  # the backend refused the request itself (for example no digits)
+    ERROR = "error"  # no usable answer: timeout, network, server fault, bad login
+    SKIPPED = "skipped"  # not asked: nothing was read, the read was held, or it is switched off
+
+
+class Timings(BaseModel):
+    """Where the time went for one vehicle, in milliseconds. None means that step did not run.
+
+    `total_ms` is the vehicle-detection, plate-detection and reading time of the best frame plus
+    the backend call. It does not include the seconds spent waiting for the vehicle to leave.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    vehicle_ms: int | None = Field(default=None, ge=0, le=600_000)
+    plate_ms: int | None = Field(default=None, ge=0, le=600_000)
+    ocr_ms: int | None = Field(default=None, ge=0, le=600_000)
+    backend_ms: int | None = Field(default=None, ge=0, le=600_000)
+    total_ms: int | None = Field(default=None, ge=0, le=1_200_000)
+
+
+class Verification(BaseModel):
+    """What the backend said about the plate the device read. A weak hint, never a label."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: VerificationStatus
+    queried: str | None = Field(default=None, max_length=16)  # the plate text that was sent
+    match_type: str | None = Field(default=None, max_length=40)  # e.g. FULL_VEHICLE_NUMBER
+    matched_value: str | None = Field(default=None, max_length=40)
+    next_action: str | None = Field(default=None, max_length=80)
+    http_status: int | None = Field(default=None, ge=100, le=599)
+    message: str | None = Field(default=None, max_length=200)  # why it failed or was skipped
+
+
 def new_device_token() -> str:
     """A secret the device presents on every call. Shown once; only its hash is stored."""
     return secrets.token_urlsafe(32)
@@ -81,6 +119,8 @@ class EdgeEvent(BaseModel):
     agreeing_frames: int = Field(default=1, ge=0)  # of those, how many read the same digits
     other_vehicles: int = Field(default=0, ge=0)  # vehicles in view that were not the nearest
     latency_ms: int | None = Field(default=None, ge=0)  # from the best frame to the judgement
+    timings: Timings | None = None
+    verification: Verification | None = None
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id used for this event
     software_version: str = Field(default="", max_length=64)
     image_uri: str | None = None  # the vehicle frame in the hub bucket
@@ -148,6 +188,8 @@ class EventIn(BaseModel):
     agreeing_frames: int = Field(default=1, ge=0, le=10_000)
     other_vehicles: int = Field(default=0, ge=0, le=100)
     latency_ms: int | None = Field(default=None, ge=0, le=600_000)
+    timings: Timings | None = None
+    verification: Verification | None = None
     models: dict[str, str] = Field(default_factory=dict)
     software_version: str = Field(default="", max_length=64)
 

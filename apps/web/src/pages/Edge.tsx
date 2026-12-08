@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { VehicleDetail } from "../components/VehicleDetail";
+import { backendResult, formatMs } from "../lib/edge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const FILTERS: { value: EdgeDecision | "all"; label: string }[] = [
@@ -232,9 +234,50 @@ function StatsTable({ rows }: { rows: DeviceStats[] }) {
   );
 }
 
-function EventCard({ event }: { event: EventView }) {
+function TimingTable({ rows }: { rows: DeviceStats[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Gate</TableHead>
+            <TableHead className="text-right">Vehicle front</TableHead>
+            <TableHead className="text-right">Plate</TableHead>
+            <TableHead className="text-right">Reading</TableHead>
+            <TableHead className="text-right">Backend</TableHead>
+            <TableHead className="text-right">Total (avg)</TableHead>
+            <TableHead className="text-right">Slowest</TableHead>
+            <TableHead className="text-right">Backend found</TableHead>
+            <TableHead className="text-right">Backend: not found</TableHead>
+            <TableHead className="text-right">Backend problems</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.device_id}>
+              <TableCell className="font-medium">{row.gate}</TableCell>
+              <TableCell className="text-right">{formatMs(row.mean_vehicle_ms === null ? null : Math.round(row.mean_vehicle_ms))}</TableCell>
+              <TableCell className="text-right">{formatMs(row.mean_plate_ms === null ? null : Math.round(row.mean_plate_ms))}</TableCell>
+              <TableCell className="text-right">{formatMs(row.mean_ocr_ms === null ? null : Math.round(row.mean_ocr_ms))}</TableCell>
+              <TableCell className="text-right">{formatMs(row.mean_backend_ms === null ? null : Math.round(row.mean_backend_ms))}</TableCell>
+              <TableCell className="text-right font-medium">{formatMs(row.mean_total_ms === null ? null : Math.round(row.mean_total_ms))}</TableCell>
+              <TableCell className="text-right">{formatMs(row.slowest_total_ms)}</TableCell>
+              <TableCell className="text-right">{row.verified}</TableCell>
+              <TableCell className="text-right">{row.not_found}</TableCell>
+              <TableCell className="text-right">{row.backend_problems}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+function EventCard({ event, onOpen }: { event: EventView; onOpen: (event: EventView) => void }) {
+  const backend = event.verification ? backendResult(event.verification) : null;
   return (
     <Card className="overflow-hidden">
+      <button type="button" onClick={() => onOpen(event)} className="block w-full text-left focus-visible:outline-2 focus-visible:outline-ring" aria-label={`Open details of ${event.digits ?? "vehicle"} at ${event.gate}`}>
       {event.image_url ? (
         <img src={event.image_url} alt={`Vehicle at ${event.gate}`} loading="lazy" className="aspect-video w-full object-cover" />
       ) : (
@@ -253,7 +296,19 @@ function EventCard({ event }: { event: EventView }) {
           {event.ocr_confidence !== null && ` · ${percent(event.ocr_confidence)} sure`}
           {event.frames_seen > 1 && ` · ${event.agreeing_frames} of ${event.frames_seen} frames agree`}
         </p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+          <span>Total {formatMs(event.timings?.total_ms)}</span>
+          {event.timings && (
+            <span className="text-xs">
+              vehicle {formatMs(event.timings.vehicle_ms)} · plate {formatMs(event.timings.plate_ms)} · read {formatMs(event.timings.ocr_ms)} · backend {formatMs(event.timings.backend_ms)}
+            </span>
+          )}
+        </p>
+        {backend && event.verification?.status !== "skipped" && (
+          <p className={backend.tone === "good" ? "text-emerald-700" : backend.tone === "warn" ? "text-amber-700" : "text-destructive"}>Backend: {backend.result}</p>
+        )}
       </CardContent>
+      </button>
     </Card>
   );
 }
@@ -267,6 +322,7 @@ export function Edge() {
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ device: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState<EventView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -359,6 +415,12 @@ export function Edge() {
               <StatsTable rows={stats.devices} />
             </CardContent>
           </Card>
+          <h2 className="pt-2 text-sm font-medium">How long each step takes, and what the backend said</h2>
+          <Card>
+            <CardContent className="p-0">
+              <TimingTable rows={stats.devices} />
+            </CardContent>
+          </Card>
         </section>
       )}
 
@@ -383,11 +445,12 @@ export function Edge() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {events.map((event) => (
-              <EventCard key={event.id} event={event} />
+              <EventCard key={event.id} event={event} onOpen={setOpen} />
             ))}
           </div>
         )}
       </section>
+      <VehicleDetail event={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

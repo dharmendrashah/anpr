@@ -25,6 +25,8 @@ the winning read is the picture.
 | `frames_seen`, `agreeing_frames` | how many frames showed the vehicle and how many agreed on the read |
 | `detections` | the vehicle front box and the plate box the device decided on |
 | `vehicle_area`, `plate_sharpness`, `other_vehicles`, `latency_ms` | measurements for monitoring |
+| `timings` | milliseconds for each step of the best frame (vehicle front, plate, reading), the backend call, and the total (frame work plus backend). A step that did not run is blank, not zero |
+| `verification` | what the backend said about the read: `verified` (with match type, matched value, next action), `not_found`, `rejected`, `error` (with the reason), or `skipped` (with why) |
 | `models` | the id of each model file the device ran (same ids as the hub's model list) |
 | device id, gate | **given by the hub from the device's login**, never claimed by the device |
 
@@ -58,6 +60,33 @@ again with its own models, and plate text always comes from a person typing it (
 
 On a plain computer (bench, laptop) use the CPU image: `docker compose --profile cpu up edge-cpu`.
 
+## Backend verification and timing
+
+After a **confident** read (decision `read`) the device asks the backend's `vehicle-details`
+endpoint about the plate and times the call. Held reads and passes with no plate are not sent;
+they are recorded as `skipped` with the reason. The request id is the event id, so a retry after a
+lost reply is the same request. The call never stops the gate: a timeout or an error is recorded
+as `error` with the reason (5 s limit by default), and the report is still sent.
+
+Switch it on by adding a `verification` block to `config.json` (see `config.example.json`) and
+putting the backend token in `edge.env` as `ANPR_BACKEND_TOKEN`. Each camera has a `bound`
+(`inbound` or `outbound`) that is sent with the plate. It is **off unless configured**.
+
+**Important:** when the backend finds a match it **writes a camera log**. While the hardware
+controller also calls the backend for the same vehicle (document 13, decision D25), a configured
+device means two camera logs per vehicle. Switch it on only where that is wanted, or after the
+controller accepts pre-verified hand-overs.
+
+The backend's answer is a **hint, never a label**. It is deliberately forgiving (three matching
+digits count) and its plate numbers are not the truth. Only the match type, the matched value and
+the next action are kept; the vehicle's gate entry (driver and so on) is dropped on the device.
+
+On the **Gates** page, each vehicle opens a detail view: the picture with the vehicle and plate
+boxes, one row per step with its time bar and what it found, the backend's verdict and the total.
+Per gate, a table shows the average time of each step, the slowest total, and how many plates the
+backend found, did not find, or could not answer. The models are warmed up at start, so the first
+vehicle after a restart is not shown as slow.
+
 ## What happens when things go wrong
 
 | Situation | Behaviour |
@@ -69,6 +98,7 @@ On a plain computer (bench, laptop) use the CPU image: `docker compose --profile
 | A camera thread crashes | The service exits with an error and Docker restarts it |
 | The token is wrong or the device is disabled | Nothing is lost; the device retries each minute. Re-enable it on the dashboard |
 | The hub rejects an event as invalid | It is set aside in `spool/rejected/` with the reason, not retried for ever |
+| The backend is slow, down, or refuses the login | The vehicle is still reported, with the backend step marked `error` and its time. The gate is not held up and other cameras keep being watched |
 | The device clock is wrong (ahead) | The hub refuses events dated in the future, so the fault is noticed |
 
 ## How the reports are used

@@ -27,6 +27,7 @@ class CameraConfig(BaseModel):
     kind: Literal["rtsp", "video", "directory"]
     source: str = Field(min_length=1)  # a stream URL, a video file or a folder of pictures
     frame_stride: int = Field(default=5, ge=1)  # look at one frame in this many
+    bound: Literal["inbound", "outbound"] = "inbound"  # told to the backend with each plate
 
 
 class ModelFiles(BaseModel):
@@ -35,6 +36,18 @@ class ModelFiles(BaseModel):
     truck_front: Path
     plate: Path
     digits: Path
+
+
+class VerificationConfig(BaseModel):
+    """Asking the backend about each confident read. Note that a match makes the backend write a
+    camera log, so only switch this on where that is wanted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(pattern=r"^https?://")
+    weighbridge: str = Field(min_length=1, max_length=64)
+    token_env: str = "ANPR_BACKEND_TOKEN"
+    timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
 
 
 class EdgeConfig(BaseModel):
@@ -47,6 +60,7 @@ class EdgeConfig(BaseModel):
     token_env: str = "ANPR_EDGE_TOKEN"  # the environment variable holding the device token
     cameras: list[CameraConfig] = Field(min_length=1)
     models: ModelFiles
+    verification: VerificationConfig | None = None  # absent: the backend is not asked
     device: str = "auto"  # "auto", "cpu" or a GPU number
     vehicle_conf: float = Field(default=0.5, gt=0.0, le=1.0)
     plate_conf: float = Field(default=0.25, gt=0.0, le=1.0)
@@ -92,4 +106,13 @@ def read_token(config: EdgeConfig, environ: Mapping[str, str] | None = None) -> 
         raise ConfigError(
             f"set {config.token_env} to the device token given when the device was registered"
         )
+    return token
+
+
+def read_backend_token(
+    verification: VerificationConfig, environ: Mapping[str, str] | None = None
+) -> str:
+    token = (os.environ if environ is None else environ).get(verification.token_env, "").strip()
+    if len(token) < MIN_TOKEN_CHARS:
+        raise ConfigError(f"set {verification.token_env} to the backend token for verification")
     return token

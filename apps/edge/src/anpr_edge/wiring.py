@@ -17,7 +17,7 @@ from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
 
-from anpr_edge.config import CameraConfig, EdgeConfig, read_token
+from anpr_edge.config import CameraConfig, EdgeConfig, read_backend_token, read_token
 from anpr_edge.hub_client import HttpSession, HubClient
 from anpr_edge.models import model_id
 from anpr_edge.passes import PassSettings
@@ -28,6 +28,7 @@ from anpr_edge.service import Service
 from anpr_edge.sources import CaptureSource, DirectorySource, FrameSource
 from anpr_edge.spool import Spool
 from anpr_edge.types import PlateRead
+from anpr_edge.verification import BackendVerifier, Verifier
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         ),
         DigitReader(config.models.digits, device),
     )
+    pipeline.warm_up()
     models = {
         "truck_front": model_id("truck_front", config.models.truck_front),
         "plate": model_id("plate", config.models.plate),
@@ -99,6 +101,16 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
     spool = Spool(config.spool_dir, config.max_spool_mb * 1024 * 1024)
     session: HttpSession = importlib.import_module("requests").Session()
     client = HubClient(config.hub_url, read_token(config), session)
+    verifier: Verifier | None = None
+    if config.verification is not None:
+        verifier = BackendVerifier(
+            session,
+            url=config.verification.url,
+            token=read_backend_token(config.verification),
+            weighbridge=config.verification.weighbridge,
+            bounds={c.id: c.bound for c in config.cameras},
+            timeout_seconds=config.verification.timeout_seconds,
+        )
     runner = GateRunner(
         pipeline=pipeline,
         spool=spool,
@@ -109,6 +121,7 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         jpeg_quality=config.jpeg_quality,
         new_id=lambda: uuid.uuid4().hex,
         clock=time.monotonic,
+        verifier=verifier,
     )
     return Service(
         runner=runner,

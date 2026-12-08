@@ -19,7 +19,7 @@ from anpr_ml.dataset import DatasetError
 from anpr_ml.ocr_dataset import cut_plate_from_image, edge_strength
 from PIL import Image
 
-from anpr_edge.types import Frame, Observation, PlateRead
+from anpr_edge.types import Frame, Observation, PlateRead, StageTimes
 
 logger = logging.getLogger(__name__)
 
@@ -50,10 +50,23 @@ class FramePipeline:
         self._reader = reader
         self._timer = timer
 
+    def warm_up(self) -> None:
+        """Run every model once on a blank picture. The first real run is much slower (kernels
+        are built, memory is allocated), which would make the first vehicle after a restart look
+        slow in the hub's timings."""
+        blank = Image.new("RGB", (640, 480))
+        self._vehicles.detect_image(blank)
+        self._plates.detect_image(blank)
+        self._reader.read(Image.new("RGB", (192, 64)))
+
     def observe(self, frame: Frame) -> Observation | None:
         """None when no vehicle front is in view (or it is too far away to count)."""
         started = self._timer()
-        found = [*self._vehicles.detect_image(frame.image), *self._plates.detect_image(frame.image)]
+        vehicles = self._vehicles.detect_image(frame.image)
+        after_vehicles = self._timer()
+        plates = self._plates.detect_image(frame.image)
+        after_plates = self._timer()
+        found = [*vehicles, *plates]
         trucks = sum(box.class_id == TRUCK_FRONT for box in found)
         # the same rules the hub applies when it labels: the nearest vehicle only, its plate only
         kept = plates_on_trucks(keep_nearest_vehicle(found), best_plate_only=True)
@@ -63,6 +76,7 @@ class FramePipeline:
         plate = next((box for box in kept if box.class_id == PLATE), None)
         read: PlateRead | None = None
         sharpness: float | None = None
+        ocr_ms: int | None = None
         if plate is not None:
             try:
                 crop = cut_plate_from_image(frame.image, plate.box)
@@ -70,7 +84,9 @@ class FramePipeline:
                 logger.info("plate too small to read: %s", error)
             else:
                 sharpness = edge_strength(crop)
+                reading_from = self._timer()
                 read = self._reader.read(crop)
+                ocr_ms = _ms(reading_from, self._timer())
         return Observation(
             camera_id=frame.camera_id,
             captured_at=frame.captured_at,
@@ -81,5 +97,14 @@ class FramePipeline:
             plate_seen=plate is not None,
             read=read,
             plate_sharpness=sharpness,
-            processing_ms=int((self._timer() - started) * 1000),
+            processing_ms=_ms(started, self._timer()),
+            stages=StageTimes(
+                vehicle_ms=_ms(started, after_vehicles),
+                plate_ms=_ms(after_vehicles, after_plates),
+                ocr_ms=ocr_ms,
+            ),
         )
+
+
+def _ms(start: float, end: float) -> int:
+    return round((end - start) * 1000)

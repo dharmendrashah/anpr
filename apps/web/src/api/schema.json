@@ -183,6 +183,9 @@
     },
     "DeviceStats": {
       "properties": {
+        "backend_problems": {
+          "type": "integer"
+        },
         "device_id": {
           "type": "string"
         },
@@ -199,6 +202,16 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_backend_ms": {
+          "anyOf": [
+            {
+              "type": "number"
             },
             {
               "type": "null"
@@ -225,7 +238,50 @@
             }
           ]
         },
+        "mean_ocr_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_plate_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_total_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mean_vehicle_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "no_plate": {
+          "type": "integer"
+        },
+        "not_found": {
           "type": "integer"
         },
         "online": {
@@ -237,23 +293,45 @@
         "shaky_reads": {
           "type": "integer"
         },
+        "slowest_total_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "unsent_pictures": {
+          "type": "integer"
+        },
+        "verified": {
           "type": "integer"
         }
       },
       "required": [
+        "backend_problems",
         "device_id",
         "events",
         "gate",
         "held",
         "last_seen_at",
+        "mean_backend_ms",
         "mean_latency_ms",
         "mean_ocr_confidence",
+        "mean_ocr_ms",
+        "mean_plate_ms",
+        "mean_total_ms",
+        "mean_vehicle_ms",
         "no_plate",
+        "not_found",
         "online",
         "read",
         "shaky_reads",
-        "unsent_pictures"
+        "slowest_total_ms",
+        "unsent_pictures",
+        "verified"
       ],
       "type": "object"
     },
@@ -540,12 +618,34 @@
           "maxLength": 64,
           "type": "string"
         },
+        "timings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "vehicle_area": {
           "anyOf": [
             {
               "maximum": 1.0,
               "minimum": 0.0,
               "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verification"
             },
             {
               "type": "null"
@@ -576,7 +676,9 @@
         "plate_sharpness",
         "received_at",
         "software_version",
-        "vehicle_area"
+        "timings",
+        "vehicle_area",
+        "verification"
       ],
       "type": "object"
     },
@@ -1388,6 +1490,85 @@
       },
       "type": "object"
     },
+    "Timings": {
+      "additionalProperties": false,
+      "description": "Where the time went for one vehicle, in milliseconds. None means that step did not run.\n\n`total_ms` is the vehicle-detection, plate-detection and reading time of the best frame plus\nthe backend call. It does not include the seconds spent waiting for the vehicle to leave.",
+      "properties": {
+        "backend_ms": {
+          "anyOf": [
+            {
+              "maximum": 600000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ocr_ms": {
+          "anyOf": [
+            {
+              "maximum": 600000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_ms": {
+          "anyOf": [
+            {
+              "maximum": 600000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total_ms": {
+          "anyOf": [
+            {
+              "maximum": 1200000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vehicle_ms": {
+          "anyOf": [
+            {
+              "maximum": 600000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "backend_ms",
+        "ocr_ms",
+        "plate_ms",
+        "total_ms",
+        "vehicle_ms"
+      ],
+      "type": "object"
+    },
     "TrainJobParams": {
       "additionalProperties": false,
       "properties": {
@@ -1468,6 +1649,108 @@
         }
       },
       "type": "object"
+    },
+    "Verification": {
+      "additionalProperties": false,
+      "description": "What the backend said about the plate the device read. A weak hint, never a label.",
+      "properties": {
+        "http_status": {
+          "anyOf": [
+            {
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "match_type": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "matched_value": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next_action": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "queried": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "$ref": "#/$defs/VerificationStatus"
+        }
+      },
+      "required": [
+        "http_status",
+        "match_type",
+        "matched_value",
+        "message",
+        "next_action",
+        "queried",
+        "status"
+      ],
+      "type": "object"
+    },
+    "VerificationStatus": {
+      "enum": [
+        "verified",
+        "not_found",
+        "rejected",
+        "error",
+        "skipped"
+      ],
+      "type": "string"
     }
   },
   "additionalProperties": false,

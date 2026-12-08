@@ -40,7 +40,12 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   latency_ms: 310,
   models: {},
   software_version: "0.1.0",
-  detections: [],
+  detections: [
+    { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.4 }, confidence: 0.96, origin: "ai" },
+    { class_id: 0, box: { cx: 0.5, cy: 0.55, w: 0.1, h: 0.04 }, confidence: 0.9, origin: "ai" },
+  ],
+  timings: { vehicle_ms: 120, plate_ms: 100, ocr_ms: 80, backend_ms: 130, total_ms: 430 },
+  verification: { status: "verified", queried: "1871WA", match_type: "ALL_DIGITS", matched_value: "1871", next_action: "TARE_WEIGHT", http_status: 200, message: null },
   image_uri: "gs://b/x.jpg",
   image_uploaded: true,
   image_url: "https://signed.example/x.jpg",
@@ -55,6 +60,8 @@ const stats = (): EdgeStats => ({
     {
       device_id: "gate-01", gate: "WB01 in", online: true, last_seen_at: null, events: 5, read: 3, held: 1,
       no_plate: 1, mean_ocr_confidence: 0.8, shaky_reads: 2, mean_latency_ms: 312.4, unsent_pictures: 1,
+      mean_vehicle_ms: 120.4, mean_plate_ms: 90, mean_ocr_ms: 60, mean_backend_ms: 210, mean_total_ms: 480.6,
+      slowest_total_ms: 1200, verified: 2, not_found: 1, backend_problems: 0,
     },
   ],
 });
@@ -96,7 +103,7 @@ describe("Gates page", () => {
     show({
       edgeStats: vi.fn(async () => ({ ...stats(), devices: [{ ...stats().devices[0]!, mean_ocr_confidence: null, mean_latency_ms: null }] })),
     });
-    const table = await screen.findByRole("table");
+    const table = (await screen.findAllByRole("table"))[0]!;
     const row = within(table).getAllByRole("row")[1]!;
     expect(within(row).getAllByText("–")).toHaveLength(2);
   });
@@ -192,5 +199,73 @@ describe("formatting", () => {
     expect(percent(null)).toBe("–");
     expect(whenText(null)).toBe("never");
     expect(whenText("2026-12-09T10:00:00Z")).not.toBe("never");
+  });
+});
+
+
+describe("vehicle detail", () => {
+  it("opens from a vehicle card and shows every step with its time and result", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: /Open details of 1871 at WB01 in/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Vehicle front")).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("step-vehicle")).getByText("120 ms")).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("step-plate")).getByText("100 ms")).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("step-ocr")).getByText(/1871WA · 93% sure/)).toBeInTheDocument();
+    const backend = within(dialog).getByTestId("step-backend");
+    expect(within(backend).getByText("130 ms")).toBeInTheDocument();
+    expect(within(backend).getByText(/Vehicle found · ALL_DIGITS/)).toBeInTheDocument();
+    expect(within(within(dialog).getByTestId("step-total")).getByText("430 ms")).toBeInTheDocument();
+  });
+
+  it("draws the vehicle and plate boxes over the picture", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: /Open details/ }));
+    const boxes = await screen.findAllByTestId("detection-box");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]).toHaveStyle({ left: "30%", top: "20%", width: "40%", height: "40%" });
+    expect(within(boxes[0]!).getByText("truck_front")).toBeInTheDocument();
+    expect(within(boxes[1]!).getByText("plate")).toBeInTheDocument();
+  });
+
+  it("closes again", async () => {
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: /Open details/ }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows the totals on the card and says when the backend could not be reached", async () => {
+    show({
+      edgeEvents: vi.fn(async () => ({
+        items: [event({
+          timings: { vehicle_ms: 100, plate_ms: 60, ocr_ms: 40, backend_ms: 5000, total_ms: 5200 },
+          verification: { status: "error", queried: "1871", match_type: null, matched_value: null, next_action: null, http_status: null, message: "TimeoutError: slow" },
+        })],
+        total: 1,
+      })),
+    });
+    expect(await screen.findByText("Total 5.20 s")).toBeInTheDocument();
+    expect(screen.getByText("Backend: No answer: TimeoutError: slow")).toBeInTheDocument();
+  });
+
+  it("does not clutter the card with a backend line when nothing was asked", async () => {
+    show({
+      edgeEvents: vi.fn(async () => ({
+        items: [event({ verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" } })],
+        total: 1,
+      })),
+    });
+    await screen.findByText("1871WA");
+    expect(screen.queryByText(/not asked: the read was held/)).not.toBeInTheDocument();
+  });
+
+  it("shows the step averages and what the backend said for each gate", async () => {
+    show();
+    const tables = await screen.findAllByRole("table");
+    const row = within(tables[1]!).getAllByRole("row")[1]!;
+    for (const text of ["120 ms", "90 ms", "60 ms", "210 ms", "481 ms", "1.20 s"]) {
+      expect(within(row).getByText(text)).toBeInTheDocument();
+    }
   });
 });

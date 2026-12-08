@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta, timezone
@@ -21,6 +21,7 @@ from anpr_core.edge import (
     EdgeEvent,
     EventIn,
     HeartbeatIn,
+    VerificationStatus,
     hash_token,
     image_uri_for,
     new_device_token,
@@ -121,6 +122,15 @@ class DeviceStats(BaseModel):
     mean_ocr_confidence: float | None
     shaky_reads: int  # reads under LOW_CONFIDENCE
     mean_latency_ms: float | None
+    mean_vehicle_ms: float | None  # the means below only count events where the step ran
+    mean_plate_ms: float | None
+    mean_ocr_ms: float | None
+    mean_backend_ms: float | None
+    mean_total_ms: float | None
+    slowest_total_ms: int | None
+    verified: int  # backend found a vehicle for the plate
+    not_found: int  # backend answered but knows no such vehicle
+    backend_problems: int  # backend refused the request or gave no usable answer
     unsent_pictures: int
 
 
@@ -129,6 +139,11 @@ class EdgeStats(BaseModel):
     events: int
     by_decision: dict[str, int]
     devices: list[DeviceStats]
+
+
+def _mean(values: Iterable[int | None]) -> float | None:
+    found = [v for v in values if v is not None]
+    return sum(found) / len(found) if found else None
 
 
 @dataclass(frozen=True)
@@ -337,6 +352,8 @@ class EdgeService:
             reads = [e for e in mine if e.ocr_confidence is not None]
             latencies = [e.latency_ms for e in mine if e.latency_ms is not None]
             counts = Counter(e.decision for e in mine)
+            timed = [e.timings for e in mine if e.timings is not None]
+            outcomes = Counter(e.verification.status for e in mine if e.verification is not None)
             rows.append(
                 DeviceStats(
                     device_id=device.id,
@@ -352,6 +369,20 @@ class EdgeService:
                     ),
                     shaky_reads=sum((e.ocr_confidence or 1.0) < LOW_CONFIDENCE for e in reads),
                     mean_latency_ms=sum(latencies) / len(latencies) if latencies else None,
+                    mean_vehicle_ms=_mean(t.vehicle_ms for t in timed),
+                    mean_plate_ms=_mean(t.plate_ms for t in timed),
+                    mean_ocr_ms=_mean(t.ocr_ms for t in timed),
+                    mean_backend_ms=_mean(t.backend_ms for t in timed),
+                    mean_total_ms=_mean(t.total_ms for t in timed),
+                    slowest_total_ms=max(
+                        (t.total_ms for t in timed if t.total_ms is not None),
+                        default=None,
+                    ),
+                    verified=outcomes[VerificationStatus.VERIFIED],
+                    not_found=outcomes[VerificationStatus.NOT_FOUND],
+                    backend_problems=(
+                        outcomes[VerificationStatus.ERROR] + outcomes[VerificationStatus.REJECTED]
+                    ),
                     unsent_pictures=sum(not e.image_uploaded for e in mine),
                 )
             )

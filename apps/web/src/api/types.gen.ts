@@ -7,6 +7,11 @@
 export type EdgeDecision = "read" | "held" | "no_plate";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VerificationStatus".
+ */
+export type VerificationStatus = "verified" | "not_found" | "rejected" | "error" | "skipped";
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
 export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "tidy";
@@ -129,18 +134,27 @@ export interface EdgeStats {
  * via the `definition` "DeviceStats".
  */
 export interface DeviceStats {
+  backend_problems: number;
   device_id: string;
   events: number;
   gate: string;
   held: number;
   last_seen_at: string | null;
+  mean_backend_ms: number | null;
   mean_latency_ms: number | null;
   mean_ocr_confidence: number | null;
+  mean_ocr_ms: number | null;
+  mean_plate_ms: number | null;
+  mean_total_ms: number | null;
+  mean_vehicle_ms: number | null;
   no_plate: number;
+  not_found: number;
   online: boolean;
   read: number;
   shaky_reads: number;
+  slowest_total_ms: number | null;
   unsent_pictures: number;
+  verified: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -178,7 +192,9 @@ export interface EventView {
   plate_sharpness: number | null;
   received_at: string | null;
   software_version: string;
+  timings: Timings | null;
   vehicle_area: number | null;
+  verification: Verification | null;
 }
 /**
  * A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.
@@ -203,6 +219,37 @@ export interface Box {
   cy: number;
   h: number;
   w: number;
+}
+/**
+ * Where the time went for one vehicle, in milliseconds. None means that step did not run.
+ *
+ * `total_ms` is the vehicle-detection, plate-detection and reading time of the best frame plus
+ * the backend call. It does not include the seconds spent waiting for the vehicle to leave.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Timings".
+ */
+export interface Timings {
+  backend_ms: number | null;
+  ocr_ms: number | null;
+  plate_ms: number | null;
+  total_ms: number | null;
+  vehicle_ms: number | null;
+}
+/**
+ * What the backend said about the plate the device read. A weak hint, never a label.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Verification".
+ */
+export interface Verification {
+  http_status: number | null;
+  match_type: string | null;
+  matched_value: string | null;
+  message: string | null;
+  next_action: string | null;
+  queried: string | null;
+  status: VerificationStatus;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
