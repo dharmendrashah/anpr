@@ -25,9 +25,9 @@ jobs:
         run: >
           uv run mypy packages/anpr-core/src packages/anpr-core/tests
           packages/anpr-gcp/src packages/anpr-gcp/tests
-          apps/ml/src apps/ml/tests apps/hub/src apps/hub/tests tools
+          apps/ml/src apps/ml/tests apps/hub/src apps/hub/tests apps/edge/src apps/edge/tests tools
       - name: Tests
-        run: uv run pytest --cov=anpr_core --cov=anpr_gcp --cov=anpr_ml --cov=anpr_hub --cov-fail-under=80
+        run: uv run pytest --cov=anpr_core --cov=anpr_gcp --cov=anpr_ml --cov=anpr_hub --cov=anpr_edge --cov-fail-under=80
 
   web:
     runs-on: ubuntu-latest

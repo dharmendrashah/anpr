@@ -1,0 +1,28 @@
+[project]
+name = "anpr-edge"
+version = "0.1.0"
+description = "The gate device: watches a camera, reads the vehicle and its plate, reports to the hub."
+requires-python = ">=3.10"
+dependencies = ["anpr-core", "anpr-ml", "numpy>=1.26", "pillow>=10.3"]
+
+[project.optional-dependencies]
+# Heavy or platform specific, so they are chosen per machine (see apps/edge/Dockerfile*).
+# On a Jetson the system OpenCV and NVIDIA's PyTorch are used instead of these.
+yolo = ["ultralytics>=8.3"]
+torch = ["torch>=2.2"]
+cv = ["opencv-python-headless>=4.9"]
+http = ["requests>=2.31"]
+
+[project.scripts]
+anpr-edge = "anpr_edge.cli:main"
+
+[tool.uv.sources]
+anpr-core = { workspace = true }
+anpr-ml = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anpr_edge"]

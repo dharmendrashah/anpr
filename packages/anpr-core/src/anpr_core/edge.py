@@ -13,11 +13,12 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from anpr_core.labels import Annotation
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Anchored: a pydantic `pattern` matches anywhere in the text, so without ^ and $ "../x" would pass.
 ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 ONLINE_WITHIN = timedelta(minutes=3)  # a device that has not been heard from for longer is stale
+MAX_LABELS = 12  # short maps a device sends (models in use, camera status)
 
 
 class EdgeDecision(str, Enum):
@@ -105,3 +106,55 @@ def image_uri_for(bucket: str, event: EdgeEvent) -> str:
     )
     name = f"{when:%Y%m%d_%H%M%S}_{when.microsecond:06d}_{read}_vehicle.jpg"
     return f"gs://{bucket}/images/edge/{event.device_id}/{when:%Y-%m-%d}/{name}"
+
+
+# --- what a device sends: defined once here so the device and the hub cannot drift apart ----
+
+
+def _short_map(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > MAX_LABELS or any(len(k) > 64 or len(v) > 120 for k, v in value.items()):
+        raise ValueError("too many or too long entries")
+    return value
+
+
+class HeartbeatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    software_version: str = Field(default="", max_length=64)
+    models: dict[str, str] = Field(default_factory=dict)
+    queue_depth: int | None = Field(default=None, ge=0)
+    camera_status: dict[str, str] = Field(default_factory=dict)
+
+    _short_models = field_validator("models")(_short_map)
+    _short_cameras = field_validator("camera_status")(_short_map)
+
+
+class EventIn(BaseModel):
+    """One vehicle pass as the device reports it. Device and gate come from its login."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=ID_PATTERN)
+    camera_id: str = Field(min_length=1, max_length=64)
+    captured_at: str
+    decision: EdgeDecision
+    detections: list[Annotation] = Field(default_factory=list, max_length=12)
+    vehicle_area: float | None = Field(default=None, ge=0.0, le=1.0)
+    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
+    letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    plate_sharpness: float | None = Field(default=None, ge=0.0, le=50.0)
+    frames_seen: int = Field(default=1, ge=1, le=10_000)
+    agreeing_frames: int = Field(default=1, ge=0, le=10_000)
+    other_vehicles: int = Field(default=0, ge=0, le=100)
+    latency_ms: int | None = Field(default=None, ge=0, le=600_000)
+    models: dict[str, str] = Field(default_factory=dict)
+    software_version: str = Field(default="", max_length=64)
+
+    _short_models = field_validator("models")(_short_map)
+
+    @field_validator("captured_at")
+    @classmethod
+    def _is_a_time(cls, value: str) -> str:
+        parse_time(value)
+        return value

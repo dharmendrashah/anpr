@@ -1,0 +1,92 @@
+"""Run the gate: one thread per camera, one maintenance loop for passes, heartbeat and sending.
+
+The hub being unreachable never stops the cameras: events pile up in the spool and are sent later.
+A camera thread that dies makes the whole service exit with an error, so Docker restarts it and
+the fault is visible instead of one camera going silently dark.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from datetime import datetime, timezone
+
+from anpr_edge.hub_client import AuthError, HubClient, RejectedError, TransientError
+from anpr_edge.runner import GateRunner
+from anpr_edge.sender import Sender
+from anpr_edge.sources import FrameSource
+
+logger = logging.getLogger(__name__)
+
+JOIN_SECONDS = 10.0
+
+
+class Service:
+    def __init__(
+        self,
+        *,
+        runner: GateRunner,
+        sources: list[FrameSource],
+        sender: Sender,
+        client: HubClient,
+        stop: threading.Event,
+        heartbeat_seconds: float,
+        send_interval_seconds: float,
+        clock: Callable[[], float],
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+    ) -> None:
+        self._runner = runner
+        self._sources = sources
+        self._sender = sender
+        self._client = client
+        self._stop = stop
+        self._heartbeat_every = heartbeat_seconds
+        self._send_every = send_interval_seconds
+        self._clock = clock
+        self._now = now
+        self._next_heartbeat = 0.0
+        self.failed: list[str] = []
+
+    def run(self) -> int:
+        """Block until stopped (or every source has ended). Returns the process exit code."""
+        threads = [
+            threading.Thread(target=self._watch, args=(source,), name=source.camera_id, daemon=True)
+            for source in self._sources
+        ]
+        for thread in threads:
+            thread.start()
+        while any(t.is_alive() for t in threads) and not self._stop.is_set():
+            self.maintain()
+            self._stop.wait(self._send_every)
+        self._stop.set()
+        for thread in threads:
+            thread.join(JOIN_SECONDS)
+        self._runner.finish()
+        self._sender.drain()  # one last try to hand over what is waiting
+        return 1 if self.failed else 0
+
+    def maintain(self) -> None:
+        """One round: close finished passes, say we are alive if it is time, send what is queued."""
+        self._runner.flush(self._now())
+        if self._clock() >= self._next_heartbeat:
+            self._heartbeat()
+        self._sender.drain()
+
+    def _heartbeat(self) -> None:
+        self._next_heartbeat = self._clock() + self._heartbeat_every
+        try:
+            self._client.heartbeat(self._runner.heartbeat())
+        except (TransientError, AuthError, RejectedError) as error:
+            logger.warning("heartbeat not delivered: %s", error)
+
+    def _watch(self, source: FrameSource) -> None:
+        try:
+            for frame in source.frames():
+                if self._stop.is_set():
+                    return
+                self._runner.process(frame)
+        except Exception:
+            logger.exception("camera %s failed", source.camera_id)
+            self.failed.append(source.camera_id)
+            self._stop.set()

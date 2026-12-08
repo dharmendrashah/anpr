@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
+from anpr_core.boxes import Box
 from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample, split_plate
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord, ReviewStatus, suggest_plate
@@ -65,7 +66,18 @@ def cut_plate(photo: bytes, record: ImageRecord) -> Image.Image:
     if not boxes:
         raise DatasetError(f"image {record.id} has no plate box")
     box = max(boxes, key=lambda a: a.box.w * a.box.h).box
-    frame = Image.open(io.BytesIO(photo)).convert("RGB")
+    try:
+        return cut_plate_from_image(Image.open(io.BytesIO(photo)).convert("RGB"), box)
+    except DatasetError as error:
+        raise DatasetError(f"the plate box of image {record.id} is too small to cut out") from error
+
+
+def cut_plate_from_image(frame: Image.Image, box: Box) -> Image.Image:
+    """The plate inside `box`, cut from a full frame with a small margin and resized.
+
+    The training data and the gate devices both use this, so the reader sees the same kind of
+    picture in both places.
+    """
     width, height = frame.size
     half_w, half_h = box.w * (1 + MARGIN) / 2, box.h * (1 + MARGIN) / 2
     area = (
@@ -75,7 +87,7 @@ def cut_plate(photo: bytes, record: ImageRecord) -> Image.Image:
         min(height, int((box.cy + half_h) * height)),
     )
     if area[2] - area[0] < 8 or area[3] - area[1] < 4:
-        raise DatasetError(f"the plate box of image {record.id} is too small to cut out")
+        raise DatasetError("the plate box is too small to cut out")
     return frame.crop(area).resize((PLATE_WIDTH, PLATE_HEIGHT), Image.Resampling.LANCZOS)
 
 

@@ -182,6 +182,10 @@ class UltralyticsDetector:
                 picture = opened.convert("RGB")
         except OSError as error:
             raise DetectionError("not a readable image") from error
+        return self.detect_image(picture)
+
+    def detect_image(self, picture: Image.Image) -> list[Annotation]:
+        """Detect in a picture that is already decoded (a gate device reads frames, not files)."""
         try:
             [result] = self._model.predict(picture, **self._options)
         except (RuntimeError, ValueError) as error:

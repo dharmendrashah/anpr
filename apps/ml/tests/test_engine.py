@@ -93,6 +93,16 @@ def test_detector_decodes_the_image_and_passes_the_options() -> None:
     assert options == {"imgsz": 960, "conf": 0.3, "device": "cpu", "verbose": False}
 
 
+def test_a_frame_that_is_already_decoded_is_detected_the_same_way() -> None:
+    from PIL import Image
+
+    model = FakePredictModel(FakeResult(FakeBoxes([[10, 10, 50, 40]], [0.8], [0.0])))
+    detector = UltralyticsDetector(model, {0: 0}, imgsz=960, conf=0.3, device="cpu")
+    [from_file] = detector.detect(_jpeg_bytes(200, 100))
+    [from_frame] = detector.detect_image(Image.new("RGB", (200, 100)))
+    assert from_frame == from_file
+
+
 def test_detector_reports_unreadable_images_and_model_failures() -> None:
     ok = FakePredictModel(FakeResult(FakeBoxes([], [], [])))
     with pytest.raises(DetectionError, match="readable"):

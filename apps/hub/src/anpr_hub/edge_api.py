@@ -19,12 +19,13 @@ from anpr_core.edge import (
     EdgeDecision,
     EdgeDevice,
     EdgeEvent,
+    EventIn,
+    HeartbeatIn,
     hash_token,
     image_uri_for,
     new_device_token,
     parse_time,
 )
-from anpr_core.labels import Annotation
 from anpr_core.ports import (
     EdgeDeviceRepository,
     EdgeEventRepository,
@@ -33,7 +34,7 @@ from anpr_core.ports import (
     UrlSigner,
 )
 from anpr_hub.http import HttpError, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger(__name__)
 
@@ -43,17 +44,10 @@ DEFAULT_HOURS = 24
 MAX_HOURS = 24 * 14
 FUTURE_TOLERANCE = timedelta(minutes=10)  # more than this ahead means the device clock is wrong
 SIGNING_THREADS = 10
-MAX_LABELS = 12  # short maps the device sends (models, camera status)
 LOW_CONFIDENCE = 0.8  # a read below this is counted as shaky in the statistics
 
 _Auth = str  # "none", "admin" or "device"
 _Route = tuple[str, re.Pattern[str], Callable[..., Response], _Auth]
-
-
-def _short_map(value: dict[str, str]) -> dict[str, str]:
-    if len(value) > MAX_LABELS or any(len(k) > 64 or len(v) > 120 for k, v in value.items()):
-        raise ValueError("too many or too long entries")
-    return value
 
 
 class DeviceCreate(BaseModel):
@@ -95,52 +89,9 @@ class DevicePage(BaseModel):
     items: list[DeviceView]
 
 
-class HeartbeatIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    software_version: str = Field(default="", max_length=64)
-    models: dict[str, str] = Field(default_factory=dict)
-    queue_depth: int | None = Field(default=None, ge=0)
-    camera_status: dict[str, str] = Field(default_factory=dict)
-
-    _short_models = field_validator("models")(_short_map)
-    _short_cameras = field_validator("camera_status")(_short_map)
-
-
 class Heartbeat(BaseModel):
     ok: bool
     server_time: str
-
-
-class EventIn(BaseModel):
-    """One vehicle pass as the device reports it. Device and gate come from its login."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(pattern=ID_PATTERN)
-    camera_id: str = Field(min_length=1, max_length=64)
-    captured_at: str
-    decision: EdgeDecision
-    detections: list[Annotation] = Field(default_factory=list, max_length=12)
-    vehicle_area: float | None = Field(default=None, ge=0.0, le=1.0)
-    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
-    letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
-    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
-    plate_sharpness: float | None = Field(default=None, ge=0.0, le=50.0)
-    frames_seen: int = Field(default=1, ge=1, le=10_000)
-    agreeing_frames: int = Field(default=1, ge=0, le=10_000)
-    other_vehicles: int = Field(default=0, ge=0, le=100)
-    latency_ms: int | None = Field(default=None, ge=0, le=600_000)
-    models: dict[str, str] = Field(default_factory=dict)
-    software_version: str = Field(default="", max_length=64)
-
-    _short_models = field_validator("models")(_short_map)
-
-    @field_validator("captured_at")
-    @classmethod
-    def _is_a_time(cls, value: str) -> str:
-        parse_time(value)
-        return value
 
 
 class EventAccepted(BaseModel):

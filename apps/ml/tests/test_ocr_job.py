@@ -1,3 +1,4 @@
+import io
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -16,6 +17,7 @@ from anpr_ml.ocr_dataset import (
     PLATE_HEIGHT,
     PLATE_WIDTH,
     cut_plate,
+    cut_plate_from_image,
     edge_strength,
     export_ocr_dataset,
 )
@@ -59,6 +61,21 @@ def _typed(n: int, golden: int = 0) -> list[ImageRecord]:
 def test_a_plate_is_cut_from_the_frame_at_one_size(jpeg: Callable[[int, int], bytes]) -> None:
     plate = cut_plate(jpeg(640, 480), _plate_record("a", "1871"))
     assert plate.size == (PLATE_WIDTH, PLATE_HEIGHT)
+
+
+def test_the_same_plate_is_cut_from_a_file_and_from_a_decoded_frame(
+    jpeg: Callable[[int, int], bytes],
+) -> None:
+    """The gate devices cut from decoded frames; the training data from stored photos."""
+    record = _plate_record("a", "1871")
+    plate_box = record.annotations[1].box
+    from_file = cut_plate(jpeg(640, 480), record)
+    from_frame = cut_plate_from_image(
+        Image.open(io.BytesIO(jpeg(640, 480))).convert("RGB"), plate_box
+    )
+    assert list(from_frame.getdata()) == list(from_file.getdata())
+    with pytest.raises(DatasetError, match="too small"):
+        cut_plate_from_image(Image.new("RGB", (640, 480)), Box(cx=0.5, cy=0.5, w=0.001, h=0.001))
 
 
 def test_an_image_without_a_plate_box_or_with_a_tiny_one_cannot_be_cut(
