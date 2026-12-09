@@ -80,7 +80,10 @@ def choose_golden(
     candidates = [
         r
         for r in records
-        if r.status is ReviewStatus.REVIEWED and not r.golden and r.group not in taken_groups
+        if r.status is ReviewStatus.REVIEWED
+        and not r.golden
+        and not r.background
+        and r.group not in taken_groups
     ]
     first_of_group: dict[str, ImageRecord] = {}
     for record in sorted(candidates, key=lambda r: _order_key(seed, r.id)):

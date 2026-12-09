@@ -14,9 +14,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta, timezone
 
+from anpr_core.boxes import Box
 from anpr_core.edge import (
     ID_PATTERN,
     CaptureOutcome,
+    CaptureReview,
     EdgeDecision,
     EdgeDevice,
     EdgeEvent,
@@ -29,17 +31,23 @@ from anpr_core.edge import (
     new_device_token,
     parse_time,
 )
+from anpr_core.jpeg import jpeg_size
+from anpr_core.labels import Annotation
+from anpr_core.ocr import split_plate
 from anpr_core.ports import (
     EdgeDeviceRepository,
     EdgeEventRepository,
     ObjectStore,
+    RecordRepository,
     ReleaseRepository,
     UploadSigner,
     UrlSigner,
 )
+from anpr_core.records import ImageRecord, ReviewStatus, group_key, image_id_for, normalize_plate
 from anpr_core.releases import current_release
+from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.http import HttpError, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +69,38 @@ class DeviceCreate(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     gate: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=120)
+
+
+class BoxIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    class_id: int = Field(ge=0, lt=len(HUB_CLASSES.names))
+    box: Box
+
+
+class CaptureReviewBody(BaseModel):
+    """A person's decision on one capture: what the picture shows and what the plate says."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    front: bool = True  # false: the rear or side of a vehicle, kept as an example to ignore
+    annotations: list[BoxIn] = Field(default_factory=list)
+    plate_text: str | None = None
+    plate_unreadable: bool = False
+
+    @model_validator(mode="after")
+    def _plate_text_or_unreadable(self) -> CaptureReviewBody:
+        if len(self.annotations) > MAX_BOXES:
+            raise ValueError(f"at most {MAX_BOXES} boxes")
+        if not self.front:
+            return self
+        if self.plate_text is not None:
+            self.plate_text = normalize_plate(self.plate_text)
+            if self.plate_unreadable:
+                raise ValueError("a plate cannot be both typed and unreadable")
+        elif not self.plate_unreadable:
+            raise ValueError("type the plate number, or tick that it cannot be read")
+        return self
 
 
 class DeviceUpdate(BaseModel):
@@ -179,9 +219,48 @@ class EdgeStats(BaseModel):
     devices: list[DeviceStats]
 
 
+_TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
+MAX_BOXES = 12
+SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
+
 VIEWS = frozenset({"all", "needs-look", "checked", "wrong"})
 SORTS = frozenset({"newest", "oldest", "least-sure"})
 BACKEND_GROUPS = frozenset({"found", "not_found", "problem", "skipped", "none"})
+
+
+def _same_boxes(event: EdgeEvent, body: CaptureReviewBody) -> bool:
+    """Did the person leave the device's boxes as they were?"""
+    theirs, ours = body.annotations, event.detections
+    if len(theirs) != len(ours):
+        return False
+    left = list(ours)
+    for given in theirs:
+        for index, seen in enumerate(left):
+            if seen.class_id == given.class_id and all(
+                abs(getattr(seen.box, side) - getattr(given.box, side)) <= SAME_BOX
+                for side in ("cx", "cy", "w", "h")
+            ):
+                del left[index]
+                break
+        else:
+            return False
+    return True
+
+
+def _outcome(event: EdgeEvent, body: CaptureReviewBody) -> CaptureOutcome:
+    """What the person's decision says about the device.
+
+    The device reads digits only, so a person adding the letters is not a correction: the read is
+    right when the boxes are unchanged and the digits are the same.
+    """
+    if not body.front:
+        return CaptureOutcome.NOT_FRONT
+    if body.plate_unreadable:
+        return CaptureOutcome.UNREADABLE
+    typed_digits = split_plate(body.plate_text or "")[0]
+    if _same_boxes(event, body) and typed_digits == (event.digits or ""):
+        return CaptureOutcome.RIGHT
+    return CaptureOutcome.CORRECTED
 
 
 def _backend_group(event: EdgeEvent) -> str:
@@ -233,6 +312,7 @@ class EdgeService:
     bucket: str
     clock: Callable[[], str]
     releases: ReleaseRepository | None = None
+    records: RecordRepository | None = None  # where reviewed captures become training images
 
     # --- routes -------------------------------------------------------------------------
 
@@ -245,6 +325,18 @@ class EdgeService:
             ("POST", re.compile(rf"/api/edge/events/{event_id}/confirm"), self._confirm, "device"),
             ("GET", re.compile(r"/api/edge/events"), self._list_events, "admin"),
             ("GET", re.compile(rf"/api/edge/events/{event_id}"), self._get_event, "admin"),
+            (
+                "PUT",
+                re.compile(rf"/api/edge/events/{event_id}/review"),
+                self._review_capture,
+                "admin",
+            ),
+            (
+                "DELETE",
+                re.compile(rf"/api/edge/events/{event_id}/review"),
+                self._undo_review,
+                "admin",
+            ),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/devices"), self._list_devices, "admin"),
             ("POST", re.compile(r"/api/edge/devices"), self._create_device, "admin"),
@@ -433,6 +525,94 @@ class EdgeService:
             of=len(ids),
         )
         return Response(200, detail.model_dump(mode="json"))
+
+    # --- checking a capture: the person's decision becomes a training image ------------------
+
+    def _capture_for_review(self, event_id: str) -> tuple[EdgeEvent, RecordRepository]:
+        if self.records is None:
+            raise HttpError(501, "this hub is not set up to keep reviewed captures")
+        event = self.events.get(event_id)
+        if event is None:
+            raise HttpError(404, f"unknown capture {event_id!r}")
+        return event, self.records
+
+    def _review_capture(self, request: Request, event_id: str) -> Response:
+        body = CaptureReviewBody.model_validate(request.body)
+        event, records = self._capture_for_review(event_id)
+        fronts = sum(a.class_id == _TRUCK_FRONT for a in body.annotations)
+        if body.front and fronts != 1:
+            raise HttpError(
+                422,
+                "mark the vehicle front nearest the camera, one box, or say this is not a front",
+            )
+        if not event.image_uploaded or event.image_uri is None:
+            raise HttpError(409, "the picture has not arrived yet")
+        record = self._image_for(event, records)
+        now = self.clock()
+        record.status = ReviewStatus.REVIEWED
+        record.reviewed_at = now
+        record.audit_pending = False
+        record.background = not body.front
+        if body.front:
+            record.annotations = [
+                Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
+            ]
+            record.plate_text = None if body.plate_unreadable else body.plate_text
+            record.plate_unreadable = body.plate_unreadable
+        else:
+            record.annotations = []
+            record.plate_text, record.plate_unreadable = None, False
+            record.golden = False  # a background example is never part of the exam
+        records.save(record)
+        review = CaptureReview(
+            outcome=_outcome(event, body),
+            checked_at=now,
+            plate=None if not body.front or body.plate_unreadable else body.plate_text,
+            image_id=record.id,
+        )
+        event = event.model_copy(update={"review": review})
+        self.events.save(event)
+        return Response(200, self._event_view(event).model_dump(mode="json"))
+
+    def _undo_review(self, request: Request, event_id: str) -> Response:
+        """Take a decision back: the capture returns to the queue and its image leaves training."""
+        event, records = self._capture_for_review(event_id)
+        if event.review is not None and event.review.image_id is not None:
+            record = records.get(event.review.image_id)
+            if record is not None:
+                record.status = ReviewStatus.PROPOSED if record.proposals else ReviewStatus.NEW
+                record.annotations = []
+                record.plate_text, record.plate_unreadable = None, False
+                record.background = False
+                record.golden = False
+                record.reviewed_at = self.clock()
+                records.save(record)
+        event = event.model_copy(update={"review": None})
+        self.events.save(event)
+        return Response(200, self._event_view(event).model_dump(mode="json"))
+
+    def _image_for(self, event: EdgeEvent, records: RecordRepository) -> ImageRecord:
+        """The hub image for a capture's picture: the one the import already made, or a new one."""
+        assert event.image_uri is not None
+        image_id = image_id_for(event.image_uri)
+        existing = records.get(image_id)
+        if existing is not None:
+            return existing
+        try:
+            width, height = jpeg_size(self.store.read_bytes(event.image_uri))
+        except FileNotFoundError as error:
+            raise HttpError(409, "the picture is missing from storage") from error
+        except ValueError as error:
+            raise HttpError(409, f"the picture cannot be read: {error}") from error
+        name = event.image_uri.rsplit("/", 1)[-1]
+        return ImageRecord(
+            id=image_id,
+            uri=event.image_uri,
+            width=width,
+            height=height,
+            device=event.device_id,
+            group=group_key(event.device_id, name),
+        )
 
     def _select(self, query: Mapping[str, str]) -> tuple[list[EdgeEvent], EventCounts]:
         """The captures a list shows, in order, and how many each view holds."""

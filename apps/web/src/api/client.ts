@@ -1,7 +1,9 @@
 import type {
+  CaptureReviewBody,
   DeviceCreate,
   DeviceUpdate,
   EventDetail,
+  EventView,
   DeviceCreated,
   DeviceEnable,
   DevicePage,
@@ -75,6 +77,8 @@ export interface Api {
   edgeEvents(query?: EventQuery): Promise<EventPage>;
   edgeEvent(id: string, query?: EventQuery): Promise<EventDetail>;
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
+  reviewCapture(id: string, body: CaptureReviewBody): Promise<EventView>;
+  undoCaptureReview(id: string): Promise<EventView>;
   edgeStats(hours?: number): Promise<EdgeStats>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
@@ -142,6 +146,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     },
     rotateDeviceToken: (id) => call("POST", `/api/edge/devices/${encodeURIComponent(id)}/token`),
     edgeEvent: (id, query = {}) => call("GET", `/api/edge/events/${encodeURIComponent(id)}${queryString(query)}`),
+    reviewCapture: (id, body) => call("PUT", `/api/edge/events/${encodeURIComponent(id)}/review`, body),
+    undoCaptureReview: (id) => call("DELETE", `/api/edge/events/${encodeURIComponent(id)}/review`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
     releases: () => call("GET", "/api/releases"),

@@ -49,6 +49,7 @@ export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
 
 export interface ApiContract {
+  CaptureReviewBody: CaptureReviewBody;
   DeviceCreate: DeviceCreate;
   DeviceCreated: DeviceCreated;
   DeviceEnable: DeviceEnable;
@@ -80,6 +81,38 @@ export interface ApiContract {
   TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
+}
+/**
+ * A person's decision on one capture: what the picture shows and what the plate says.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CaptureReviewBody".
+ */
+export interface CaptureReviewBody {
+  annotations?: BoxIn[];
+  front?: boolean;
+  plate_text?: string | null;
+  plate_unreadable?: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "BoxIn".
+ */
+export interface BoxIn {
+  box: Box;
+  class_id: number;
+}
+/**
+ * A box inside an image. Coordinates are fractions of the image width and height.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Box".
+ */
+export interface Box {
+  cx: number;
+  cy: number;
+  h: number;
+  w: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -254,18 +287,6 @@ export interface Annotation {
   origin: "ai" | "human";
 }
 /**
- * A box inside an image. Coordinates are fractions of the image width and height.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Box".
- */
-export interface Box {
-  cx: number;
-  cy: number;
-  h: number;
-  w: number;
-}
-/**
  * A person's decision on one capture, and the training image it became.
  *
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -391,6 +412,7 @@ export interface ImagePage {
 export interface ImageView {
   annotations: Annotation[];
   audit_pending: boolean;
+  background: boolean;
   device: string;
   golden: boolean;
   group: string;

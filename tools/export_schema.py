@@ -36,6 +36,7 @@ from anpr_hub.api import (
     Stats,
 )
 from anpr_hub.edge_api import (
+    CaptureReviewBody,
     DeviceCreate,
     DeviceCreated,
     DeviceEnable,
@@ -80,6 +81,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     DeviceUpdate,
     EventCounts,
     EventDetail,
+    CaptureReviewBody,
     ReleaseCreate,
     ReleasePage,
     ReleaseView,
@@ -100,6 +102,7 @@ REQUESTS = {
     DeviceCreate,
     DeviceEnable,
     DeviceUpdate,
+    CaptureReviewBody,
     ReleaseCreate,
 }
 

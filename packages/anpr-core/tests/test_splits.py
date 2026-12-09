@@ -133,3 +133,14 @@ def test_the_golden_choice_is_repeatable_and_leaves_no_leak() -> None:
 def test_a_negative_count_is_refused() -> None:
     with pytest.raises(ValueError, match="negative"):
         choose_golden([], -1)
+
+
+def test_a_background_example_is_never_picked_for_the_golden_set() -> None:
+    """Regression idea: a rear marked "not a front" is reviewed with no boxes, so it looked like
+    any other reviewed image, and the exam would have contained pictures with nothing to find."""
+    from anpr_core.splits import choose_golden
+
+    real = _rec("real", "dev1/20261209/1871")
+    rear = _rec("rear", "dev1/20261209/3762")
+    rear.background = True
+    assert choose_golden([real, rear], 5) == ["real"]

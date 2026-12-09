@@ -9,6 +9,7 @@ import { renderAt } from "../test-utils";
 const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   id,
   uri: `gs://b/${id}.jpg`,
+  background: false,
   url: `https://x/${id}.jpg`,
   width: 100,
   height: 50,

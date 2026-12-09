@@ -1,0 +1,195 @@
+import { useEffect, useState } from "react";
+import { HUB_CLASSES } from "../api/classes.gen";
+import type { EventDetail } from "../api/types.gen";
+import { useApi } from "../ApiContext";
+import { BoxEditor, colorOf, type EditableBox } from "./BoxEditor";
+import { PlateZoom } from "./PlateZoom";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { boxesFromDetections, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
+import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
+
+const PLATE = HUB_CLASSES.indexOf("plate");
+const FRONT = HUB_CLASSES.indexOf("truck_front");
+const isTyping = (target: EventTarget | null) =>
+  !!target && ["INPUT", "SELECT", "TEXTAREA"].includes((target as HTMLElement).tagName);
+
+/** The picture's own size, which the enlarged plate needs and the event does not carry. */
+function usePictureSize(url: string): { width: number; height: number } | null {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    setSize(null);
+    const image = new Image();
+    image.onload = () => setSize({ width: image.naturalWidth, height: image.naturalHeight });
+    image.src = url;
+  }, [url]);
+  return size;
+}
+
+interface Props {
+  event: EventDetail & { image_url: string };
+  /** Called after a decision is saved or taken back, with the updated capture. */
+  onDone: (saved: boolean) => void;
+}
+
+export function CaptureCheck({ event, onDone }: Props) {
+  const api = useApi();
+  const [front, setFront] = useState(event.review?.outcome !== "not_front");
+  const [boxes, setBoxes] = useState<EditableBox[]>(() => boxesFromDetections(event.detections));
+  const [selected, setSelected] = useState<number | null>(null);
+  const [drawClass, setDrawClass] = useState(PLATE);
+  const [plate, setPlate] = useState<PlateEntry>(() => startingPlate(event));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const size = usePictureSize(event.image_url);
+
+  const problem = problemWith(front, boxes, plate);
+  const shown = plateToShow(boxes, selected);
+
+  const save = async () => {
+    if (problem || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await api.reviewCapture(event.id, toCaptureBody(front, boxes, plate));
+      onDone(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "could not save");
+      setSaving(false);
+    }
+  };
+
+  const undo = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.undoCaptureReview(event.id);
+      onDone(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "could not take it back");
+      setSaving(false);
+    }
+  };
+
+  const removeSelected = () => {
+    if (selected === null) return;
+    setBoxes(boxes.filter((_, i) => i !== selected));
+    setSelected(null);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Enter" && !isTyping(e.target)) void save();
+      if (isTyping(e.target)) return;
+      if (e.key === "y" || e.key === "Y") setFront(true);
+      else if (e.key === "n" || e.key === "N") setFront(false);
+      else if (e.key === "Delete" || e.key === "Backspace") removeSelected();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front, boxes, plate, selected, saving]);
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="space-y-2">
+        <BoxEditor
+          imageUrl={event.image_url}
+          boxes={front ? boxes : []}
+          selected={selected}
+          drawClass={drawClass}
+          onChange={(next) => front && setBoxes(next)}
+          onSelect={setSelected}
+        />
+        {front && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Draw a</span>
+            {[PLATE, FRONT].map((classId) => (
+              <Button key={classId} type="button" size="sm" variant={drawClass === classId ? "default" : "outline"} onClick={() => setDrawClass(classId)}>
+                <span className="mr-1 inline-block size-2 rounded-full" style={{ background: colorOf(classId) }} />
+                {HUB_CLASSES[classId]}
+              </Button>
+            ))}
+            <Button type="button" size="sm" variant="outline" disabled={selected === null} onClick={removeSelected}>
+              Delete selected box
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Is this the front of the vehicle nearest the camera?</legend>
+          <div className="flex gap-2">
+            <Button type="button" variant={front ? "default" : "outline"} aria-pressed={front} onClick={() => setFront(true)}>
+              Yes (Y)
+            </Button>
+            <Button type="button" variant={!front ? "default" : "outline"} aria-pressed={!front} onClick={() => setFront(false)}>
+              No (N)
+            </Button>
+          </div>
+          {!front && <p className="text-xs text-muted-foreground">A rear or a side. It is kept as an example of what to ignore.</p>}
+        </fieldset>
+
+        {front && (
+          <div className="space-y-3">
+            {shown && size ? (
+              <PlateZoom imageUrl={event.image_url} imageWidth={size.width} imageHeight={size.height} rect={shown.rect} />
+            ) : (
+              <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">No plate box. Draw one to see it enlarged.</p>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="check-plate">What does the plate say?</Label>
+              <Input
+                id="check-plate"
+                value={plate.unreadable ? "" : plate.text}
+                disabled={plate.unreadable}
+                onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void save();
+                }}
+                placeholder="for example 1871 or 283KH"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                className="h-12 font-mono text-xl tracking-widest"
+                aria-invalid={!plate.unreadable && plate.text !== "" && !isValidPlate(plate.text)}
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={plate.unreadable}
+                  onChange={(e) => setPlate({ text: plate.text, unreadable: e.target.checked })}
+                />
+                Can't read it
+              </label>
+              {!plate.unreadable && plate.text !== "" && tidyPlate(plate.text) !== plate.text && (
+                <p className="text-xs text-muted-foreground">Saved as {tidyPlate(plate.text)}</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {problem && <p className="text-sm text-amber-700">{PROBLEM_TEXT[problem]}</p>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={problem !== null || saving} onClick={() => void save()}>
+            Save and next (Enter)
+          </Button>
+          {event.review && (
+            <Button type="button" variant="outline" disabled={saving} onClick={() => void undo()}>
+              Undo this check
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

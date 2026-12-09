@@ -12,6 +12,7 @@ const annotation = (confidence: number | null, origin: "ai" | "human") => ({
 const image = (over: Partial<ImageView>): ImageView => ({
   id: "i",
   uri: "gs://b/i.jpg",
+  background: false,
   url: "https://x/i.jpg",
   width: 100,
   height: 50,

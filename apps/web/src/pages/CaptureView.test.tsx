@@ -86,3 +86,85 @@ describe("capture page", () => {
     expect(await screen.findByText("Picture not received yet")).toBeInTheDocument();
   });
 });
+
+describe("checking a capture", () => {
+  const open = async (api = fakeApi({ reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) }), url = "/captures/evt-1") => {
+    const view = renderAt(url, api);
+    await screen.findByText("56880");
+    await userEvent.click(screen.getByRole("button", { name: "Check this capture" }));
+    return view;
+  };
+
+  it("starts with the device's boxes and read, and saves it as it is", async () => {
+    const { api } = await open();
+    expect(screen.getAllByTestId("box")).toHaveLength(2);
+    expect(screen.getByLabelText("What does the plate say?")).toHaveValue("56880");
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    const [id, body] = (api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0] ?? [];
+    expect(id).toBe("evt-1");
+    expect(body).toMatchObject({ front: true, plate_text: "56880" });
+    expect(body.annotations).toHaveLength(2);
+  });
+
+  it("goes to the next capture, keeping the filters, after saving", async () => {
+    await open(undefined, "/captures/evt-1?view=all");
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-2?view=all"));
+  });
+
+  it("sends the typed plate, tidied", async () => {
+    const { api } = await open();
+    const field = screen.getByLabelText("What does the plate say?");
+    await userEvent.clear(field);
+    await userEvent.type(field, "56300 wa{Enter}");
+    expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({ plate_text: "56300WA" });
+  });
+
+  it("will not save without a plate, until it is ticked as unreadable", async () => {
+    const { api } = await open();
+    await userEvent.clear(screen.getByLabelText("What does the plate say?"));
+    const save = screen.getByRole("button", { name: /Save and next/ });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Type what the plate says/)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Can't read it"));
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({ plate_unreadable: true });
+  });
+
+  it("says No to a rear or side with N, and sends only that", async () => {
+    const { api } = await open();
+    await userEvent.keyboard("n");
+    expect(screen.getByText(/kept as an example of what to ignore/)).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toEqual({ front: false });
+  });
+
+  it("does not take letters typed in the plate field as shortcuts", async () => {
+    await open();
+    const field = screen.getByLabelText("What does the plate say?");
+    await userEvent.clear(field);
+    await userEvent.type(field, "n1y");
+    expect(field).toHaveValue("N1Y");
+    expect(screen.queryByText(/kept as an example/)).not.toBeInTheDocument();
+  });
+
+  it("shows the hub's refusal and stays on the capture", async () => {
+    await open(fakeApi({ reviewCapture: vi.fn(async () => { throw new Error("the picture has not arrived yet"); }) }));
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    expect(await screen.findByText("the picture has not arrived yet")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-1");
+    expect(screen.getByRole("button", { name: /Save and next/ })).toBeEnabled();
+  });
+
+  it("offers to undo a check that was made", async () => {
+    const api = fakeApi({
+      edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", image_id: "i" } })),
+      undoCaptureReview: vi.fn(async () => detail()),
+    });
+    await open(api);
+    expect(screen.getByLabelText("What does the plate say?")).toHaveValue("56300");
+    await userEvent.click(screen.getByRole("button", { name: "Undo this check" }));
+    expect(api.undoCaptureReview).toHaveBeenCalledWith("evt-1");
+  });
+});

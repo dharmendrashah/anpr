@@ -105,4 +105,13 @@ describe("api client", () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect([url, init.method, init.body]).toEqual(["/api/edge/devices/gate-01", "PUT", JSON.stringify({ gate: "WB01 in" })]);
   });
+
+  it("sends a person's decision on a capture, and takes it back", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.reviewCapture("evt/1", { front: false });
+    await api.undoCaptureReview("evt/1");
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][];
+    expect([calls[0]?.[0], calls[0]?.[1].method, calls[0]?.[1].body]).toEqual(["/api/edge/events/evt%2F1/review", "PUT", JSON.stringify({ front: false })]);
+    expect([calls[1]?.[0], calls[1]?.[1].method]).toEqual(["/api/edge/events/evt%2F1/review", "DELETE"]);
+  });
 });

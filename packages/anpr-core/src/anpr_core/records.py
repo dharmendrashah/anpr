@@ -70,6 +70,9 @@ class ImageRecord(BaseModel):
     # the backend. `plate_unreadable` means too blurred or dirty to read; then there is no text.
     plate_text: str | None = None
     plate_unreadable: bool = False
+    # A person said this is not the front of a vehicle (a rear or a side). Kept for training as an
+    # example of what to ignore: reviewed, with no boxes, and never golden.
+    background: bool = False
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.

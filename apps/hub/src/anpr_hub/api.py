@@ -305,7 +305,7 @@ class Hub:
             missing = [
                 r
                 for r in repo.list(ReviewStatus.REVIEWED)
-                if r.plate_text is None and not r.plate_unreadable
+                if r.plate_text is None and not r.plate_unreadable and not r.background
             ]
             # the golden plates first: they are the exam the reader is marked on
             return sorted(missing, key=lambda r: (not r.golden, r.id))

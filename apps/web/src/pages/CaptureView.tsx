@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { EventDetail } from "../api/types.gen";
 import { useApi } from "../ApiContext";
+import { CaptureCheck } from "../components/CaptureCheck";
 import { CapturePicture } from "../components/CapturePicture";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ export function CaptureView() {
   };
   const [event, setEvent] = useState<EventDetail | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const filters = JSON.stringify(values);
   useEffect(() => {
@@ -70,6 +72,13 @@ export function CaptureView() {
   }, [event, search]);
 
   const back = `/captures${search}`;
+  const checked = (saved: boolean) => {
+    if (!saved) {
+      setEvent(undefined);
+      api.edgeEvent(eventId, toEventQuery(values)).then(setEvent, () => setEvent(null));
+    } else if (event?.next_id) go(event.next_id);
+    else navigate(back);
+  };
   if (event === undefined) return <Skeleton className="h-96 w-full" />;
   if (event === null) {
     return (
@@ -106,6 +115,16 @@ export function CaptureView() {
         </div>
       </div>
 
+      {event.image_url && (
+        <div className="flex items-center gap-2">
+          <Button type="button" size="sm" variant={checking ? "default" : "outline"} aria-pressed={checking} onClick={() => setChecking(!checking)}>
+            {checking ? "Stop checking" : "Check this capture"}
+          </Button>
+        </div>
+      )}
+      {checking && event.image_url ? (
+        <CaptureCheck key={event.id + (event.review?.checked_at ?? "")} event={{ ...event, image_url: event.image_url }} onDone={checked} />
+      ) : (
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <CapturePicture url={event.image_url} detections={event.detections} alt={`Vehicle at ${event.gate}`} />
         <div className="space-y-4">
@@ -165,6 +184,7 @@ export function CaptureView() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
