@@ -61,9 +61,25 @@ ask() {
       else printf '%s: ' "$question" >&2; fi
       IFS= read -r answer <&3 || true
     fi
+    answer="${answer//$'\r'/}" # a pasted line can end in a carriage return
+    answer="${answer#"${answer%%[![:space:]]*}"}" # trim leading spaces
+    answer="${answer%"${answer##*[![:space:]]}"}" # trim trailing spaces
     answer="${answer:-$current}"
     if [ -n "$answer" ]; then printf -v "$var" '%s' "$answer"; return; fi
     echo "  This is needed." >&2
+  done
+}
+
+# ask_id VAR "question" "default": like ask, but the answer must be usable as an id.
+ask_id() {
+  local var="$1" shown_default="${3:-}"
+  while :; do
+    ask "$var" "$2" "$shown_default"
+    if [[ "${!var}" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then return; fi
+    [ "$NONINTERACTIVE" = 1 ] && fail "$var must use only letters, numbers, - and _ (no spaces), up to 64 characters"
+    echo "  Use only letters, numbers, - and _ (no spaces), up to 64 characters." >&2
+    printf -v "$var" ''
+    shown_default=""
   done
 }
 
@@ -114,9 +130,9 @@ fi
 say "A few questions (Enter keeps the value in brackets)"
 ask HUB_URL "ANPR hub address" "${HUB_URL:-$DEFAULT_HUB_URL}"
 HUB_URL="${HUB_URL%/}"
-ask DEVICE_ID "Device id, exactly as registered on the hub (for the logs)" "${DEVICE_ID:-}"
+ask_id DEVICE_ID "Device id, exactly as registered on the hub (for the logs)" "${DEVICE_ID:-}"
 ask DEVICE_TOKEN "Device token (shown once when the device was registered)" "${DEVICE_TOKEN:-}" secret
-ask CAMERA_ID "Camera name" "${CAMERA_ID:-cam-1}"
+ask_id CAMERA_ID "Camera name (letters, numbers, - and _)" "${CAMERA_ID:-cam-1}"
 ask CAMERA_URL "Camera RTSP address (rtsp://user:password@host:554/path)" "${CAMERA_URL:-}" secret
 ask CAMERA_BOUND "Does this camera watch vehicles coming in or going out? (inbound/outbound)" "${CAMERA_BOUND:-inbound}"
 case "$CAMERA_BOUND" in inbound | outbound) ;; *) fail "answer inbound or outbound" ;; esac

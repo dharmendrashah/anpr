@@ -416,3 +416,58 @@ def test_backend_checking_is_on_by_default_with_the_production_address(
         "weighbridge": "WB01",
     }
     assert f"ANPR_BACKEND_TOKEN={'b' * 30}" in (box["install"] / "edge.env").read_text()
+
+
+@pytest.mark.parametrize("field", ["CAMERA_ID", "DEVICE_ID"])
+@pytest.mark.parametrize("bad", ["wb2 right", "wb2/right", "cam.1", "../x", "a" * 65])
+def test_a_bad_id_stops_the_install_before_the_slow_image_pull(
+    box: dict[str, Path], field: str, bad: str
+) -> None:
+    """Regression L33: a bad camera name was only found by the gate after a 15 minute pull."""
+    done = run(box, {**ANSWERS, field: bad})
+    assert done.returncode != 0
+    assert "letters, numbers" in done.stderr
+    assert "pull" not in log(box)
+    assert not (box["install"] / "config.json").exists()
+
+
+def test_a_bad_camera_name_typed_at_the_prompt_is_asked_again(box: dict[str, Path]) -> None:
+    order = [
+        "",
+        "gate-new",
+        "t" * 30,
+        "wb2 right",
+        "wb2-right",
+        "rtsp://c/1",
+        "",
+        "",
+        "n",
+        "",
+        "me",
+        "tok" * 8,
+    ]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Use only letters, numbers" in done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["cameras"][0]["id"] == "wb2-right"
+
+
+def test_spaces_and_carriage_returns_around_an_answer_are_removed(box: dict[str, Path]) -> None:
+    order = [
+        "",
+        "  gate-new \r",
+        "t" * 30,
+        " wb2-right\r",
+        "rtsp://c/1",
+        "",
+        "",
+        "n",
+        "",
+        "me",
+        "tok" * 8,
+    ]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert (config["device_id"], config["cameras"][0]["id"]) == ("gate-new", "wb2-right")
