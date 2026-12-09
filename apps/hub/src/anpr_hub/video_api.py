@@ -71,7 +71,18 @@ class VideoService:
             )
         nudge = _whole(request.query.get("nudge"), source.nudge_seconds)
         moment = self._moment(request.query.get("at")) + timedelta(seconds=nudge)
-        files = self._files(source.folder, moment)
+        try:
+            files = self._files(self._folder(source.folder), moment)
+        except Exception as error:  # the bucket's answer is shown, not a bare 500
+            if getattr(error, "code", None) != 403:
+                raise
+            logger.warning("the recordings bucket refused the hub: %s", error)
+            return self._none(
+                "The hub is not allowed to read the recordings bucket yet. "
+                "Someone has to grant it read access.",
+                request.query,
+                nudge,
+            )
         chosen = pick(files, moment, LEAD, FILES)
         if not chosen:
             return self._none(
@@ -93,6 +104,11 @@ class VideoService:
             ],
         )
         return Response(200, plan.model_dump(mode="json"))
+
+    def _folder(self, folder: str) -> str:
+        """A folder pasted with the bucket's own start (recordings/sohar/...) is read as given."""
+        start = self.root.split("/", 3)[-1] + "/"
+        return folder.removeprefix(start)
 
     def _none(self, reason: str, query: Mapping[str, str], nudge: int) -> Response:
         moment = self._moment(query.get("at"))

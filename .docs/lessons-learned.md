@@ -44,3 +44,8 @@ Every mistake gets an entry and a regression test. Read this before writing new 
 1. Write the failing test that reproduces the mistake.
 2. Fix it.
 3. Add a row above with the root cause and the rule.
+
+## L38: a refused bucket read became a bare 500, and a pasted full path doubled the prefix
+- What happened: the video lookup raised the bucket's 403 straight through (HTTP 500 with no words), and a folder typed as `recordings/sohar/wb01/...` was searched under `recordings/sohar/` twice.
+- Rule: a known, fixable refusal from outside (permission) is answered in words the person can act on. Settings that name a path accept the form people paste.
+- Regression tests: `test_a_bucket_that_refuses_the_hub_is_explained_not_a_server_error`, `test_a_folder_pasted_with_the_bucket_path_still_finds_the_files`.

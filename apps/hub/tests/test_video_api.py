@@ -153,3 +153,22 @@ def test_the_gate_lists_where_its_cameras_keep_their_video(world: World) -> None
     listed: Any = world.call("GET", "/api/edge/devices").body
     gate = next(d for d in listed["items"] if d["id"] == "gate-l")
     assert gate["video"] == {"left": {"folder": FOLDER, "nudge_seconds": 0}}
+
+
+def test_a_folder_pasted_with_the_bucket_path_still_finds_the_files(world: World) -> None:
+    pasted = {"video": {"left": {"folder": f"recordings/sohar/{FOLDER}"}}}
+    assert world.call("PUT", "/api/edge/devices/gate-l", pasted).status == 200
+    assert watch(world, iso(START + 100))["found"] is True
+
+
+def test_a_bucket_that_refuses_the_hub_is_explained_not_a_server_error(world: World) -> None:
+    class Refused(Exception):
+        code = 403
+
+    def refuse(prefix: str) -> list[str]:
+        raise Refused("no access")
+
+    world.store.list_uris = refuse  # type: ignore[method-assign]
+    plan: Any = watch(world, iso(START + 100))
+    assert plan["found"] is False
+    assert "not allowed to read" in plan["reason"]
