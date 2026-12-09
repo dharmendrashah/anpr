@@ -103,3 +103,18 @@ def test_a_device_stopped_before_it_had_any_models_exits_with_an_error(
         raise UpdateError("stopped before any models were available")
 
     assert main(["--config", str(_config(tmp_path))], build=build) == 1
+
+
+def test_the_container_path_is_the_default_so_check_works_on_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression L32: `docker run image --check` replaced the default command, losing --config."""
+    from anpr_edge import cli
+
+    monkeypatch.setenv("ANPR_EDGE_TOKEN", "t" * 30)
+    monkeypatch.setattr(cli, "DEFAULT_CONFIG", _config(tmp_path))
+
+    def build(config: EdgeConfig, stop: threading.Event) -> Service:
+        raise AssertionError("must not start")
+
+    assert main(["--check"], build=build) == 0

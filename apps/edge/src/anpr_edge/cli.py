@@ -21,6 +21,10 @@ from anpr_edge.service import Service
 
 logger = logging.getLogger(__name__)
 
+# Where the container finds its configuration. Arguments given to `docker run` replace the image's
+# default command, so `docker run image --check` must work without repeating the path.
+DEFAULT_CONFIG = Path("/etc/anpr-edge/config.json")
+
 
 def main(
     argv: Sequence[str] | None = None,
@@ -28,7 +32,7 @@ def main(
     build: Callable[[EdgeConfig, threading.Event], Service] | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(prog="anpr-edge", description=__doc__)
-    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument(
         "--check", action="store_true", help="only check the configuration and token, then exit"
     )
