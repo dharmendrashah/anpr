@@ -100,12 +100,11 @@ as `error` with the reason (5 s limit by default), and the report is still sent.
 
 Switch it on by adding a `verification` block to `config.json` (see `config.example.json`) and
 putting the backend token in `edge.env` as `ANPR_BACKEND_TOKEN`. Each camera has a `bound`
-(`inbound` or `outbound`) that is sent with the plate. It is **off unless configured**.
+(`inbound` or `outbound`) that is sent with the plate. The installer **asks and defaults to yes**; a config with no `verification` block has it off.
 
-**Important:** when the backend finds a match it **writes a camera log**. While the hardware
-controller also calls the backend for the same vehicle (document 13, decision D25), a configured
-device means two camera logs per vehicle. Switch it on only where that is wanted, or after the
-controller accepts pre-verified hand-overs.
+**Note (decided by the client):** when the backend finds a match it writes a camera log, and
+while the hardware controller also calls it (document 13, decision D25) there are two logs per
+vehicle. This is accepted: the backend is used as a validator, and its result is shown on the hub.
 
 The backend's answer is a **hint, never a label**. It is deliberately forgiving (three matching
 digits count) and its plate numbers are not the truth. Only the match type, the matched value and

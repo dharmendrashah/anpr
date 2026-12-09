@@ -385,3 +385,34 @@ def test_it_refuses_to_run_without_root_unless_told_otherwise(box: dict[str, Pat
     )
     assert done.returncode != 0
     assert "run this as root" in done.stderr
+
+
+def test_backend_checking_is_on_by_default_with_the_production_address(
+    box: dict[str, Path],
+) -> None:
+    # hub, id, token, camera, address, direction, step, backend (Enter = yes), backend address
+    # (Enter = default), weighbridge, backend token, version, GitHub user, GitHub token
+    order = [
+        "",
+        "gate-new",
+        "t" * 30,
+        "cam-9",
+        "rtsp://c/1",
+        "",
+        "",
+        "",
+        "",
+        "WB01",
+        "b" * 30,
+        "",
+        "me",
+        "tok" * 8,
+    ]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["verification"] == {
+        "url": "https://tmsbackend.jindalsteel.om/api/tms/camera/vehicle-details",
+        "weighbridge": "WB01",
+    }
+    assert f"ANPR_BACKEND_TOKEN={'b' * 30}" in (box["install"] / "edge.env").read_text()

@@ -123,7 +123,8 @@ case "$CAMERA_BOUND" in inbound | outbound) ;; *) fail "answer inbound or outbou
 ask FRAME_STRIDE "Look at one frame in how many" "${FRAME_STRIDE:-5}"
 case "$FRAME_STRIDE" in '' | *[!0-9]* | 0) fail "the frame step must be a whole number of at least 1" ;; esac
 
-ask_yes_no USE_BACKEND "Check each plate against the backend (writes a camera log on a match)?" "${USE_BACKEND:-n}"
+echo "The backend only validates the read: its answer is shown on the hub next to each vehicle." >&2
+ask_yes_no USE_BACKEND "Check each confident read against the backend?" "${USE_BACKEND:-y}"
 if [ "$USE_BACKEND" = y ]; then
   ask BACKEND_URL "Backend vehicle-details address" "${BACKEND_URL:-https://tmsbackend.jindalsteel.om/api/tms/camera/vehicle-details}"
   ask WEIGHBRIDGE "Weighbridge id" "${WEIGHBRIDGE:-}"
