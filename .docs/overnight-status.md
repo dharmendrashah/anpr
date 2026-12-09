@@ -105,6 +105,13 @@ Training from scratch does not work with this little text (all four OCR candidat
 - **Not verified**: the Jetson image build and run, a real RTSP camera, the GPU path. Models are copied onto the device by hand.
 - Gaps: letters are not read on the device; backend verification and the controller hand-over are outside this service.
 
+## Update 2026-12-09 (later): releases, auto-update, installer, CI/CD
+
+- Releases (Releases page), device auto-update and the one-command installer (`<hub>/install-edge.sh`) are built and tested; digit readers are registered in the hub (`plate_digits-12d1aef102` old, now retired; `plate_digits-d5b45bfa1f` fine-tuned, champion after passing the gate).
+- Live check with a bench device (deleted afterwards): a gate with no models downloaded release 1.0.0 from the hub, ran it, and switched to 1.1.0 about 2 s after it was released, with no restart. Releases 1.0.0 and 1.1.0 were test releases and are **withdrawn**; the next version to use is 1.2.0 or higher. Nothing is released now, so a new gate waits for the first real release.
+- CI/CD: `edge-image` workflow builds and smoke-tests the CPU image on every push to `main` (this found L32). Publishing to `ghcr.io/dharmendrashah/anpr-edge` happens on a tag `edge-vX.Y.Z`; **no tag has been pushed yet**, so no image exists in the registry.
+- Not verified: the Jetson (arm64) image build, a real camera, the installer on a real machine with real Docker, pulling from the private registry.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
