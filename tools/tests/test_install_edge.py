@@ -471,3 +471,11 @@ def test_spaces_and_carriage_returns_around_an_answer_are_removed(box: dict[str,
     assert done.returncode == 0, done.stdout + done.stderr
     config = json.loads((box["install"] / "config.json").read_text())
     assert (config["device_id"], config["cameras"][0]["id"]) == ("gate-new", "wb2-right")
+
+
+def test_the_closing_message_tells_the_user_to_use_sudo_because_the_files_are_private(
+    box: dict[str, Path],
+) -> None:
+    done = run(box)
+    assert "Watch it:   sudo docker compose" in done.stdout
+    assert "Stop it:    sudo docker compose" in done.stdout

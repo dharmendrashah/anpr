@@ -248,7 +248,7 @@ Done. The gate is running as '$DEVICE_ID' and starts again by itself after a reb
   The models come from the hub's current release. If none has been released yet, the gate waits
   and says so in its log; release one on the Releases page and the gate picks it up by itself.
 
-  Watch it:   docker compose -f $INSTALL_DIR/compose.yml logs -f
-  Stop it:    docker compose -f $INSTALL_DIR/compose.yml down
+  Watch it:   sudo docker compose -f $INSTALL_DIR/compose.yml logs -f
+  Stop it:    sudo docker compose -f $INSTALL_DIR/compose.yml down
   Change a value or update: run this installer again.
 DONE
