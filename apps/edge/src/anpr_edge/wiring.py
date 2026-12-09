@@ -18,6 +18,7 @@ from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
 
+from anpr_edge.capture import open_stream, silence_ffmpeg_once
 from anpr_edge.config import CameraConfig, EdgeConfig, read_backend_token, read_token
 from anpr_edge.hub_client import HubClient
 from anpr_edge.models import model_id
@@ -97,9 +98,10 @@ def _source(camera: CameraConfig, stop: threading.Event) -> FrameSource:
     if camera.kind == "directory":
         return DirectorySource(camera.id, Path(camera.source), camera.frame_stride)
     cv2 = importlib.import_module("cv2")
+    silence_ffmpeg_once()
     return CaptureSource(
         camera.id,
-        lambda: cv2.VideoCapture(camera.source),
+        lambda: open_stream(camera.source, cv2),
         stride=camera.frame_stride,
         reconnect=camera.kind == "rtsp",
         stopped=stop.is_set,

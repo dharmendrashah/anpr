@@ -43,6 +43,13 @@ COPY apps/edge/requirements-edge.txt ./
 RUN pip install --no-cache-dir -r requirements-edge.txt \
  && pip install --no-cache-dir --no-deps "ultralytics>=8.3"
 
+# ffprobe tells the camera's codec so the hardware (NVDEC) decoder can be chosen, and
+# gst-inspect lets a start-up check report a missing decoder. A separate layer, so the heavy layers
+# above stay cached.
+RUN apt-get -o Acquire::Retries=5 update \
+ && apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg gstreamer1.0-tools \
+ && rm -rf /var/lib/apt/lists/*
+
 # The application is the last layer, so a code change never reruns an emulated step.
 COPY packages/anpr-core /src/packages/anpr-core
 COPY apps/ml /src/apps/ml

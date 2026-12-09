@@ -116,6 +116,15 @@ Per gate, a table shows the average time of each step, the slowest total, and ho
 backend found, did not find, or could not answer. The models are warmed up at start, so the first
 vehicle after a restart is not shown as slow.
 
+## Video decoding
+
+An RTSP camera is opened on the Jetson's **hardware decoder** (NVDEC, through GStreamer) when
+OpenCV has GStreamer and `ffprobe` can tell the codec (H.264 or H.265). The pipeline keeps only the
+newest frame, so a slow analysis never makes the stream back up. Otherwise the CPU decoder is used
+and the log says so (`opened ... on the CPU decoder: slower, may lose frames`). A gate should show
+`opened ... on the hardware decoder` in its log at start. FFmpeg's own per-frame messages are
+silenced so the log stays readable. Passwords in camera addresses are masked in every log line.
+
 ## What happens when things go wrong
 
 | Situation | Behaviour |
