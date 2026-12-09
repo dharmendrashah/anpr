@@ -112,7 +112,7 @@ else
   command -v curl >/dev/null 2>&1 || fail "curl is needed to install Docker"
   installer="$(mktemp)"
   curl -fsSL https://get.docker.com -o "$installer" || fail "could not download the Docker installer"
-  sh "$installer" || fail "the Docker installer failed"
+  sh "$installer" </dev/null || fail "the Docker installer failed"
   rm -f "$installer"
   command -v systemctl >/dev/null 2>&1 && systemctl enable --now docker >/dev/null 2>&1 || true
   command -v docker >/dev/null 2>&1 || fail "Docker is still missing after the install"
@@ -120,7 +120,7 @@ fi
 docker info >/dev/null 2>&1 || fail "Docker is installed but not running (try: systemctl start docker)"
 if ! docker compose version >/dev/null 2>&1; then
   say "Installing the Docker Compose plugin"
-  apt-get install -y docker-compose-plugin >/dev/null 2>&1 || fail "could not install the Docker Compose plugin"
+  apt-get install -y docker-compose-plugin </dev/null >/dev/null 2>&1 || fail "could not install the Docker Compose plugin"
 fi
 if [ -z "$TAG_SUFFIX" ] && ! docker info 2>/dev/null | grep -qi nvidia; then
   echo "WARNING: Docker does not list the NVIDIA runtime. On a Jetson run: sudo apt install nvidia-container" >&2
@@ -231,14 +231,21 @@ chown 999:994 "$CONFIG" "$ENVFILE" 2>/dev/null || true
 say "Logging in to the image registry and pulling $IMAGE"
 printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null \
   || fail "the registry refused that GitHub user name or token (the token needs read:packages)"
-docker compose -f "$INSTALL_DIR/compose.yml" pull || fail "could not pull $IMAGE (is the version right?)"
+# The script itself arrives on stdin (curl | bash), so every command that might read stdin is
+# given /dev/null: otherwise it swallows the rest of the script and the install stops silently.
+docker compose -f "$INSTALL_DIR/compose.yml" pull </dev/null || fail "could not pull $IMAGE (is the version right?)"
 
 say "Checking the configuration inside the image"
-docker compose -f "$INSTALL_DIR/compose.yml" run --rm edge --config /etc/anpr-edge/config.json --check \
+docker compose -f "$INSTALL_DIR/compose.yml" run --rm -T edge --config /etc/anpr-edge/config.json --check </dev/null \
   || fail "the gate rejected its configuration (message above)"
 
 say "Starting the gate"
-docker compose -f "$INSTALL_DIR/compose.yml" up -d || fail "the gate did not start"
+docker compose -f "$INSTALL_DIR/compose.yml" up -d </dev/null || fail "the gate did not start"
+sleep 5
+docker compose -f "$INSTALL_DIR/compose.yml" ps </dev/null || true
+if [ -z "$(docker compose -f "$INSTALL_DIR/compose.yml" ps -q </dev/null 2>/dev/null)" ]; then
+  fail "the gate is not running: see  sudo docker compose -f $INSTALL_DIR/compose.yml logs"
+fi
 
 cat <<DONE
 

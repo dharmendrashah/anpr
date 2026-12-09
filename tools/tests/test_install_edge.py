@@ -36,6 +36,10 @@ case "$1 $2" in
   "login ghcr.io") cat > "$FAKE_STATE/login_stdin"; [ -n "$FAKE_LOGIN_FAILS" ] && exit 1; exit 0 ;;
 esac
 if [ "$1" = compose ]; then
+  # like the real one, compose reads standard input unless it is told not to: that is what
+  # swallowed the rest of a piped installer
+  case "$*" in *" ps -q"*) [ -n "$FAKE_NOT_RUNNING" ] || echo abc123 ;; esac
+  case "$*" in *" run "*|*" pull"*|*" up "*) cat >/dev/null ;; esac
   case "$*" in
     *" pull"*) [ -n "$FAKE_PULL_FAILS" ] && exit 1 ;;
     *"--check"*) [ -n "$FAKE_CHECK_FAILS" ] && exit 1 ;;
@@ -75,6 +79,8 @@ def box(tmp_path: Path) -> dict[str, Path]:
         found = shutil.which(tool)
         assert found is not None, f"{tool} is needed to run the installer tests"
         (bin_dir / tool).symlink_to(found)
+    (bin_dir / "sleep").write_text("#!/bin/bash\nexit 0\n")  # do not really wait
+    (bin_dir / "sleep").chmod(0o755)
     (bin_dir / "uname").write_text('#!/bin/bash\necho "${FAKE_ARCH:-aarch64}"\n')
     (bin_dir / "uname").chmod(0o755)
     return {"bin": bin_dir, "state": state, "install": tmp_path / "install", "root": tmp_path}
@@ -479,3 +485,42 @@ def test_the_closing_message_tells_the_user_to_use_sudo_because_the_files_are_pr
     done = run(box)
     assert "Watch it:   sudo docker compose" in done.stdout
     assert "Stop it:    sudo docker compose" in done.stdout
+
+
+def test_the_installer_still_finishes_when_it_is_piped_in_like_curl_pipe_bash(
+    box: dict[str, Path],
+) -> None:
+    """Regression L34: `docker compose run` read the piped script, so the gate never started."""
+    env = {
+        "PATH": str(box["bin"]),
+        "HOME": str(box["root"]),
+        "ANPR_INSTALL_DIR": str(box["install"]),
+        "ANPR_STATE_DIR": str(box["state"] / "var"),
+        "ANPR_SKIP_ROOT_CHECK": "1",
+        "ANPR_NONINTERACTIVE": "1",
+        "FAKE_LOG": str(box["state"] / "log"),
+        "FAKE_STATE": str(box["state"]),
+        "FAKE_BIN": str(box["bin"]),
+        **ANSWERS,
+    }
+    done = subprocess.run(
+        [str(box["bin"] / "bash")],
+        input=SCRIPT.read_text(),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Starting the gate" in done.stdout
+    assert "up -d" in log(box)
+    assert "Done. The gate is running" in done.stdout
+
+
+def test_a_gate_that_does_not_stay_up_is_reported_instead_of_a_cheerful_done(
+    box: dict[str, Path],
+) -> None:
+    done = run(box, FAKE_NOT_RUNNING="1")
+    assert done.returncode != 0
+    assert "the gate is not running" in done.stderr
