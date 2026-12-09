@@ -43,6 +43,7 @@ from anpr_hub.edge_api import (
     EdgeStats,
     EventPage,
 )
+from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
 from pydantic import BaseModel
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
@@ -73,6 +74,9 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     DevicePage,
     EventPage,
     EdgeStats,
+    ReleaseCreate,
+    ReleasePage,
+    ReleaseView,
 )
 
 
@@ -89,6 +93,7 @@ REQUESTS = {
     TrainOcrParams,
     DeviceCreate,
     DeviceEnable,
+    ReleaseCreate,
 }
 
 

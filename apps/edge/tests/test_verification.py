@@ -264,7 +264,6 @@ def test_the_event_carries_each_stage_the_backend_and_the_total() -> None:
     event, _ = build_event(
         judgement(),
         event_id="evt-1",
-        models={},
         software_version="0.1.0",
         jpeg_quality=80,
         verified=verified,
@@ -285,7 +284,6 @@ def test_with_no_backend_call_the_total_is_just_the_frame() -> None:
     event, _ = build_event(
         judgement(),
         event_id="evt-1",
-        models={},
         software_version="0.1.0",
         jpeg_quality=80,
         verified=verify_judgement(None, judgement(), "evt-1"),
@@ -324,7 +322,6 @@ def test_a_slow_backend_does_not_stop_the_other_camera_from_being_watched(tmp_pa
         spool=spool,
         settings=PassSettings(),
         camera_ids=["cam-1", "cam-2"],
-        models={},
         software_version="0.1.0",
         jpeg_quality=80,
         new_id=lambda: next(ids),

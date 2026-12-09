@@ -16,6 +16,7 @@ from anpr_edge.config import (
     read_backend_token,
     read_token,
 )
+from anpr_edge.modelstore import UpdateError
 from anpr_edge.service import Service
 
 logger = logging.getLogger(__name__)
@@ -54,4 +55,9 @@ def main(
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())
     logger.info("starting gate %s (software %s)", config.device_id, config.software_version)
-    return build(config, stop).run()
+    try:
+        service = build(config, stop)
+    except UpdateError as error:
+        logger.error("%s", error)
+        return 1
+    return service.run()

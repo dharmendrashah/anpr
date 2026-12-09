@@ -11,6 +11,7 @@ import logging
 import threading
 import time
 import uuid
+from collections.abc import Mapping
 from pathlib import Path
 
 from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
@@ -18,8 +19,9 @@ from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
 
 from anpr_edge.config import CameraConfig, EdgeConfig, read_backend_token, read_token
-from anpr_edge.hub_client import HttpSession, HubClient
+from anpr_edge.hub_client import HubClient
 from anpr_edge.models import model_id
+from anpr_edge.modelstore import InstalledRelease, ModelStore, UpdateError
 from anpr_edge.passes import PassSettings
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.runner import GateRunner
@@ -28,6 +30,7 @@ from anpr_edge.service import Service
 from anpr_edge.sources import CaptureSource, DirectorySource, FrameSource
 from anpr_edge.spool import Spool
 from anpr_edge.types import PlateRead
+from anpr_edge.updater import ModelUpdater
 from anpr_edge.verification import BackendVerifier, Verifier
 
 logger = logging.getLogger(__name__)
@@ -58,9 +61,36 @@ class DigitReader:
         return PlateRead(digits=str(result.digits), confidence=float(result.confidence))
 
 
-def _detector(task_class: str, weights: Path, imgsz: int, conf: float, device: str):  # type: ignore[no-untyped-def]
+def _detector(
+    task_class: str, weights: Path, imgsz: int, conf: float, device: str
+) -> UltralyticsDetector:
     class_ids = {0: HUB_CLASSES.id_of(task_class)}
     return UltralyticsDetector(load_yolo(weights), class_ids, imgsz=imgsz, conf=conf, device=device)
+
+
+def build_pipeline(
+    files: Mapping[str, Path],
+    models: Mapping[str, str],
+    release_version: str,
+    config: EdgeConfig,
+    device: str,
+) -> FramePipeline:
+    """Load the three models and try each once, so a broken file fails here and not on a vehicle."""
+    pipeline = FramePipeline(
+        _detector(
+            TRUCK_FRONT.class_name,
+            files["truck_front"],
+            config.vehicle_imgsz,
+            config.vehicle_conf,
+            device,
+        ),
+        _detector(PLATE.class_name, files["plate"], config.plate_imgsz, config.plate_conf, device),
+        DigitReader(files["plate_digits"], device),
+        models=models,
+        release_version=release_version,
+    )
+    pipeline.warm_up()
+    return pipeline
 
 
 def _source(camera: CameraConfig, stop: threading.Event) -> FrameSource:
@@ -78,29 +108,54 @@ def _source(camera: CameraConfig, stop: threading.Event) -> FrameSource:
 
 def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
     device = pick_device(config.device)
-    logger.info("loading models on device %s", device)
-    pipeline = FramePipeline(
-        _detector(
-            TRUCK_FRONT.class_name,
-            config.models.truck_front,
-            config.vehicle_imgsz,
-            config.vehicle_conf,
-            device,
-        ),
-        _detector(
-            PLATE.class_name, config.models.plate, config.plate_imgsz, config.plate_conf, device
-        ),
-        DigitReader(config.models.digits, device),
-    )
-    pipeline.warm_up()
-    models = {
-        "truck_front": model_id("truck_front", config.models.truck_front),
-        "plate": model_id("plate", config.models.plate),
-        "plate_digits": model_id("plate_digits", config.models.digits),
-    }
     spool = Spool(config.spool_dir, config.max_spool_mb * 1024 * 1024)
-    session: HttpSession = importlib.import_module("requests").Session()
+    session = importlib.import_module("requests").Session()
     client = HubClient(config.hub_url, read_token(config), session)
+    runner_holder: list[GateRunner] = []
+    first: list[FramePipeline] = []
+    updater: ModelUpdater | None = None
+
+    if config.models is not None:
+        logger.info("models pinned by the configuration: this device will not update them")
+        files = {
+            "truck_front": config.models.truck_front,
+            "plate": config.models.plate,
+            "plate_digits": config.models.plate_digits,
+        }
+        ids = {task: model_id(task, path) for task, path in files.items()}
+        first.append(build_pipeline(files, ids, "pinned", config, device))
+    else:
+        store = ModelStore(config.models_dir)
+
+        def load(release: InstalledRelease) -> FramePipeline:
+            logger.info("loading models release %s on device %s", release.version, device)
+            return build_pipeline(
+                store.files(release), release.models, release.version, config, device
+            )
+
+        def apply(pipeline: FramePipeline) -> None:
+            if runner_holder:
+                runner_holder[0].swap_pipeline(pipeline)
+            else:
+                first.append(pipeline)
+
+        def running() -> str:
+            if runner_holder:
+                return runner_holder[0].pipeline.release_version
+            return first[0].release_version if first else ""
+
+        updater = ModelUpdater(
+            store=store,
+            get_offer=client.get_release,
+            fetcher=session,
+            load=load,
+            apply=apply,
+            running=running,
+            clock=time.monotonic,
+        )
+        if not updater.start(stop):
+            raise UpdateError("stopped before any models were available")
+
     verifier: Verifier | None = None
     if config.verification is not None:
         verifier = BackendVerifier(
@@ -112,17 +167,17 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
             timeout_seconds=config.verification.timeout_seconds,
         )
     runner = GateRunner(
-        pipeline=pipeline,
+        pipeline=first[0],
         spool=spool,
         settings=PassSettings(config.gap_seconds, config.max_pass_seconds, config.read_confidence),
         camera_ids=[c.id for c in config.cameras],
-        models=models,
         software_version=config.software_version,
         jpeg_quality=config.jpeg_quality,
         new_id=lambda: uuid.uuid4().hex,
         clock=time.monotonic,
         verifier=verifier,
     )
+    runner_holder.append(runner)
     return Service(
         runner=runner,
         sources=[_source(c, stop) for c in config.cameras],
@@ -132,4 +187,5 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         heartbeat_seconds=config.heartbeat_seconds,
         send_interval_seconds=config.send_interval_seconds,
         clock=time.monotonic,
+        updater=updater,
     )

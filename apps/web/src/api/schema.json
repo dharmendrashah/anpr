@@ -388,7 +388,37 @@
             }
           ]
         },
+        "release_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "software_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "up_to_date": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "update_status": {
           "anyOf": [
             {
               "type": "string"
@@ -410,7 +440,10 @@
         "name",
         "online",
         "queue_depth",
-        "software_version"
+        "release_version",
+        "software_version",
+        "up_to_date",
+        "update_status"
       ],
       "type": "object"
     },
@@ -613,6 +646,11 @@
           ],
           "default": null
         },
+        "release_version": {
+          "default": "",
+          "maxLength": 16,
+          "type": "string"
+        },
         "software_version": {
           "default": "",
           "maxLength": 64,
@@ -675,6 +713,7 @@
         "other_vehicles",
         "plate_sharpness",
         "received_at",
+        "release_version",
         "software_version",
         "timings",
         "vehicle_area",
@@ -1384,6 +1423,140 @@
       ],
       "type": "object"
     },
+    "ReleaseCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "models": {
+          "additionalProperties": {
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "notes": {
+          "default": "",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "models"
+      ],
+      "type": "object"
+    },
+    "ReleaseModelView": {
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "model_id",
+        "sha256",
+        "size_bytes",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ReleasePage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ReleaseView"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "ReleaseStatus": {
+      "enum": [
+        "draft",
+        "released",
+        "withdrawn"
+      ],
+      "type": "string"
+    },
+    "ReleaseView": {
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "is_current": {
+          "type": "boolean"
+        },
+        "models": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReleaseModelView"
+          },
+          "type": "object"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "released_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ReleaseStatus"
+        },
+        "version": {
+          "type": "string"
+        },
+        "withdrawn_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "created_at",
+        "is_current",
+        "models",
+        "notes",
+        "released_at",
+        "status",
+        "version",
+        "withdrawn_at"
+      ],
+      "type": "object"
+    },
     "ReviewBody": {
       "additionalProperties": false,
       "properties": {
@@ -1815,6 +1988,15 @@
     "Promotion": {
       "$ref": "#/$defs/Promotion"
     },
+    "ReleaseCreate": {
+      "$ref": "#/$defs/ReleaseCreate"
+    },
+    "ReleasePage": {
+      "$ref": "#/$defs/ReleasePage"
+    },
+    "ReleaseView": {
+      "$ref": "#/$defs/ReleaseView"
+    },
     "ReviewBody": {
       "$ref": "#/$defs/ReviewBody"
     },
@@ -1856,7 +2038,10 @@
     "DeviceEnable",
     "DevicePage",
     "EventPage",
-    "EdgeStats"
+    "EdgeStats",
+    "ReleaseCreate",
+    "ReleasePage",
+    "ReleaseView"
   ],
   "title": "ApiContract",
   "type": "object",

@@ -7,6 +7,7 @@ from anpr_core.contracts import (
     check_model_repository,
     check_object_store,
     check_record_repository,
+    check_release_repository,
 )
 from anpr_core.fakes import (
     MemoryEdgeDeviceRepository,
@@ -15,6 +16,7 @@ from anpr_core.fakes import (
     MemoryModelRepository,
     MemoryObjectStore,
     MemoryRecordRepository,
+    MemoryReleaseRepository,
 )
 
 
@@ -40,3 +42,7 @@ def test_edge_device_repository_fake() -> None:
 
 def test_edge_event_repository_fake() -> None:
     check_edge_event_repository(MemoryEdgeEventRepository())
+
+
+def test_release_repository_fake() -> None:
+    check_release_repository(MemoryReleaseRepository())

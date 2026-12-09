@@ -14,6 +14,7 @@ from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import (
     create_edge_repositories,
     create_object_store,
+    create_release_repository,
     create_repositories,
     create_url_signer,
 )
@@ -21,6 +22,7 @@ from anpr_gcp.compute import VmLauncher, vm_exists
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.edge_api import EdgeService
+from anpr_hub.releases_api import ReleaseService
 from anpr_hub.web import create_app, make_handler
 from flask import Request as FlaskRequest
 from flask import Response as FlaskResponse
@@ -64,15 +66,21 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
 
     signer = create_url_signer(project, account, access_token)
     devices, events = create_edge_repositories(project, database)
+    releases = create_release_repository(project, database)
+    store = create_object_store(project)
     clock = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     edge = EdgeService(
         devices=devices,
         events=events,
-        store=create_object_store(project),
+        store=store,
         upload_signer=signer,
         url_signer=signer,
         bucket=bucket,
         clock=clock,
+        releases=releases,
+    )
+    release_service = ReleaseService(
+        releases=releases, models=models, store=store, download_signer=signer, clock=clock
     )
     hub = Hub(
         HubDeps(
@@ -86,6 +94,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             new_id=lambda: uuid.uuid4().hex[:12],
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
+            releases=release_service,
         )
     )
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))

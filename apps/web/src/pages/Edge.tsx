@@ -82,6 +82,17 @@ function DeviceCard({
           <dd>{whenText(device.last_seen_at)}</dd>
           <dt className="text-muted-foreground">Software</dt>
           <dd>{device.software_version ?? "–"}</dd>
+          <dt className="text-muted-foreground">Model release</dt>
+          <dd className="flex flex-wrap items-center gap-2">
+            {device.release_version ?? "–"}
+            {device.up_to_date === false && <Badge variant="destructive">Behind</Badge>}
+          </dd>
+          {device.update_status && (
+            <>
+              <dt className="text-muted-foreground">Update</dt>
+              <dd>{device.update_status}</dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Waiting to send</dt>
           <dd>{device.queue_depth ?? "–"}</dd>
           {Object.entries(device.models).map(([task, id]) => (

@@ -17,6 +17,9 @@ import type {
   JobPage,
   ModelPage,
   Promotion,
+  ReleaseCreate,
+  ReleasePage,
+  ReleaseView,
   ReviewBody,
   Stats,
 } from "./types.gen";
@@ -64,6 +67,10 @@ export interface Api {
   rotateDeviceToken(id: string): Promise<DeviceCreated>;
   edgeEvents(query?: EventQuery): Promise<EventPage>;
   edgeStats(hours?: number): Promise<EdgeStats>;
+  releases(): Promise<ReleasePage>;
+  createRelease(body: ReleaseCreate): Promise<ReleaseView>;
+  publishRelease(version: string): Promise<ReleaseView>;
+  withdrawRelease(version: string): Promise<ReleaseView>;
 }
 
 function errorText(payload: unknown, fallback: string): string {
@@ -126,6 +133,10 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     },
     rotateDeviceToken: (id) => call("POST", `/api/edge/devices/${encodeURIComponent(id)}/token`),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
+    releases: () => call("GET", "/api/releases"),
+    createRelease: (body) => call("POST", "/api/releases", body),
+    publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),
+    withdrawRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/withdraw`),
     edgeStats: (hours) => call("GET", `/api/edge/stats${hours ? `?hours=${hours}` : ""}`),
   };
 }

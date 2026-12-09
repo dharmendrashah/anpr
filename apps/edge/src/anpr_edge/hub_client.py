@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from anpr_core.edge import EventIn, HeartbeatIn
+from anpr_core.releases import OfferResponse, ReleaseOffer
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +38,16 @@ class HttpResponse(Protocol):
     def json(self) -> Any: ...
 
 
-class HttpSession(Protocol):
-    """The part of a `requests` session this client uses."""
-
+class PostSession(Protocol):
     def post(
         self, url: str, *, json: object, headers: dict[str, str], timeout: float
     ) -> HttpResponse: ...
+
+
+class HttpSession(PostSession, Protocol):
+    """The part of a `requests` session this client uses."""
+
+    def get(self, url: str, *, headers: dict[str, str], timeout: float) -> HttpResponse: ...
 
     def put(
         self, url: str, *, data: bytes, headers: dict[str, str], timeout: float
@@ -61,8 +66,19 @@ class HubClient:
         self._headers = {"Authorization": f"Bearer {token}"}
         self._session = session
 
-    def heartbeat(self, body: HeartbeatIn) -> None:
-        self._call("POST", "/api/edge/heartbeat", body.model_dump(mode="json"))
+    def heartbeat(self, body: HeartbeatIn) -> str | None:
+        """Say we are alive. Returns the model release the hub wants this device to run."""
+        response = self._call("POST", "/api/edge/heartbeat", body.model_dump(mode="json"))
+        release = response.json().get("release")
+        return release if isinstance(release, str) else None
+
+    def get_release(self) -> ReleaseOffer | None:
+        """The release to run, with a short-lived download link for each model file."""
+        data = self._call("GET", "/api/edge/release", None).json()
+        try:
+            return OfferResponse.model_validate(data).release
+        except ValueError as error:
+            raise RejectedError(f"the release offer is malformed: {error}") from error
 
     def post_event(self, event: EventIn) -> PostedEvent:
         response = self._call("POST", "/api/edge/events", event.model_dump(mode="json"))
@@ -86,9 +102,14 @@ class HubClient:
 
     def _call(self, method: str, path: str, body: object) -> HttpResponse:
         try:
-            response = self._session.post(
-                self._base + path, json=body, headers=self._headers, timeout=TIMEOUT_SECONDS
-            )
+            if method == "GET":
+                response = self._session.get(
+                    self._base + path, headers=self._headers, timeout=TIMEOUT_SECONDS
+                )
+            else:
+                response = self._session.post(
+                    self._base + path, json=body, headers=self._headers, timeout=TIMEOUT_SECONDS
+                )
         except OSError as error:  # `requests` errors are OSError subclasses, as are timeouts
             raise TransientError(f"{method} {path}: {error}") from error
         status = response.status_code

@@ -12,6 +12,7 @@ from anpr_gcp.firestore import (
     FirestoreJobRepository,
     FirestoreModelRepository,
     FirestoreRecordRepository,
+    FirestoreReleaseRepository,
 )
 from anpr_gcp.gcs import GcsObjectStore
 from anpr_gcp.signing import GcsUrlSigner
@@ -50,6 +51,14 @@ def create_repositories(
         FirestoreModelRepository(client, field_filter),
         FirestoreJobRepository(client, field_filter),
     )
+
+
+def create_release_repository(
+    project: str, database: str, credentials: object | None = None
+) -> FirestoreReleaseRepository:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    return FirestoreReleaseRepository(client, _field_filter())
 
 
 def create_edge_repositories(

@@ -11,11 +11,13 @@ from anpr_core.fakes import (
     MemoryModelRepository,
     MemoryObjectStore,
     MemoryRecordRepository,
+    MemoryReleaseRepository,
 )
 from anpr_core.jobs import JobRecord
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
+from anpr_hub.releases_api import ReleaseService
 
 TOKEN = "t" * 24
 NOW = "2026-12-04T20:00:00Z"
@@ -33,6 +35,7 @@ class World:
     devices: MemoryEdgeDeviceRepository = field(default_factory=MemoryEdgeDeviceRepository)
     events: MemoryEdgeEventRepository = field(default_factory=MemoryEdgeEventRepository)
     store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
+    releases: MemoryReleaseRepository = field(default_factory=MemoryReleaseRepository)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
 
@@ -75,6 +78,7 @@ def build_hub(token: str = TOKEN) -> World:
     devices = MemoryEdgeDeviceRepository()
     events = MemoryEdgeEventRepository()
     store = MemoryObjectStore()
+    releases = MemoryReleaseRepository()
     edge = EdgeService(
         devices=devices,
         events=events,
@@ -82,6 +86,14 @@ def build_hub(token: str = TOKEN) -> World:
         upload_signer=FakeUploadSigner(),
         url_signer=FakeUrlSigner(),
         bucket="hub",
+        clock=lambda: holder["w"].now,
+        releases=releases,
+    )
+    release_service = ReleaseService(
+        releases=releases,
+        models=models,
+        store=store,
+        download_signer=FakeUrlSigner(),
         clock=lambda: holder["w"].now,
     )
     deps = HubDeps(
@@ -95,7 +107,17 @@ def build_hub(token: str = TOKEN) -> World:
         new_id=new_id,
         token=token,
         edge=edge,
+        releases=release_service,
     )
-    created = World(Hub(deps), records, models, jobs, devices=devices, events=events, store=store)
+    created = World(
+        Hub(deps),
+        records,
+        models,
+        jobs,
+        devices=devices,
+        events=events,
+        store=store,
+        releases=releases,
+    )
     holder["w"] = created
     return created

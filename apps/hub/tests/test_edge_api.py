@@ -144,7 +144,7 @@ def test_a_heartbeat_tells_the_hub_the_device_is_alive_and_what_it_runs(world: W
         "camera_status": {"cam-1": "ok", "cam-2": "no frames for 30 s"},
     }
     response = _device_call(world, token, "POST", "/api/edge/heartbeat", beat)
-    assert response.body == {"ok": True, "server_time": NOW}
+    assert response.body == {"ok": True, "server_time": NOW, "release": None}
     shown = world.call("GET", "/api/edge/devices").body["items"][0]  # type: ignore[index]
     assert shown["online"] is True
     assert (shown["software_version"], shown["queue_depth"]) == ("0.1.0", 4)

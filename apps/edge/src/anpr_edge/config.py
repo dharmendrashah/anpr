@@ -35,7 +35,7 @@ class ModelFiles(BaseModel):
 
     truck_front: Path
     plate: Path
-    digits: Path
+    plate_digits: Path
 
 
 class VerificationConfig(BaseModel):
@@ -59,7 +59,10 @@ class EdgeConfig(BaseModel):
     hub_url: str = Field(pattern=r"^https?://")
     token_env: str = "ANPR_EDGE_TOKEN"  # the environment variable holding the device token
     cameras: list[CameraConfig] = Field(min_length=1)
-    models: ModelFiles
+    # Normally absent: the models come from the hub's current release and update themselves.
+    # Give the files to pin this device to them (bench work); it then never updates.
+    models: ModelFiles | None = None
+    models_dir: Path = Path("/var/lib/anpr-edge/models")  # where downloaded releases are kept
     verification: VerificationConfig | None = None  # absent: the backend is not asked
     device: str = "auto"  # "auto", "cpu" or a GPU number
     vehicle_conf: float = Field(default=0.5, gt=0.0, le=1.0)

@@ -38,6 +38,10 @@ class Hub:
             return Reply(201, {"upload_url": "https://up/x"})
         return Reply(200, {"upload_url": None})
 
+    def get(self, url: str, *, headers: dict[str, str], timeout: float) -> Reply:
+        self.calls.append("release")
+        return Reply(200, {"release": None})
+
     def put(self, url: str, *, data: bytes, headers: dict[str, str], timeout: float) -> Reply:
         self.calls.append("PUT")
         return Reply(200)
@@ -79,7 +83,6 @@ def build(
         spool=spool,
         settings=PassSettings(),
         camera_ids=["cam-1", "cam-2"],
-        models={},
         software_version="0.1.0",
         jpeg_quality=80,
         new_id=iter(f"evt-{n}" for n in range(100)).__next__,

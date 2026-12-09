@@ -16,7 +16,7 @@ GOOD: dict[str, Any] = {
     "device_id": "gate-01",
     "hub_url": "https://hub.example",
     "cameras": [{"id": "cam-1", "kind": "rtsp", "source": "rtsp://cam/1"}],
-    "models": {"truck_front": "t.pt", "plate": "p.pt", "digits": "d.pt"},
+    "models": {"truck_front": "t.pt", "plate": "p.pt", "plate_digits": "d.pt"},
 }
 
 
@@ -90,6 +90,8 @@ def _judgement(**changes: Any) -> Judgement:
         "other_vehicles": 0,
         "latency_ms": 310,
         "image": picture(),
+        "models": {"plate": "plate-abc"},
+        "release_version": "1.2.0",
     }
     return Judgement(**{**values, **changes})
 
@@ -97,7 +99,6 @@ def _judgement(**changes: Any) -> Judgement:
 def test_a_judgement_becomes_the_event_the_hub_validates() -> None:
     event, jpeg = build_event(
         _judgement(),
-        models={"plate": "plate-abc"},
         software_version="0.1.0",
         event_id="evt-1",
         jpeg_quality=80,
@@ -105,6 +106,7 @@ def test_a_judgement_becomes_the_event_the_hub_validates() -> None:
     assert (event.id, event.camera_id, event.decision) == ("evt-1", "cam-1", EdgeDecision.READ)
     assert event.digits == "1871"
     assert event.models == {"plate": "plate-abc"}
+    assert event.release_version == "1.2.0"
     assert [d.class_id for d in event.detections] == [1, 0]
     assert event.captured_at.endswith("+00:00")
     assert jpeg.startswith(b"\xff\xd8")
@@ -113,7 +115,6 @@ def test_a_judgement_becomes_the_event_the_hub_validates() -> None:
 def test_a_vehicle_filling_the_frame_does_not_break_the_area_limit() -> None:
     event, _ = build_event(
         _judgement(vehicle_area=1.0000001),
-        models={},
         software_version="0.1.0",
         event_id="e",
         jpeg_quality=80,

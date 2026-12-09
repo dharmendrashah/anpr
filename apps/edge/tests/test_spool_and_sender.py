@@ -123,6 +123,10 @@ class Session:
         self.calls.append(("POST", url, json, headers, timeout))
         return self._next()
 
+    def get(self, url: str, *, headers: dict[str, str], timeout: float) -> Reply:
+        self.calls.append(("GET", url, None, headers, timeout))
+        return self._next()
+
     def put(self, url: str, *, data: bytes, headers: dict[str, str], timeout: float) -> Reply:
         self.calls.append(("PUT", url, data, headers, timeout))
         return self._next()

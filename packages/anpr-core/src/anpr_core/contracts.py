@@ -16,8 +16,10 @@ from anpr_core.ports import (
     ModelRepository,
     ObjectStore,
     RecordRepository,
+    ReleaseRepository,
 )
 from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.releases import BUNDLE_TASKS, Release, ReleasedModel, ReleaseStatus
 
 
 def check_object_store(store: ObjectStore, prefix: str) -> None:
@@ -163,3 +165,33 @@ def check_edge_event_repository(repo: EdgeEventRepository) -> None:
     assert again is not None
     assert again.image_uploaded is True
     assert len(repo.list_since("2026-01-01T00:00:00Z")) == 3
+
+
+def _release(version: str) -> Release:
+    models = {
+        task: ReleasedModel(
+            model_id=f"{task}-abc", weights_uri=f"gs://b/{task}.pt", sha256="a" * 64, size_bytes=10
+        )
+        for task in BUNDLE_TASKS
+    }
+    return Release(version=version, models=models, created_at="2026-12-09T10:00:00Z")
+
+
+def check_release_repository(repo: ReleaseRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("1.0.0") is None
+    assert repo.list() == []
+    for version in ("1.2.0", "1.10.0", "1.9.0"):
+        repo.save(_release(version))
+    # newest first, by version number: 1.10.0 is newer than 1.9.0
+    assert [r.version for r in repo.list()] == ["1.10.0", "1.9.0", "1.2.0"]
+    found = repo.get("1.9.0")
+    assert found is not None
+    assert set(found.models) == set(BUNDLE_TASKS)
+    repo.save(
+        found.model_copy(update={"status": ReleaseStatus.RELEASED, "released_at": "2026-12-09"})
+    )
+    again = repo.get("1.9.0")
+    assert again is not None
+    assert again.status is ReleaseStatus.RELEASED
+    assert len(repo.list()) == 3  # saving again replaces

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -48,6 +49,8 @@ class Observation:
     plate_sharpness: float | None
     processing_ms: int
     stages: StageTimes = field(default_factory=StageTimes)
+    models: Mapping[str, str] = field(default_factory=dict)  # task -> model id that judged it
+    release_version: str = ""
 
     @property
     def score(self) -> float:
@@ -76,3 +79,5 @@ class Judgement:
     latency_ms: int
     image: Image.Image
     stages: StageTimes = field(default_factory=StageTimes)
+    models: Mapping[str, str] = field(default_factory=dict)
+    release_version: str = ""

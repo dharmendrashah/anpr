@@ -34,6 +34,7 @@ from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import HttpError, Request, Response
+from anpr_hub.releases_api import ReleaseService
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 logger = logging.getLogger(__name__)
@@ -182,6 +183,7 @@ class HubDeps:
     new_id: Callable[[], str]
     token: str
     edge: EdgeService | None = None
+    releases: ReleaseService | None = None
 
 
 Handler = Callable[..., Response]
@@ -216,6 +218,10 @@ class Hub:
         ]
         if deps.edge is not None:
             self._routes += deps.edge.routes()
+        if deps.releases is not None:
+            if deps.edge is None:
+                raise ValueError("releases are offered to devices, so the edge service is needed")
+            self._routes += deps.releases.routes()
 
     def handle(self, request: Request) -> Response:
         try:

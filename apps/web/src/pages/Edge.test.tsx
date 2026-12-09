@@ -15,6 +15,9 @@ const device = (over: Partial<DeviceView> = {}): DeviceView => ({
   created_at: "2026-12-01T00:00:00Z",
   last_seen_at: "2026-12-09T10:00:00Z",
   software_version: "0.1.0",
+  release_version: "1.0.0",
+  update_status: null,
+  up_to_date: true,
   queue_depth: 3,
   models: { plate: "plate-3fe877059f" },
   camera_status: { "cam-1": "ok", "cam-2": "no frames for 40 s" },
@@ -40,6 +43,7 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   latency_ms: 310,
   models: {},
   software_version: "0.1.0",
+  release_version: "1.0.0",
   detections: [
     { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.4 }, confidence: 0.96, origin: "ai" },
     { class_id: 0, box: { cx: 0.5, cy: 0.55, w: 0.1, h: 0.04 }, confidence: 0.9, origin: "ai" },

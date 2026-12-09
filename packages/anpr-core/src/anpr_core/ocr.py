@@ -15,7 +15,9 @@ from anpr_core.gate import Decision
 from anpr_core.records import ImageRecord, ReviewStatus
 from pydantic import BaseModel, ConfigDict, Field
 
-OCR_TASK = "plate_ocr"
+OCR_TASK = "plate_ocr"  # the reader trained in the hub: digits and letters
+DIGITS_TASK = "plate_digits"  # the digit reader the gates run: its `exact` is the digits only
+READER_TASKS = (OCR_TASK, DIGITS_TASK)
 DIGITS = "0123456789"
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ALPHABET = DIGITS + LETTERS  # the network adds one more class, the CTC blank, at index 0

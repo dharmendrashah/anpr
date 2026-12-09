@@ -6,6 +6,7 @@ from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.releases import Release, version_key
 
 
 class MemoryObjectStore:
@@ -100,6 +101,20 @@ class MemoryEdgeEventRepository:
     def list_since(self, since: str) -> list[EdgeEvent]:
         found = [e for e in self._events.values() if e.captured_at >= since]
         return sorted(found, key=lambda e: (e.captured_at, e.id), reverse=True)
+
+
+class MemoryReleaseRepository:
+    def __init__(self) -> None:
+        self._releases: dict[str, Release] = {}
+
+    def get(self, version: str) -> Release | None:
+        return self._releases.get(version)
+
+    def list(self) -> list[Release]:
+        return sorted(self._releases.values(), key=lambda r: version_key(r.version), reverse=True)
+
+    def save(self, release: Release) -> None:
+        self._releases[release.version] = release
 
 
 class FakeUploadSigner:

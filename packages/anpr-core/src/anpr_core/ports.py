@@ -9,6 +9,7 @@ from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.releases import Release
 
 
 class DetectionError(RuntimeError):
@@ -69,6 +70,14 @@ class EdgeEventRepository(Protocol):
     def list_since(self, since: str) -> list[EdgeEvent]:
         """Events captured at or after `since` (ISO 8601), newest first."""
         ...
+
+
+class ReleaseRepository(Protocol):
+    def get(self, version: str) -> Release | None: ...
+
+    def list(self) -> list[Release]: ...
+
+    def save(self, release: Release) -> None: ...
 
 
 class UploadSigner(Protocol):

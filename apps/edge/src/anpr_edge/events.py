@@ -20,7 +20,6 @@ def build_event(
     judgement: Judgement,
     *,
     event_id: str,
-    models: dict[str, str],
     software_version: str,
     jpeg_quality: int,
     verified: VerifyResult | None = None,
@@ -42,7 +41,8 @@ def build_event(
         latency_ms=judgement.latency_ms,
         timings=_timings(judgement, verified),
         verification=verified.verification if verified else None,
-        models=models,
+        models=dict(judgement.models),
+        release_version=judgement.release_version,
         software_version=software_version,
     )
     return event, encode_picture(judgement, jpeg_quality)

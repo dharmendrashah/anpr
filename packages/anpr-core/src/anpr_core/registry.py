@@ -7,7 +7,7 @@ import logging
 
 from anpr_core.gate import Decision, GateConfig, Metrics, decide
 from anpr_core.models import ModelRecord, ModelStatus
-from anpr_core.ocr import OCR_TASK, OcrMetrics, decide_ocr
+from anpr_core.ocr import OCR_TASK, READER_TASKS, OcrMetrics, decide_ocr
 from anpr_core.ports import ModelRepository, ObjectStore
 from anpr_core.tasks import Task
 
@@ -63,16 +63,25 @@ def register_ocr_model(
     dataset_version: str | None = None,
     ocr: OcrMetrics | None = None,
     parent_id: str | None = None,
+    task_name: str = OCR_TASK,
+    status: ModelStatus = ModelStatus.CANDIDATE,
 ) -> ModelRecord:
-    """Record a trained plate reader as a candidate; a person promotes it, through the gate."""
+    """Record a trained plate reader; a candidate is promoted by a person, through the gate.
+
+    `task_name` is `plate_ocr` for the reader trained in the hub or `plate_digits` for the digit
+    reader the gates run. A `status` other than candidate is for a model that is already in use,
+    such as the reader the gates ran before the hub existed.
+    """
+    if task_name not in READER_TASKS:
+        raise ValueError(f"{task_name!r} is not a reader task; use one of {READER_TASKS}")
     return _register(
         models,
         store,
-        OCR_TASK,
+        task_name,
         weights,
         models_prefix,
         created_at,
-        ModelStatus.CANDIDATE,
+        status,
         parent_id,
         dataset_version,
         None,
@@ -133,7 +142,7 @@ def promote_if_better(
         raise ValueError(f"model {candidate_id!r} is {candidate.status.value}, not a candidate")
 
     champion = champion_of(models, candidate.task)
-    if candidate.task == OCR_TASK:
+    if candidate.task in READER_TASKS:
         return _promote_ocr(models, candidate, champion)
     if champion is None:
         return Decision(promote=False, reasons=("there is no champion to compare against",))

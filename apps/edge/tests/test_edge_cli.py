@@ -12,7 +12,7 @@ CONFIG: dict[str, Any] = {
     "device_id": "gate-01",
     "hub_url": "https://hub.example",
     "cameras": [{"id": "cam-1", "kind": "directory", "source": "/frames"}],
-    "models": {"truck_front": "t.pt", "plate": "p.pt", "digits": "d.pt"},
+    "models": {"truck_front": "t.pt", "plate": "p.pt", "plate_digits": "d.pt"},
 }
 
 
@@ -90,3 +90,16 @@ def test_a_configured_backend_without_its_token_stops_the_device_before_it_start
     assert main(["--config", str(path)], build=build) == 2
     monkeypatch.setenv("ANPR_BACKEND_TOKEN", "b" * 30)
     assert main(["--config", str(path), "--check"], build=build) == 0
+
+
+def test_a_device_stopped_before_it_had_any_models_exits_with_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from anpr_edge.modelstore import UpdateError
+
+    monkeypatch.setenv("ANPR_EDGE_TOKEN", "t" * 30)
+
+    def build(config: EdgeConfig, stop: threading.Event) -> Service:
+        raise UpdateError("stopped before any models were available")
+
+    assert main(["--config", str(_config(tmp_path))], build=build) == 1

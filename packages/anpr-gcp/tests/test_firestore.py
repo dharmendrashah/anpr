@@ -5,6 +5,7 @@ from anpr_core.contracts import (
     check_job_repository,
     check_model_repository,
     check_record_repository,
+    check_release_repository,
 )
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.firestore import (
@@ -14,6 +15,7 @@ from anpr_gcp.firestore import (
     FirestoreJobRepository,
     FirestoreModelRepository,
     FirestoreRecordRepository,
+    FirestoreReleaseRepository,
 )
 from fakes import FakeFirestoreClient, tuple_filter
 
@@ -77,6 +79,10 @@ def test_edge_device_repository_meets_the_contract() -> None:
 
 def test_edge_event_repository_meets_the_contract() -> None:
     check_edge_event_repository(FirestoreEdgeEventRepository(FakeFirestoreClient(), tuple_filter))
+
+
+def test_release_repository_meets_the_contract() -> None:
+    check_release_repository(FirestoreReleaseRepository(FakeFirestoreClient(), tuple_filter))
 
 
 def test_edge_records_live_in_their_own_collections_without_secrets_in_clear() -> None:

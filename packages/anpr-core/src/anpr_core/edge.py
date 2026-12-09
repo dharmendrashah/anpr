@@ -88,6 +88,8 @@ class EdgeDevice(BaseModel):
     last_seen_at: str | None = None
     software_version: str | None = None
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id in use on the device
+    release_version: str | None = None  # the model release the device runs
+    update_status: str | None = None  # how the last attempt to update the models went
     queue_depth: int | None = None  # events waiting on the device to be sent
     camera_status: dict[str, str] = Field(default_factory=dict)  # camera id -> "ok" or a problem
 
@@ -123,6 +125,7 @@ class EdgeEvent(BaseModel):
     verification: Verification | None = None
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id used for this event
     software_version: str = Field(default="", max_length=64)
+    release_version: str = Field(default="", max_length=16)  # the model release in use
     image_uri: str | None = None  # the vehicle frame in the hub bucket
     image_uploaded: bool = False  # the device confirmed it sent the picture
 
@@ -162,6 +165,8 @@ class HeartbeatIn(BaseModel):
 
     software_version: str = Field(default="", max_length=64)
     models: dict[str, str] = Field(default_factory=dict)
+    release_version: str = Field(default="", max_length=16)
+    update_status: str = Field(default="", max_length=200)
     queue_depth: int | None = Field(default=None, ge=0)
     camera_status: dict[str, str] = Field(default_factory=dict)
 
@@ -192,6 +197,7 @@ class EventIn(BaseModel):
     verification: Verification | None = None
     models: dict[str, str] = Field(default_factory=dict)
     software_version: str = Field(default="", max_length=64)
+    release_version: str = Field(default="", max_length=16)
 
     _short_models = field_validator("models")(_short_map)
 

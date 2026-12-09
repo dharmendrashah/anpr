@@ -31,9 +31,11 @@ from anpr_core.ports import (
     EdgeDeviceRepository,
     EdgeEventRepository,
     ObjectStore,
+    ReleaseRepository,
     UploadSigner,
     UrlSigner,
 )
+from anpr_core.releases import current_release
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -77,6 +79,9 @@ class DeviceView(BaseModel):
     last_seen_at: str | None
     software_version: str | None
     models: dict[str, str]
+    release_version: str | None
+    update_status: str | None
+    up_to_date: bool | None  # None when no release has been published yet
     queue_depth: int | None
     camera_status: dict[str, str]
 
@@ -93,6 +98,7 @@ class DevicePage(BaseModel):
 class Heartbeat(BaseModel):
     ok: bool
     server_time: str
+    release: str | None = None  # the model release the device should run, if any
 
 
 class EventAccepted(BaseModel):
@@ -155,6 +161,7 @@ class EdgeService:
     url_signer: UrlSigner
     bucket: str
     clock: Callable[[], str]
+    releases: ReleaseRepository | None = None
 
     # --- routes -------------------------------------------------------------------------
 
@@ -195,12 +202,22 @@ class EdgeService:
                     "last_seen_at": now,
                     "software_version": body.software_version or None,
                     "models": body.models,
+                    "release_version": body.release_version or None,
+                    "update_status": body.update_status or None,
                     "queue_depth": body.queue_depth,
                     "camera_status": body.camera_status,
                 }
             )
         )
-        return Response(200, Heartbeat(ok=True, server_time=now).model_dump(mode="json"))
+        current = self._current_version()
+        beat = Heartbeat(ok=True, server_time=now, release=current)
+        return Response(200, beat.model_dump(mode="json"))
+
+    def _current_version(self) -> str | None:
+        if self.releases is None:
+            return None
+        current = current_release(self.releases.list())
+        return current.version if current else None
 
     def _post_event(self, request: Request, device: EdgeDevice) -> Response:
         body = EventIn.model_validate(request.body)
@@ -255,9 +272,16 @@ class EdgeService:
             last_seen_at=device.last_seen_at,
             software_version=device.software_version,
             models=device.models,
+            release_version=device.release_version,
+            update_status=device.update_status,
+            up_to_date=self._up_to_date(device),
             queue_depth=device.queue_depth,
             camera_status=device.camera_status,
         )
+
+    def _up_to_date(self, device: EdgeDevice) -> bool | None:
+        current = self._current_version()
+        return None if current is None else device.release_version == current
 
     def _list_devices(self, request: Request) -> Response:
         page = DevicePage(items=[self._view(d) for d in self.devices.list()])

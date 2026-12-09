@@ -22,14 +22,19 @@ export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "tidy";
 export type JsonValue = unknown;
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "JobStatus".
- */
-export type JobStatus = "queued" | "running" | "succeeded" | "failed";
-/**
- * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "ModelStatus".
  */
 export type ModelStatus = "candidate" | "champion" | "retired";
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseStatus".
+ */
+export type ReleaseStatus = "draft" | "released" | "withdrawn";
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "JobStatus".
+ */
+export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "ReviewStatus".
@@ -57,6 +62,9 @@ export interface ApiContract {
   ModelRecord: ModelRecord;
   PrelabelParams: PrelabelParams;
   Promotion: Promotion;
+  ReleaseCreate: ReleaseCreate;
+  ReleasePage: ReleasePage;
+  ReleaseView: ReleaseView;
   ReviewBody: ReviewBody;
   Stats: Stats;
   TidyParams: TidyParams;
@@ -101,7 +109,10 @@ export interface DeviceView {
   name: string;
   online: boolean;
   queue_depth: number | null;
+  release_version: string | null;
   software_version: string | null;
+  up_to_date: boolean | null;
+  update_status: string | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -191,6 +202,7 @@ export interface EventView {
   other_vehicles: number;
   plate_sharpness: number | null;
   received_at: string | null;
+  release_version: string;
   software_version: string;
   timings: Timings | null;
   vehicle_area: number | null;
@@ -466,6 +478,50 @@ export interface PrelabelParams {
 export interface Promotion {
   promoted: boolean;
   reasons: string[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseCreate".
+ */
+export interface ReleaseCreate {
+  models: {
+    [k: string]: string;
+  };
+  notes?: string;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleasePage".
+ */
+export interface ReleasePage {
+  items: ReleaseView[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseView".
+ */
+export interface ReleaseView {
+  created_at: string;
+  is_current: boolean;
+  models: {
+    [k: string]: ReleaseModelView;
+  };
+  notes: string;
+  released_at: string | null;
+  status: ReleaseStatus;
+  version: string;
+  withdrawn_at: string | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseModelView".
+ */
+export interface ReleaseModelView {
+  model_id: string;
+  sha256: string;
+  size_bytes: number;
+  status: ModelStatus | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

@@ -37,11 +37,12 @@ def runner(
             FakeDetector(ITS_PLATE),
             reader or FakeReader(PlateRead("1871", 0.93)),
             timer=FakeTimer(),
+            models={"plate": "plate-abc"},
+            release_version="1.2.0",
         ),
         spool=spool,
         settings=SETTINGS,
         camera_ids=["cam-1", "cam-2"],
-        models={"plate": "plate-abc"},
         software_version="0.1.0",
         jpeg_quality=80,
         new_id=lambda: next(ids),
@@ -62,6 +63,7 @@ def test_a_vehicle_passing_the_camera_is_queued_once_when_it_has_left(tmp_path: 
     event, jpeg = spool.load("evt-0")
     assert (event.decision, event.digits, event.frames_seen) == (EdgeDecision.READ, "1871", 3)
     assert event.models == {"plate": "plate-abc"}
+    assert event.release_version == "1.2.0"
     assert jpeg.startswith(b"\xff\xd8")
 
 

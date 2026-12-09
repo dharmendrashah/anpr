@@ -16,6 +16,7 @@ from anpr_edge.hub_client import AuthError, HubClient, RejectedError, TransientE
 from anpr_edge.runner import GateRunner
 from anpr_edge.sender import Sender
 from anpr_edge.sources import FrameSource
+from anpr_edge.updater import ModelUpdater
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ class Service:
         send_interval_seconds: float,
         clock: Callable[[], float],
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        updater: ModelUpdater | None = None,
     ) -> None:
         self._runner = runner
         self._sources = sources
@@ -45,6 +47,7 @@ class Service:
         self._send_every = send_interval_seconds
         self._clock = clock
         self._now = now
+        self._updater = updater
         self._next_heartbeat = 0.0
         self.failed: list[str] = []
 
@@ -75,8 +78,12 @@ class Service:
 
     def _heartbeat(self) -> None:
         self._next_heartbeat = self._clock() + self._heartbeat_every
+        if self._updater is not None:
+            self._runner.update_status = self._updater.status
         try:
-            self._client.heartbeat(self._runner.heartbeat())
+            wanted = self._client.heartbeat(self._runner.heartbeat())
+            if self._updater is not None:
+                self._updater.request(wanted)  # downloads in the background if it differs
         except (TransientError, AuthError, RejectedError) as error:
             logger.warning("heartbeat not delivered: %s", error)
 

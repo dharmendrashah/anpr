@@ -10,11 +10,6 @@
       "bound": "inbound"
     }
   ],
-  "models": {
-    "truck_front": "/models/truck_front.pt",
-    "plate": "/models/plate.pt",
-    "digits": "/models/oman-lp-ocr-digit.pt"
-  },
   "device": "auto",
   "read_confidence": 0.85,
   "spool_dir": "/var/lib/anpr-edge/spool",
@@ -23,5 +18,6 @@
     "url": "https://BACKEND_HOST/api/tms/camera/vehicle-details",
     "weighbridge": "WB01",
     "timeout_seconds": 5
-  }
+  },
+  "models_dir": "/var/lib/anpr-edge/models"
 }

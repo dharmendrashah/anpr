@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from anpr_core.front_rules import (
@@ -44,11 +44,15 @@ class FramePipeline:
         reader: PlateReader,
         *,
         timer: Callable[[], float] = time.perf_counter,
+        models: Mapping[str, str] | None = None,
+        release_version: str = "",
     ) -> None:
         self._vehicles = vehicles
         self._plates = plates
         self._reader = reader
         self._timer = timer
+        self.models: Mapping[str, str] = dict(models or {})  # what this pipeline is made of
+        self.release_version = release_version
 
     def warm_up(self) -> None:
         """Run every model once on a blank picture. The first real run is much slower (kernels
@@ -97,6 +101,8 @@ class FramePipeline:
             plate_seen=plate is not None,
             read=read,
             plate_sharpness=sharpness,
+            models=self.models,
+            release_version=self.release_version,
             processing_ms=_ms(started, self._timer()),
             stages=StageTimes(
                 vehicle_ms=_ms(started, after_vehicles),

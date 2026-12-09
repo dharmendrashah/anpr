@@ -9,6 +9,7 @@ from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.releases import Release, version_key
 from pydantic import BaseModel
 
 TIMEOUT_SECONDS = 60.0
@@ -136,6 +137,22 @@ class FirestoreJobRepository:
 
     def save(self, record: JobRecord) -> None:
         self._docs.save(record.id, record)
+
+
+class FirestoreReleaseRepository:
+    def __init__(
+        self, client: FirestoreClient, field_filter: FieldFilterFactory, name: str = "releases"
+    ) -> None:
+        self._docs = _Documents(client, name, Release, field_filter)
+
+    def get(self, version: str) -> Release | None:
+        return self._docs.get(version)
+
+    def list(self) -> list[Release]:
+        return sorted(self._docs.stream(), key=lambda r: version_key(r.version), reverse=True)
+
+    def save(self, release: Release) -> None:
+        self._docs.save(release.version, release)
 
 
 class FirestoreEdgeDeviceRepository:

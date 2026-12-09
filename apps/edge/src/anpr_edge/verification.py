@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 from anpr_core.edge import EdgeDecision, Verification, VerificationStatus
 
-from anpr_edge.hub_client import HttpSession
+from anpr_edge.hub_client import PostSession
 from anpr_edge.types import Judgement
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def verify_judgement(
 class BackendVerifier:
     def __init__(
         self,
-        session: HttpSession,
+        session: PostSession,
         *,
         url: str,
         token: str,

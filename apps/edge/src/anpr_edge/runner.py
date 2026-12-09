@@ -29,7 +29,6 @@ class GateRunner:
         spool: Spool,
         settings: PassSettings,
         camera_ids: list[str],
-        models: dict[str, str],
         software_version: str,
         jpeg_quality: int,
         new_id: Callable[[], str],
@@ -38,7 +37,6 @@ class GateRunner:
     ) -> None:
         self._pipeline = pipeline
         self._spool = spool
-        self._models = models
         self._version = software_version
         self._quality = jpeg_quality
         self._new_id = new_id
@@ -47,8 +45,18 @@ class GateRunner:
         self._trackers = {camera: PassTracker(settings) for camera in camera_ids}
         self._last_frame: dict[str, float | None] = dict.fromkeys(camera_ids)
         self._errors: dict[str, str] = {}
+        self.update_status = ""  # how the last model update went, told to the hub
         self._lock = threading.Lock()  # guards the pass trackers: cameras run in their own threads
         self._spool_lock = threading.Lock()  # a slow backend call must not hold either lock
+
+    @property
+    def pipeline(self) -> FramePipeline:
+        return self._pipeline
+
+    def swap_pipeline(self, pipeline: FramePipeline) -> None:
+        """Use new models from the next frame on. A frame already being analysed finishes with
+        the old ones and is reported as such, because each observation carries its own models."""
+        self._pipeline = pipeline
 
     def process(self, frame: Frame) -> list[str]:
         """Look at one frame. Returns the ids of any events that were queued because of it."""
@@ -97,7 +105,9 @@ class GateRunner:
                 status[camera] = "ok"
         return HeartbeatIn(
             software_version=self._version,
-            models=self._models,
+            models=dict(self._pipeline.models),
+            release_version=self._pipeline.release_version,
+            update_status=self.update_status,
             queue_depth=self._spool.count(),
             camera_status=status,
         )
@@ -110,7 +120,6 @@ class GateRunner:
         event, jpeg = build_event(
             judgement,
             event_id=event_id,
-            models=self._models,
             software_version=self._version,
             jpeg_quality=self._quality,
             verified=verified,
