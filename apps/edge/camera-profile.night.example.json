@@ -1,0 +1,8 @@
+{
+  "exposure_mode": "manual",
+  "shutter": 250,
+  "gain": 40,
+  "noise_2d": 100,
+  "noise_3d": 80,
+  "bitrate": 8192
+}

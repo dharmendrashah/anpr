@@ -15,6 +15,7 @@ http = ["requests>=2.31"]
 
 [project.scripts]
 anpr-edge = "anpr_edge.cli:main"
+anpr-camera = "anpr_edge.camera_settings:main"
 
 [tool.uv.sources]
 anpr-core = { workspace = true }

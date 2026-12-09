@@ -144,3 +144,8 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Done: hub finds and signs the `tmsvideo` files around a moment (`GET /api/edge/video`), per-camera video folder and clock nudge in the gate's Settings, player pages `/captures/:id/video` and `/watch/:gate/:camera?at=&nudge=`, "Watch video" in the capture list and the capture page.
 - Not verified: the hub's own service account may not be allowed to read or sign `tmsvideo` (needs a real call after deploy; if refused, ask the human to approve a read-only grant). Chrome H.265 playback and the wb01 recorder clock offset (+5:30 assumed) need a check on a real capture.
 - Not started: the "What went wrong?" cause field and the per-cause table on the Performance tab.
+
+## Camera settings tool
+- `anpr-camera show|diff|apply|undo` (apps/edge/src/anpr_edge/camera_settings.py) reads and changes the Uniview cameras' exposure, noise, sharpness and main-stream bitrate over LAPI. Login from `ANPR_CAMERA_USER` and `ANPR_CAMERA_PASSWORD`. Example profile: `apps/edge/camera-profile.night.example.json`.
+- Verified on one real camera (172.19.22.2 through a tunnel): `show` and `diff` read correctly; a manual-mode write with shutter 250 and gain 40 was accepted, read back and restored exactly. `apply` and `undo` of the new tool itself were tested on a fake camera only.
+- Not done: IR level (`/LAPI/V1.1/Channels/0/Image/LampCtrl`), camera clock (NTP path not supported on this firmware). Camera password was shared in chat and must be rotated.
