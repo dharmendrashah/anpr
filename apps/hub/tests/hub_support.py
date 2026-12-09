@@ -89,6 +89,7 @@ def build_hub(token: str = TOKEN) -> World:
         clock=lambda: holder["w"].now,
         releases=releases,
         records=records,
+        jobs=jobs,
     )
     release_service = ReleaseService(
         releases=releases,

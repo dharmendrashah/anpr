@@ -6,7 +6,7 @@ from anpr_core.boxes import Box
 from anpr_core.fakes import MemoryObjectStore
 from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
-from anpr_core.tasks import PLATE, TRUCK_FRONT
+from anpr_core.tasks import PLATE, TRUCK_FRONT, Task
 from anpr_ml.dataset import DatasetError, export_dataset, read_manifest
 
 PLATE_ID, FRONT_ID = 0, 1  # hub class ids
@@ -163,3 +163,18 @@ def test_golden_version_only_depends_on_the_golden_images_and_their_labels(tmp_p
 def test_there_is_no_golden_version_without_golden_images(tmp_path: Path) -> None:
     records, store = _world(40)
     assert export_dataset(records, store, tmp_path / "ds", PLATE).golden_version is None
+
+
+@pytest.mark.parametrize("task", [PLATE, TRUCK_FRONT])
+def test_a_background_example_is_exported_as_a_picture_with_no_labels(
+    tmp_path: Path, task: Task
+) -> None:
+    rear = _rec("rear", annotations=[])
+    rear.background = True
+    records = [*_world()[0], rear]
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    manifest = export_dataset(records, store, tmp_path / "ds", task, golden_ids=[])
+    split = next(s for s, ids in manifest.image_ids.items() if "rear" in ids)
+    assert split in ("train", "val")
+    assert (tmp_path / "ds" / "labels" / split / "rear.txt").read_text() == ""
+    assert (tmp_path / "ds" / "images" / split / "rear.jpg").exists()

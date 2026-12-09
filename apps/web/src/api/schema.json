@@ -100,6 +100,46 @@
       ],
       "type": "object"
     },
+    "BulkReviewBody": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "pattern": "^(right|not_front)$",
+          "type": "string"
+        },
+        "ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids",
+        "action"
+      ],
+      "type": "object"
+    },
+    "BulkReviewResult": {
+      "properties": {
+        "done": {
+          "type": "integer"
+        },
+        "skipped": {
+          "items": {
+            "$ref": "#/$defs/Skipped"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "done",
+        "skipped"
+      ],
+      "type": "object"
+    },
     "CaptureOutcome": {
       "description": "What a person decided about a capture.",
       "enum": [
@@ -407,6 +447,9 @@
         "read": {
           "type": "integer"
         },
+        "right": {
+          "type": "integer"
+        },
         "shaky_reads": {
           "type": "integer"
         },
@@ -448,6 +491,7 @@
         "not_found",
         "online",
         "read",
+        "right",
         "shaky_reads",
         "slowest_total_ms",
         "unsent_pictures",
@@ -626,13 +670,20 @@
         },
         "hours": {
           "type": "integer"
+        },
+        "releases": {
+          "items": {
+            "$ref": "#/$defs/ReleaseAccuracy"
+          },
+          "type": "array"
         }
       },
       "required": [
         "by_decision",
         "devices",
         "events",
-        "hours"
+        "hours",
+        "releases"
       ],
       "type": "object"
     },
@@ -875,6 +926,17 @@
           ],
           "default": null
         },
+        "twin_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "vehicle_area": {
           "anyOf": [
             {
@@ -930,6 +992,7 @@
         "review",
         "software_version",
         "timings",
+        "twin_of",
         "vehicle_area",
         "verification"
       ],
@@ -1139,6 +1202,17 @@
           ],
           "default": null
         },
+        "twin_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "vehicle_area": {
           "anyOf": [
             {
@@ -1190,6 +1264,7 @@
         "review",
         "software_version",
         "timings",
+        "twin_of",
         "vehicle_area",
         "verification"
       ],
@@ -1902,6 +1977,29 @@
       ],
       "type": "object"
     },
+    "ReleaseAccuracy": {
+      "properties": {
+        "checked": {
+          "type": "integer"
+        },
+        "events": {
+          "type": "integer"
+        },
+        "release_version": {
+          "type": "string"
+        },
+        "right": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "checked",
+        "events",
+        "release_version",
+        "right"
+      ],
+      "type": "object"
+    },
     "ReleaseCreate": {
       "additionalProperties": false,
       "properties": {
@@ -2079,6 +2177,21 @@
         "unusable"
       ],
       "type": "string"
+    },
+    "Skipped": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "type": "object"
     },
     "Stats": {
       "properties": {
@@ -2302,6 +2415,21 @@
       },
       "type": "object"
     },
+    "TrainingTally": {
+      "properties": {
+        "added_today": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added_today",
+        "waiting"
+      ],
+      "type": "object"
+    },
     "Verification": {
       "additionalProperties": false,
       "description": "What the backend said about the plate the device read. A weak hint, never a label.",
@@ -2407,6 +2535,12 @@
   },
   "additionalProperties": false,
   "properties": {
+    "BulkReviewBody": {
+      "$ref": "#/$defs/BulkReviewBody"
+    },
+    "BulkReviewResult": {
+      "$ref": "#/$defs/BulkReviewResult"
+    },
     "CaptureReviewBody": {
       "$ref": "#/$defs/CaptureReviewBody"
     },
@@ -2502,6 +2636,9 @@
     },
     "TrainOcrParams": {
       "$ref": "#/$defs/TrainOcrParams"
+    },
+    "TrainingTally": {
+      "$ref": "#/$defs/TrainingTally"
     }
   },
   "required": [
@@ -2533,6 +2670,9 @@
     "DeviceUpdate",
     "EventCounts",
     "EventDetail",
+    "BulkReviewBody",
+    "BulkReviewResult",
+    "TrainingTally",
     "CaptureReviewBody",
     "ReleaseCreate",
     "ReleasePage",

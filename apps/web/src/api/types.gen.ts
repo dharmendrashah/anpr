@@ -49,6 +49,8 @@ export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
 
 export interface ApiContract {
+  BulkReviewBody: BulkReviewBody;
+  BulkReviewResult: BulkReviewResult;
   CaptureReviewBody: CaptureReviewBody;
   DeviceCreate: DeviceCreate;
   DeviceCreated: DeviceCreated;
@@ -81,6 +83,35 @@ export interface ApiContract {
   TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
+  TrainingTally: TrainingTally;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "BulkReviewBody".
+ */
+export interface BulkReviewBody {
+  action: string;
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  ids: [string, ...string[]];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "BulkReviewResult".
+ */
+export interface BulkReviewResult {
+  done: number;
+  skipped: Skipped[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Skipped".
+ */
+export interface Skipped {
+  id: string;
+  reason: string;
 }
 /**
  * A person's decision on one capture: what the picture shows and what the plate says.
@@ -192,6 +223,7 @@ export interface EdgeStats {
   devices: DeviceStats[];
   events: number;
   hours: number;
+  releases: ReleaseAccuracy[];
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -218,10 +250,21 @@ export interface DeviceStats {
   not_found: number;
   online: boolean;
   read: number;
+  right: number;
   shaky_reads: number;
   slowest_total_ms: number | null;
   unsent_pictures: number;
   verified: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseAccuracy".
+ */
+export interface ReleaseAccuracy {
+  checked: number;
+  events: number;
+  release_version: string;
+  right: number;
 }
 /**
  * How many captures each view holds, for the other filters already applied.
@@ -271,6 +314,7 @@ export interface EventDetail {
   review: CaptureReview | null;
   software_version: string;
   timings: Timings | null;
+  twin_of: string | null;
   vehicle_area: number | null;
   verification: Verification | null;
 }
@@ -370,6 +414,7 @@ export interface EventView {
   review: CaptureReview | null;
   software_version: string;
   timings: Timings | null;
+  twin_of: string | null;
   vehicle_area: number | null;
   verification: Verification | null;
 }
@@ -720,4 +765,12 @@ export interface TrainOcrParams {
   epochs?: number;
   pretrain_epochs?: number;
   val_fraction?: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "TrainingTally".
+ */
+export interface TrainingTally {
+  added_today: number;
+  waiting: number;
 }

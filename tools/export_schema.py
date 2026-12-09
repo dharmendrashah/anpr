@@ -36,6 +36,8 @@ from anpr_hub.api import (
     Stats,
 )
 from anpr_hub.edge_api import (
+    BulkReviewBody,
+    BulkReviewResult,
     CaptureReviewBody,
     DeviceCreate,
     DeviceCreated,
@@ -46,6 +48,7 @@ from anpr_hub.edge_api import (
     EventCounts,
     EventDetail,
     EventPage,
+    TrainingTally,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
 from pydantic import BaseModel
@@ -81,6 +84,9 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     DeviceUpdate,
     EventCounts,
     EventDetail,
+    BulkReviewBody,
+    BulkReviewResult,
+    TrainingTally,
     CaptureReviewBody,
     ReleaseCreate,
     ReleasePage,
@@ -103,6 +109,7 @@ REQUESTS = {
     DeviceEnable,
     DeviceUpdate,
     CaptureReviewBody,
+    BulkReviewBody,
     ReleaseCreate,
 }
 

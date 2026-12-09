@@ -20,7 +20,7 @@ const release = (over: Partial<ReleaseView> = {}): ReleaseView => ({
 });
 
 function show(extra: Partial<Api> = {}, items: ReleaseView[] = [release()], models: ModelRecord[] = champions, url = "/releases") {
-  const api = { releases: vi.fn(async () => ({ items })), models: vi.fn(async () => ({ items: models })), ...extra } as unknown as Api;
+  const api = { releases: vi.fn(async () => ({ items })), models: vi.fn(async () => ({ items: models })), edgeStats: vi.fn(async () => ({ hours: 720, events: 0, by_decision: {}, devices: [], releases: [] })), ...extra } as unknown as Api;
   renderAt(url, api);
   return api;
 }
@@ -32,6 +32,17 @@ describe("Releases page", () => {
     expect(within(row).getByText("Running on the gates")).toBeInTheDocument();
     expect(within(row).getByText("plate_digits-1")).toBeInTheDocument();
     expect(within(row).getByText("first")).toBeInTheDocument();
+  });
+
+  it("shows how checked captures went for each release", async () => {
+    show({ edgeStats: vi.fn(async () => ({ hours: 720, events: 12, by_decision: {}, devices: [], releases: [
+      { release_version: "1.2.0", events: 10, checked: 4, right: 3 },
+      { release_version: "1.1.0", events: 2, checked: 0, right: 0 },
+      { release_version: "", events: 1, checked: 0, right: 0 },
+    ] })) });
+    expect(await screen.findByText("3 of 4 (75%)")).toBeInTheDocument();
+    expect(screen.getByText("none checked")).toBeInTheDocument();
+    expect(screen.getAllByRole("row").filter((r) => r.textContent?.includes("Vehicles"))).toHaveLength(1);
   });
 
   it("highlights the release named in the address", async () => {

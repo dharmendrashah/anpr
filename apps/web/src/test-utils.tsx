@@ -15,7 +15,7 @@ export const device = (id = "gate-01", over: Partial<DeviceView> = {}): DeviceVi
 export const stats = (id = "gate-01", over: Partial<DeviceStats> = {}): DeviceStats => ({
   device_id: id, gate: "WB01 in", online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9,
   shaky_reads: 1, mean_latency_ms: 200, needs_look: 3, checked: 1, last_event_at: "2026-12-09T09:59:00Z", mean_vehicle_ms: 80, mean_plate_ms: 50,
-  mean_ocr_ms: 60, mean_backend_ms: 300, mean_total_ms: 490, slowest_total_ms: 1200, verified: 5, not_found: 2, backend_problems: 1, unsent_pictures: 0, ...over,
+  mean_ocr_ms: 60, mean_backend_ms: 300, mean_total_ms: 490, slowest_total_ms: 1200, verified: 5, not_found: 2, backend_problems: 1, unsent_pictures: 0, right: 0, ...over,
 });
 
 export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView => ({
@@ -28,7 +28,7 @@ export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView 
   ],
   timings: { vehicle_ms: 72, plate_ms: 70, ocr_ms: 65, backend_ms: null, total_ms: 211 },
   verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" },
-  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], ...over,
+  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, ...over,
 });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({
@@ -38,9 +38,11 @@ export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDeta
 export function fakeApi(extra: Partial<Api> = {}): Api {
   return {
     edgeDevices: vi.fn(async () => ({ items: [device()] })),
-    edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()] })),
+    edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
     edgeEvent: vi.fn(async () => detail()),
+    trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9 })),
+    bulkReview: vi.fn(async (body: { ids: string[] }) => ({ done: body.ids.length, skipped: [] })),
     ...extra,
   } as unknown as Api;
 }

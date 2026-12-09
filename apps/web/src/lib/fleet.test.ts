@@ -9,7 +9,7 @@ const device = (id: string, over: Partial<DeviceView> = {}): DeviceView => ({
 const stat = (id: string, over: Partial<DeviceStats> = {}): DeviceStats => ({
   device_id: id, gate: id, online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9, shaky_reads: 0,
   mean_latency_ms: 200, needs_look: 0, checked: 0, last_event_at: null, mean_vehicle_ms: null, mean_plate_ms: null, mean_ocr_ms: null,
-  mean_backend_ms: null, mean_total_ms: null, slowest_total_ms: null, verified: 0, not_found: 0, backend_problems: 0, unsent_pictures: 0, ...over,
+  mean_backend_ms: null, mean_total_ms: null, slowest_total_ms: null, verified: 0, not_found: 0, backend_problems: 0, unsent_pictures: 0, right: 0, ...over,
 });
 
 describe("fleet rows", () => {

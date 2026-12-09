@@ -118,3 +118,78 @@ describe("capture table", () => {
     expect(await screen.findByText("HTTP 500")).toBeInTheDocument();
   });
 });
+
+describe("checking many at once", () => {
+  const two = () =>
+    fakeApi({
+      edgeEvents: vi.fn(async () => ({ items: [capture("a", { digits: "111" }), capture("b", { digits: "222" })], total: 2, counts: { all: 2, needs_look: 2, checked: 0, wrong: 0 } })),
+      bulkReview: vi.fn(async () => ({ done: 1, skipped: [{ id: "b", reason: "the device read no digits" }] })),
+    });
+
+  it("shows nothing to do with a selection until a row is ticked", async () => {
+    renderAt("/captures", two());
+    await screen.findByText("111");
+    expect(screen.queryByRole("button", { name: "Read is right" })).not.toBeInTheDocument();
+  });
+
+  it("sends the ticked captures with the chosen answer and says what was skipped and why", async () => {
+    const api = two();
+    renderAt("/captures", api);
+    await screen.findByText("111");
+    await userEvent.click(screen.getByLabelText("Select 111"));
+    await userEvent.click(screen.getByLabelText("Select 222"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Read is right" }));
+    expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "right" });
+    expect(await screen.findByText(/Checked 1, skipped 1/)).toBeInTheDocument();
+    expect(screen.getByText(/the device read no digits/)).toBeInTheDocument();
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+
+  it("marks them not a front", async () => {
+    const api = two();
+    renderAt("/captures", api);
+    await screen.findByText("111");
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    await userEvent.click(screen.getByRole("button", { name: "Not a front" }));
+    expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "not_front" });
+  });
+
+  it("does not open the capture when a tick box is clicked", async () => {
+    renderAt("/captures", two());
+    await screen.findByText("111");
+    await userEvent.click(screen.getByLabelText("Select 111"));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures");
+    expect(screen.getByTestId("where")).not.toHaveTextContent("/captures/a");
+  });
+
+  it("clears the ticks when the filter changes", async () => {
+    renderAt("/captures", two());
+    await screen.findByText("111");
+    await userEvent.click(screen.getByLabelText("Select 111"));
+    await userEvent.click(screen.getByRole("button", { name: /^All/ }));
+    await waitFor(() => expect(screen.queryByText("1 selected")).not.toBeInTheDocument());
+  });
+
+  it("shows how much is added to training and how much waits for the next run", async () => {
+    renderAt("/captures");
+    const tally = await screen.findByTestId("training-tally");
+    expect(tally).toHaveTextContent("Checked today: 4");
+    expect(tally).toHaveTextContent("Waiting for the next training run: 9");
+  });
+});
+
+describe("the same truck seen by two cameras", () => {
+  it("is noted on the second capture", async () => {
+    renderAt("/captures", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("b", { twin_of: "a" })], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0 } })) }));
+    expect(await screen.findByText(/Same truck as the other camera saw/)).toBeInTheDocument();
+  });
+
+  it("can be hidden, asking the hub for the first camera only, and the choice lives in the address", async () => {
+    const { api } = renderAt("/captures?twins=hide");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ dedupe: "1" });
+    expect(screen.getByLabelText("Same truck")).toHaveValue("hide");
+  });
+});
+

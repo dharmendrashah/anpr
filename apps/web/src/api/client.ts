@@ -1,4 +1,7 @@
 import type {
+  BulkReviewBody,
+  BulkReviewResult,
+  TrainingTally,
   CaptureReviewBody,
   DeviceCreate,
   DeviceUpdate,
@@ -55,6 +58,7 @@ export interface EventQuery {
   sort?: string;
   q?: string;
   hours?: number;
+  dedupe?: "1";
   limit?: number;
   offset?: number;
 }
@@ -79,6 +83,8 @@ export interface Api {
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
   reviewCapture(id: string, body: CaptureReviewBody): Promise<EventView>;
   undoCaptureReview(id: string): Promise<EventView>;
+  bulkReview(body: BulkReviewBody): Promise<BulkReviewResult>;
+  trainingTally(): Promise<TrainingTally>;
   edgeStats(hours?: number): Promise<EdgeStats>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
@@ -147,6 +153,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     rotateDeviceToken: (id) => call("POST", `/api/edge/devices/${encodeURIComponent(id)}/token`),
     edgeEvent: (id, query = {}) => call("GET", `/api/edge/events/${encodeURIComponent(id)}${queryString(query)}`),
     reviewCapture: (id, body) => call("PUT", `/api/edge/events/${encodeURIComponent(id)}/review`, body),
+    bulkReview: (body) => call("POST", "/api/edge/review-bulk", body),
+    trainingTally: () => call("GET", "/api/edge/training-tally"),
     undoCaptureReview: (id) => call("DELETE", `/api/edge/events/${encodeURIComponent(id)}/review`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),

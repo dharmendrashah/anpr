@@ -1,0 +1,264 @@
+import io
+from typing import Any
+
+import pytest
+from anpr_core.jobs import JobKind, JobRecord
+from hub_support import World, build_hub
+from PIL import Image
+
+TRUCK, PLATE = 1, 0
+BOXES = [
+    {"class_id": TRUCK, "box": {"cx": 0.5, "cy": 0.4, "w": 0.4, "h": 0.4}, "confidence": 0.9},
+    {"class_id": PLATE, "box": {"cx": 0.5, "cy": 0.55, "w": 0.1, "h": 0.04}, "confidence": 0.9},
+]
+
+
+def call(world: World, *args: Any, **kwargs: Any) -> Any:
+    return world.call(*args, **kwargs)
+
+
+@pytest.fixture
+def world() -> World:
+    return build_hub()
+
+
+def _gate(world: World, device_id: str, gate: str = "WB01") -> str:
+    made = call(world, "POST", "/api/edge/devices", {"id": device_id, "gate": gate})
+    return str(made.body["token"])
+
+
+def _jpeg() -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48)).save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+def _send(
+    world: World,
+    token: str,
+    event_id: str,
+    *,
+    camera: str = "left",
+    at: str = "2026-12-04T19:59:30Z",
+    digits: str | None = "56880",
+    detections: list[dict[str, Any]] | None = None,
+    release: str = "1.2.0",
+    picture: bool = True,
+    **more: Any,
+) -> None:
+    event = {
+        "id": event_id,
+        "camera_id": camera,
+        "captured_at": at,
+        "decision": "read",
+        "digits": digits,
+        "ocr_confidence": 0.9,
+        "vehicle_area": 0.3,
+        "detections": BOXES if detections is None else detections,
+        "release_version": release,
+        **more,
+    }
+    posted = call(world, "POST", "/api/edge/events", event, token=token)
+    assert posted.status == 201, posted.body
+    if picture:
+        world.store.write_bytes(str(posted.body["event"]["image_uri"]), _jpeg())
+        assert (
+            call(world, "POST", f"/api/edge/events/{event_id}/confirm", token=token).status == 200
+        )
+
+
+def _events(world: World, **query: str) -> Any:
+    return call(world, "GET", "/api/edge/events", query={"view": "all", **query}).body
+
+
+# --- the same truck seen by both cameras of a gate ---
+
+
+def test_the_second_camera_of_a_gate_reporting_the_same_truck_is_marked_as_its_twin(
+    world: World,
+) -> None:
+    right, left = _gate(world, "gate-r"), _gate(world, "gate-l")
+    _send(world, right, "first", camera="right", at="2026-12-04T19:59:30Z")
+    _send(world, left, "second", camera="left", at="2026-12-04T19:59:50Z")
+    by_id = {e["id"]: e for e in _events(world)["items"]}
+    assert by_id["second"]["twin_of"] == "first"
+    assert by_id["first"]["twin_of"] is None
+
+
+def test_hiding_twins_keeps_only_the_first_capture_and_counts_without_the_rest(
+    world: World,
+) -> None:
+    right, left = _gate(world, "gate-r"), _gate(world, "gate-l")
+    _send(world, right, "first", camera="right")
+    _send(world, left, "second", camera="left", at="2026-12-04T19:59:40Z")
+    page = _events(world, dedupe="1")
+    assert [e["id"] for e in page["items"]] == ["first"]
+    assert page["counts"]["all"] == 1
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        {"at": "2026-12-04T20:05:30Z"},  # minutes later: another visit
+        {"digits": "56881"},  # another plate
+        {"digits": None},  # nothing read, nothing to match on
+    ],
+)
+def test_captures_that_are_not_the_same_truck_are_not_twins(
+    world: World, later: dict[str, Any]
+) -> None:
+    right, left = _gate(world, "gate-r"), _gate(world, "gate-l")
+    _send(world, right, "first", camera="right")
+    _send(world, left, "second", camera="left", **{"at": "2026-12-04T19:59:40Z", **later})
+    assert all(e["twin_of"] is None for e in _events(world)["items"])
+
+
+def test_the_same_camera_seeing_the_same_plate_twice_is_not_a_twin(world: World) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "first", camera="right")
+    _send(world, token, "second", camera="right", at="2026-12-04T19:59:40Z")
+    assert all(e["twin_of"] is None for e in _events(world)["items"])
+
+
+def test_another_gate_with_the_same_plate_is_not_a_twin(world: World) -> None:
+    _send(world, _gate(world, "gate-a", "WB01"), "first")
+    _send(world, _gate(world, "gate-b", "WB02"), "second", at="2026-12-04T19:59:40Z")
+    assert all(e["twin_of"] is None for e in _events(world)["items"])
+
+
+# --- saying many are right at once ---
+
+
+def _bulk(world: World, ids: list[str], action: str = "right") -> Any:
+    return call(world, "POST", "/api/edge/review-bulk", {"ids": ids, "action": action})
+
+
+def test_confirming_many_reads_checks_each_and_adds_their_pictures_to_training(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a", digits="1871", at="2026-12-04T19:50:00Z")
+    _send(world, token, "b", digits="56880", at="2026-12-04T19:51:00Z")
+    result = _bulk(world, ["a", "b"])
+    assert (result.status, result.body) == (200, {"done": 2, "skipped": []})
+    assert sorted(str(r.plate_text) for r in world.records.list()) == ["1871", "56880"]
+    page = _events(world, view="checked")
+    assert {e["review"]["outcome"] for e in page["items"]} == {"right"}
+
+
+def test_a_capture_that_cannot_be_confirmed_is_skipped_with_the_reason_and_the_rest_go_ahead(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "ok", at="2026-12-04T19:50:00Z")
+    _send(world, token, "nodigits", digits=None, at="2026-12-04T19:51:00Z")
+    _send(world, token, "nofront", detections=BOXES[1:], at="2026-12-04T19:52:00Z")
+    _send(world, token, "nopicture", picture=False, at="2026-12-04T19:53:00Z")
+    result = _bulk(world, ["ok", "nodigits", "nofront", "nopicture", "ghost"]).body
+    assert result["done"] == 1
+    reasons = {s["id"]: s["reason"] for s in result["skipped"]}
+    assert set(reasons) == {"nodigits", "nofront", "nopicture", "ghost"}
+    assert "no digits" in reasons["nodigits"]
+    assert "one vehicle front" in reasons["nofront"]
+    assert "not arrived" in reasons["nopicture"]
+    assert reasons["ghost"] == "unknown capture"
+    assert len(world.records.list()) == 1
+
+
+def test_many_rears_can_be_marked_not_a_front_at_once(world: World) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a", digits=None, detections=[])
+    _send(world, token, "b", at="2026-12-04T19:51:00Z")
+    assert _bulk(world, ["a", "b"], "not_front").body["done"] == 2
+    assert all(r.background for r in world.records.list())
+
+
+def test_the_same_id_twice_in_one_request_is_handled_once(world: World) -> None:
+    _send(world, _gate(world, "gate-r"), "a")
+    assert _bulk(world, ["a", "a"]).body == {"done": 1, "skipped": []}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"ids": [], "action": "right"},
+        {"ids": ["a"], "action": "delete"},
+        {"ids": ["a"]},
+        {"ids": [f"e{i}" for i in range(101)], "action": "right"},
+        {"ids": ["a"], "action": "right", "x": 1},
+    ],
+)
+def test_a_bad_bulk_request_is_refused(world: World, body: dict[str, Any]) -> None:
+    assert call(world, "POST", "/api/edge/review-bulk", body).status == 422
+
+
+def test_only_the_dashboard_may_check_in_bulk(world: World) -> None:
+    token = _gate(world, "gate-r")
+    for bad in (None, "wrong", token):
+        assert (
+            call(
+                world, "POST", "/api/edge/review-bulk", {"ids": ["a"], "action": "right"}, token=bad
+            ).status
+            == 401
+        )
+
+
+# --- what has been added for training ---
+
+
+def _tally(world: World) -> Any:
+    return call(world, "GET", "/api/edge/training-tally").body
+
+
+def test_the_tally_counts_checks_added_today_and_those_waiting_for_the_next_run(
+    world: World,
+) -> None:
+    assert _tally(world) == {"added_today": 0, "waiting": 0}
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    _send(world, token, "b", at="2026-12-04T19:51:00Z")
+    _bulk(world, ["a", "b"])
+    assert _tally(world) == {"added_today": 2, "waiting": 2}
+
+
+def test_a_training_run_starting_empties_the_waiting_count_but_not_todays_count(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    _bulk(world, ["a"])
+    world.jobs.save(JobRecord(id="j1", kind=JobKind.TRAIN, created_at="2026-12-04T20:00:01Z"))
+    assert _tally(world) == {"added_today": 1, "waiting": 0}
+    _send(world, token, "b", at="2026-12-04T19:51:00Z")
+    world.now = "2026-12-04T20:30:00Z"
+    _bulk(world, ["b"])
+    assert _tally(world) == {"added_today": 2, "waiting": 1}
+
+
+def test_runs_that_are_not_training_do_not_empty_the_waiting_count(world: World) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    _bulk(world, ["a"])
+    world.jobs.save(JobRecord(id="j1", kind=JobKind.INGEST, created_at="2026-12-04T20:00:01Z"))
+    assert _tally(world)["waiting"] == 1
+
+
+# --- how right each gate and release is ---
+
+
+def test_stats_say_how_many_checked_captures_the_device_had_right_per_gate_and_release(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a", release="1.2.0")
+    _send(world, token, "b", release="1.2.0", at="2026-12-04T19:51:00Z")
+    _send(world, token, "c", release="1.1.0", at="2026-12-04T19:52:00Z")
+    _bulk(world, ["a"])
+    call(world, "PUT", "/api/edge/events/b/review", {"front": False})
+    stats = call(world, "GET", "/api/edge/stats").body
+    gate = stats["devices"][0]
+    assert (gate["checked"], gate["right"]) == (2, 1)
+    assert stats["releases"] == [
+        {"release_version": "1.2.0", "events": 2, "checked": 2, "right": 1},
+        {"release_version": "1.1.0", "events": 1, "checked": 0, "right": 0},
+    ]

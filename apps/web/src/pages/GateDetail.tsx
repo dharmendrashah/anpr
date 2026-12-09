@@ -125,6 +125,7 @@ function Performance({ deviceId }: { deviceId: string }) {
         ["Shaky reads", String(row.shaky_reads)],
         ["Need a look", String(row.needs_look)],
         ["Checked by a person", String(row.checked)],
+        ["Right, of those checked", row.checked === 0 ? "none checked" : `${row.right} of ${row.checked}`],
         ["Pictures not received", String(row.unsent_pictures)],
       ]
     : [];

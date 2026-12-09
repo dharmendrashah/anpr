@@ -79,6 +79,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         clock=clock,
         releases=releases,
         records=records,
+        jobs=jobs,
     )
     release_service = ReleaseService(
         releases=releases, models=models, store=store, download_signer=signer, clock=clock

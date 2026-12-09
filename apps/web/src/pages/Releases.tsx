@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { PackageCheck, Rocket, Undo2 } from "lucide-react";
-import type { ModelRecord, ReleaseView } from "../api/types.gen";
+import type { ModelRecord, ReleaseAccuracy as Accuracy, ReleaseView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -166,6 +166,44 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
   );
 }
 
+/** How the checked captures went for each software release, so a new release can be judged. */
+function ReleaseAccuracy() {
+  const api = useApi();
+  const [rows, setRows] = useState<Accuracy[]>([]);
+  useEffect(() => {
+    api.edgeStats(720).then((s) => setRows(s.releases), () => undefined);
+  }, [api]);
+  const shown = rows.filter((r) => r.release_version !== "");
+  if (shown.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-medium">How each release did, last 30 days</h2>
+      <div className="overflow-x-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Release</TableHead>
+              <TableHead className="text-right">Vehicles</TableHead>
+              <TableHead className="text-right">Checked</TableHead>
+              <TableHead className="text-right">Read was right</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.map((row) => (
+              <TableRow key={row.release_version}>
+                <TableCell className="font-mono">{row.release_version}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.events}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.checked}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.checked === 0 ? "none checked" : `${row.right} of ${row.checked} (${Math.round((100 * row.right) / row.checked)}%)`}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </section>
+  );
+}
+
 export function Releases() {
   const api = useApi();
   const [releases, setReleases] = useState<ReleaseView[]>([]);
@@ -230,6 +268,7 @@ export function Releases() {
         )}
         {version && !releases.some((r) => r.version === version) && releases.length > 0 && <p className="text-sm text-muted-foreground">There is no release {version}.</p>}
       </section>
+      <ReleaseAccuracy />
     </div>
   );
 }

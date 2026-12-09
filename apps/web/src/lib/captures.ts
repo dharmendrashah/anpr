@@ -23,6 +23,7 @@ export const CAPTURE_DEFAULTS = {
   q: "",
   hours: "168",
   sort: "newest",
+  twins: "",
   page: "0",
 };
 export type CaptureQuery = typeof CAPTURE_DEFAULTS;
@@ -105,5 +106,6 @@ export function toEventQuery(values: CaptureQuery, fixedDevice?: string) {
     ...(values.q.trim() ? { q: values.q.trim() } : {}),
     hours: Number(values.hours),
     sort: values.sort,
+    ...(values.twins === "hide" ? { dedupe: "1" as const } : {}),
   };
 }

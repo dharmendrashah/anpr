@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import type { DeviceView, EventCounts, EventView } from "../api/types.gen";
+import type { BulkReviewResult, DeviceView, EventCounts, EventView, TrainingTally } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Filter } from "../components/Filter";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -62,8 +62,15 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [typed, setTyped] = useState(raw.q);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [tally, setTally] = useState<TrainingTally | null>(null);
+  const [outcome, setOutcome] = useState<BulkReviewResult | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => setTyped(raw.q), [raw.q]);
+  useEffect(() => {
+    api.trainingTally().then(setTally, () => undefined);
+  }, [api, items]);
   useEffect(() => {
     api.edgeDevices().then((d) => setDevices(d.items), () => undefined);
   }, [api]);
@@ -102,6 +109,35 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
     return () => clearTimeout(timer);
   }, [typed, raw.q, setQuery]);
 
+  // a different page or filter is a different list: nothing stays ticked from the last one
+  useEffect(() => {
+    setPicked(new Set());
+    setOutcome(null);
+  }, [queryKey]);
+
+  const toggle = (id: string) =>
+    setPicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const allPicked = items.length > 0 && items.every((e) => picked.has(e.id));
+  const bulk = async (action: "right" | "not_front") => {
+    const [first, ...rest] = [...picked];
+    if (first === undefined) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setOutcome(await api.bulkReview({ ids: [first, ...rest], action }));
+      setPicked(new Set());
+      await load(true);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const cameras = [...new Set(devices.filter((d) => !device || d.id === device).flatMap((d) => Object.keys(d.camera_status)))].sort();
   const linkSearch = toQueryString({ ...values, gate: device, page: String(page) }, CAPTURE_DEFAULTS);
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1;
@@ -126,6 +162,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           <Filter label="Camera" value={values.camera} onChange={(camera) => setQuery({ camera })} options={[{ value: "", label: "All cameras" }, ...cameras.map((c) => ({ value: c, label: c }))]} />
           <Filter label="Result" value={values.decision} onChange={(decision) => setQuery({ decision })} options={[{ value: "", label: "Any" }, ...(["read", "held", "no_plate"] as const).map((d) => ({ value: d, label: DECISION_LABEL[d] }))]} />
           <Filter label="Backend" value={values.backend} onChange={(backend) => setQuery({ backend })} options={[{ value: "", label: "Any" }, ...Object.entries(BACKEND_LABEL).map(([value, label]) => ({ value, label }))]} />
+          <Filter label="Same truck" value={values.twins} onChange={(twins) => setQuery({ twins })} options={[{ value: "", label: "Both cameras" }, { value: "hide", label: "First camera only" }]} />
           <Filter label="Time" value={values.hours} onChange={(hours) => setQuery({ hours })} options={WINDOWS.map((w) => ({ value: w.hours, label: w.label }))} />
           <Filter label="Order" value={values.sort} onChange={(sort) => setQuery({ sort })} options={SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }))} />
           <div className="flex flex-col gap-1">
@@ -143,10 +180,51 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
         </Alert>
       )}
 
+      {tally && (
+        <p className="text-sm text-muted-foreground" data-testid="training-tally">
+          Checked today: <span className="tabular-nums text-foreground">{tally.added_today}</span>. Waiting for the next training run: <span className="tabular-nums text-foreground">{tally.waiting}</span>.
+        </p>
+      )}
+
+      {picked.size > 0 && (
+        <div role="group" aria-label="Selected captures" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+          <span className="tabular-nums">{picked.size} selected</span>
+          <Button type="button" size="sm" disabled={busy} onClick={() => void bulk("right")}>
+            Read is right
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void bulk("not_front")}>
+            Not a front
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setPicked(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+      {outcome && (
+        <div role="status" className="text-sm">
+          <p>
+            Checked {outcome.done}
+            {outcome.skipped.length > 0 && `, skipped ${outcome.skipped.length}`}.
+          </p>
+          {outcome.skipped.length > 0 && (
+            <ul className="list-disc pl-5 text-muted-foreground">
+              {outcome.skipped.slice(0, 5).map((skip) => (
+                <li key={skip.id}>
+                  <span className="font-mono">{skip.id}</span>: {skip.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-8">
+                <input type="checkbox" aria-label="Select all on this page" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(items.map((e) => e.id)))} />
+              </TableHead>
               <TableHead className="w-24">Picture</TableHead>
               <TableHead>Read</TableHead>
               <TableHead>Why it is here</TableHead>
@@ -159,15 +237,15 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
             {loading
               ? Array.from({ length: 6 }, (_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={6}>
+                    <TableCell colSpan={7}>
                       <Skeleton className="h-10 w-full" />
                     </TableCell>
                   </TableRow>
                 ))
-              : items.map((event) => <Row key={event.id} event={event} onOpen={open} linkSearch={linkSearch} />)}
+              : items.map((event) => <Row key={event.id} event={event} onOpen={open} linkSearch={linkSearch} picked={picked.has(event.id)} onToggle={toggle} />)}
             {!loading && items.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                   <Empty view={values.view} />
                 </TableCell>
               </TableRow>
@@ -198,10 +276,13 @@ function Empty({ view }: { view: string }) {
   return <>No captures match. Widen the time, or check that the gates are online.</>;
 }
 
-function Row({ event, onOpen, linkSearch }: { event: EventView; onOpen: (id: string) => void; linkSearch: string }) {
+function Row({ event, onOpen, linkSearch, picked, onToggle }: { event: EventView; onOpen: (id: string) => void; linkSearch: string; picked: boolean; onToggle: (id: string) => void }) {
   const plate = plateOf(event);
   return (
     <TableRow className="cursor-pointer" onClick={() => onOpen(event.id)}>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <input type="checkbox" aria-label={`Select ${plate ?? "capture without a plate"}`} checked={picked} onChange={() => onToggle(event.id)} />
+      </TableCell>
       <TableCell>
         {event.image_url ? (
           <img src={event.image_url} alt="" loading="lazy" className="h-10 w-[4.5rem] rounded object-cover" />
@@ -217,6 +298,7 @@ function Row({ event, onOpen, linkSearch }: { event: EventView; onOpen: (id: str
       </TableCell>
       <TableCell>
         <Why event={event} />
+        {event.twin_of && <div className="mt-1 text-xs text-muted-foreground">Same truck as the other camera saw</div>}
       </TableCell>
       <TableCell className="hidden md:table-cell">
         <div>{event.gate}</div>

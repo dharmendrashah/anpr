@@ -23,7 +23,7 @@ describe("Gates table", () => {
   });
 
   it("says when nothing needs a look and leaves the queue button out", async () => {
-    renderAt("/gates", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, devices: [stats("gate-01", { needs_look: 0 })] })) }));
+    renderAt("/gates", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, releases: [], devices: [stats("gate-01", { needs_look: 0 })] })) }));
     expect(await screen.findByText("1 gate, 1 online. Nothing needs a look.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open the queue" })).not.toBeInTheDocument();
   });
@@ -31,7 +31,7 @@ describe("Gates table", () => {
   it("puts a gate that is down above the ones that are fine, and shows its camera problem", async () => {
     renderAt("/gates", fakeApi({
       edgeDevices: vi.fn(async () => ({ items: [device("fine"), device("down", { online: false, gate: "WB02 right", camera_status: { "cam-2": "no frames for 40 s" } })] })),
-      edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, devices: [stats("fine", { needs_look: 5 }), stats("down", { needs_look: 0 })] })),
+      edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, releases: [], devices: [stats("fine", { needs_look: 5 }), stats("down", { needs_look: 0 })] })),
     }));
     await screen.findByRole("table");
     const rows = screen.getAllByRole("row").slice(1);

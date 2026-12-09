@@ -31,12 +31,14 @@ from anpr_core.edge import (
     new_device_token,
     parse_time,
 )
+from anpr_core.jobs import JobKind
 from anpr_core.jpeg import jpeg_size
 from anpr_core.labels import Annotation
 from anpr_core.ocr import split_plate
 from anpr_core.ports import (
     EdgeDeviceRepository,
     EdgeEventRepository,
+    JobRepository,
     ObjectStore,
     RecordRepository,
     ReleaseRepository,
@@ -69,6 +71,9 @@ class DeviceCreate(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     gate: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=120)
+
+
+MAX_BULK = 100
 
 
 class BoxIn(BaseModel):
@@ -161,6 +166,7 @@ class EventAccepted(BaseModel):
 class EventView(EdgeEvent):
     image_url: str | None
     reasons: list[str]  # why a person should look; empty when nobody needs to
+    twin_of: str | None = None  # the earlier capture of the same truck from the gate's other camera
 
 
 class EventDetail(EventView):
@@ -179,10 +185,39 @@ class EventCounts(BaseModel):
     wrong: int  # checked, and the device had got it wrong
 
 
+class BulkReviewBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[str] = Field(min_length=1, max_length=MAX_BULK)
+    action: str = Field(pattern="^(right|not_front)$")
+
+
+class Skipped(BaseModel):
+    id: str
+    reason: str
+
+
+class BulkReviewResult(BaseModel):
+    done: int
+    skipped: list[Skipped]
+
+
+class TrainingTally(BaseModel):
+    added_today: int  # captures checked today
+    waiting: int  # checked since the last training run started
+
+
 class EventPage(BaseModel):
     items: list[EventView]
     total: int  # in the chosen view
     counts: EventCounts
+
+
+class ReleaseAccuracy(BaseModel):
+    release_version: str
+    events: int
+    checked: int
+    right: int  # checked, and the device had it right
 
 
 class DeviceStats(BaseModel):
@@ -199,6 +234,7 @@ class DeviceStats(BaseModel):
     mean_latency_ms: float | None
     needs_look: int
     checked: int
+    right: int  # checked, and the device had it right
     last_event_at: str | None
     mean_vehicle_ms: float | None  # the means below only count events where the step ran
     mean_plate_ms: float | None
@@ -217,10 +253,15 @@ class EdgeStats(BaseModel):
     events: int
     by_decision: dict[str, int]
     devices: list[DeviceStats]
+    releases: list[ReleaseAccuracy]
 
 
 _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
 MAX_BOXES = 12
+ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
+TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
+TWIN_SECONDS = 120  # the gate's other camera sees the same truck within this time
+TALLY_DAYS = 30
 SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
 
 VIEWS = frozenset({"all", "needs-look", "checked", "wrong"})
@@ -263,6 +304,19 @@ def _outcome(event: EdgeEvent, body: CaptureReviewBody) -> CaptureOutcome:
     return CaptureOutcome.CORRECTED
 
 
+def _bulk_decision(event: EdgeEvent, action: str) -> CaptureReviewBody | str:
+    """The decision "right" or "not a front" stands for on this capture, or why it cannot."""
+    if action == "not_front":
+        return CaptureReviewBody(front=False)
+    fronts = [d for d in event.detections if d.class_id == _TRUCK_FRONT]
+    if len(fronts) != 1:
+        return "needs exactly one vehicle front to confirm"
+    if not event.digits:
+        return "the device read no digits"
+    boxes = [BoxIn(class_id=d.class_id, box=d.box) for d in event.detections]
+    return CaptureReviewBody(front=True, annotations=boxes, plate_text=event.digits)
+
+
 def _backend_group(event: EdgeEvent) -> str:
     if event.verification is None:
         return "none"
@@ -274,6 +328,35 @@ def _backend_group(event: EdgeEvent) -> str:
     if status is VerificationStatus.SKIPPED:
         return "skipped"
     return "problem"
+
+
+def _twins(events: list[EdgeEvent]) -> dict[str, str]:
+    """Captures of a truck the gate's other camera reported first: id to that first id."""
+    firsts: list[EdgeEvent] = []
+    twins: dict[str, str] = {}
+    for event in sorted(events, key=lambda e: (e.captured_at, e.id)):
+        if not event.digits:
+            continue
+        first = next(
+            (
+                f
+                for f in firsts
+                if f.gate == event.gate
+                and f.digits == event.digits
+                and (f.device_id, f.camera_id) != (event.device_id, event.camera_id)
+                and 0 <= _seconds_between(f.captured_at, event.captured_at) <= TWIN_SECONDS
+            ),
+            None,
+        )
+        if first is None:
+            firsts.append(event)
+        else:
+            twins[event.id] = first.id
+    return twins
+
+
+def _seconds_between(earlier: str, later: str) -> float:
+    return (parse_time(later) - parse_time(earlier)).total_seconds()
 
 
 def _in_view(event: EdgeEvent, view: str) -> bool:
@@ -297,6 +380,25 @@ def _sorted(events: list[EdgeEvent], sort: str) -> list[EdgeEvent]:
     return events  # already newest first
 
 
+def _right(events: Iterable[EdgeEvent]) -> int:
+    return sum(e.review is not None and e.review.outcome is CaptureOutcome.RIGHT for e in events)
+
+
+def _by_release(events: Iterable[EdgeEvent]) -> list[ReleaseAccuracy]:
+    grouped: dict[str, list[EdgeEvent]] = {}
+    for event in events:
+        grouped.setdefault(event.release_version or "", []).append(event)
+    return [
+        ReleaseAccuracy(
+            release_version=version,
+            events=len(mine),
+            checked=sum(e.review is not None for e in mine),
+            right=_right(mine),
+        )
+        for version, mine in sorted(grouped.items(), reverse=True)
+    ]
+
+
 def _mean(values: Iterable[int | None]) -> float | None:
     found = [v for v in values if v is not None]
     return sum(found) / len(found) if found else None
@@ -312,6 +414,7 @@ class EdgeService:
     bucket: str
     clock: Callable[[], str]
     releases: ReleaseRepository | None = None
+    jobs: JobRepository | None = None  # when training last started
     records: RecordRepository | None = None  # where reviewed captures become training images
 
     # --- routes -------------------------------------------------------------------------
@@ -337,6 +440,8 @@ class EdgeService:
                 self._undo_review,
                 "admin",
             ),
+            ("POST", re.compile(r"/api/edge/review-bulk"), self._bulk_review, "admin"),
+            ("GET", re.compile(r"/api/edge/training-tally"), self._training_tally, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/devices"), self._list_devices, "admin"),
             ("POST", re.compile(r"/api/edge/devices"), self._create_device, "admin"),
@@ -507,18 +612,18 @@ class EdgeService:
         if not 1 <= hours <= MAX_HOURS:
             raise HttpError(422, f"hours must be between 1 and {MAX_HOURS}")
         since = parse_time(self.clock()) - timedelta(hours=hours)
-        return hours, since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return hours, since.astimezone(timezone.utc).strftime(ISO_SECONDS)
 
     def _get_event(self, request: Request, event_id: str) -> Response:
         """One capture, with the ones before and after it in the list the person came from."""
         event = self.events.get(event_id)
         if event is None:
             raise HttpError(404, f"unknown capture {event_id!r}")
-        selected, _ = self._select(request.query)
+        selected, _, twins = self._select(request.query)
         ids = [e.id for e in selected]
         position = ids.index(event_id) if event_id in ids else None
         detail = EventDetail(
-            **self._event_view(event).model_dump(),
+            **self._event_view(event, twins).model_dump(),
             previous_id=ids[position - 1] if position else None,
             next_id=ids[position + 1] if position is not None and position + 1 < len(ids) else None,
             position=None if position is None else position + 1,
@@ -539,6 +644,12 @@ class EdgeService:
     def _review_capture(self, request: Request, event_id: str) -> Response:
         body = CaptureReviewBody.model_validate(request.body)
         event, records = self._capture_for_review(event_id)
+        saved = self._apply_review(event, body, records)
+        return Response(200, self._event_view(saved).model_dump(mode="json"))
+
+    def _apply_review(
+        self, event: EdgeEvent, body: CaptureReviewBody, records: RecordRepository
+    ) -> EdgeEvent:
         fronts = sum(a.class_id == _TRUCK_FRONT for a in body.annotations)
         if body.front and fronts != 1:
             raise HttpError(
@@ -572,7 +683,50 @@ class EdgeService:
         )
         event = event.model_copy(update={"review": review})
         self.events.save(event)
-        return Response(200, self._event_view(event).model_dump(mode="json"))
+        return event
+
+    def _bulk_review(self, request: Request) -> Response:
+        """Say "the read is right" or "not a front" for many captures; unfit ones are skipped."""
+        body = BulkReviewBody.model_validate(request.body)
+        if self.records is None:
+            raise HttpError(501, "this hub is not set up to keep reviewed captures")
+        records = self.records
+        done, skipped = 0, []
+        for event_id in dict.fromkeys(body.ids):
+            event = self.events.get(event_id)
+            if event is None:
+                skipped.append(Skipped(id=event_id, reason="unknown capture"))
+                continue
+            decision = _bulk_decision(event, body.action)
+            if isinstance(decision, str):
+                skipped.append(Skipped(id=event_id, reason=decision))
+                continue
+            try:
+                self._apply_review(event, decision, records)
+            except HttpError as error:
+                skipped.append(Skipped(id=event_id, reason=error.message))
+                continue
+            done += 1
+        return Response(200, BulkReviewResult(done=done, skipped=skipped).model_dump(mode="json"))
+
+    def _training_tally(self, request: Request) -> Response:
+        since = parse_time(self.clock()) - timedelta(days=TALLY_DAYS)
+        events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
+        checks = [e.review.checked_at for e in events if e.review is not None]
+        last_run = max(
+            (
+                j.created_at
+                for j in (self.jobs.list() if self.jobs else [])
+                if j.kind in TRAIN_KINDS
+            ),
+            default="",
+        )
+        today = self.clock()[:10]
+        tally = TrainingTally(
+            added_today=sum(c[:10] == today for c in checks),
+            waiting=sum(c > last_run for c in checks),
+        )
+        return Response(200, tally.model_dump(mode="json"))
 
     def _undo_review(self, request: Request, event_id: str) -> Response:
         """Take a decision back: the capture returns to the queue and its image leaves training."""
@@ -614,10 +768,15 @@ class EdgeService:
             group=group_key(event.device_id, name),
         )
 
-    def _select(self, query: Mapping[str, str]) -> tuple[list[EdgeEvent], EventCounts]:
+    def _select(
+        self, query: Mapping[str, str]
+    ) -> tuple[list[EdgeEvent], EventCounts, dict[str, str]]:
         """The captures a list shows, in order, and how many each view holds."""
         _, since = self._since(query)
         events = self.events.list_since(since)
+        twins = _twins(events)
+        if query.get("dedupe") == "1":
+            events = [e for e in events if e.id not in twins]
         if (device := query.get("device")) is not None:
             events = [e for e in events if e.device_id == device]
         if (camera := query.get("camera")) is not None:
@@ -648,10 +807,10 @@ class EdgeService:
         if view not in VIEWS:
             raise HttpError(422, f"view must be one of {sorted(VIEWS)}")
         events = [e for e in events if _in_view(e, view)]
-        return _sorted(events, query.get("sort", "newest")), counts
+        return _sorted(events, query.get("sort", "newest")), counts, twins
 
     def _list_events(self, request: Request) -> Response:
-        events, counts = self._select(request.query)
+        events, counts, twins = self._select(request.query)
         try:
             limit = int(request.query.get("limit", str(MAX_EVENT_PAGE)))
             offset = int(request.query.get("offset", "0"))
@@ -660,15 +819,22 @@ class EdgeService:
         if not 1 <= limit <= MAX_EVENT_PAGE or offset < 0:
             raise HttpError(422, f"limit must be 1 to {MAX_EVENT_PAGE} and offset not negative")
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
-            items = list(pool.map(self._event_view, events[offset : offset + limit]))
+            items = list(
+                pool.map(lambda e: self._event_view(e, twins), events[offset : offset + limit])
+            )
         page = EventPage(items=items, total=len(events), counts=counts)
         return Response(200, page.model_dump(mode="json"))
 
-    def _event_view(self, event: EdgeEvent) -> EventView:
+    def _event_view(self, event: EdgeEvent, twins: Mapping[str, str] | None = None) -> EventView:
         link = None
         if event.image_uploaded and event.image_uri is not None:
             link = self.url_signer.sign(event.image_uri)
-        return EventView(**event.model_dump(), image_url=link, reasons=look_reasons(event))
+        return EventView(
+            **event.model_dump(),
+            image_url=link,
+            reasons=look_reasons(event),
+            twin_of=(twins or {}).get(event.id),
+        )
 
     def _stats(self, request: Request) -> Response:
         hours, since = self._since(request.query)
@@ -702,6 +868,7 @@ class EdgeService:
                     mean_latency_ms=sum(latencies) / len(latencies) if latencies else None,
                     needs_look=sum(bool(look_reasons(e)) for e in mine),
                     checked=sum(e.review is not None for e in mine),
+                    right=_right(mine),
                     last_event_at=mine[0].captured_at if mine else None,
                     mean_vehicle_ms=_mean(t.vehicle_ms for t in timed),
                     mean_plate_ms=_mean(t.plate_ms for t in timed),
@@ -721,5 +888,11 @@ class EdgeService:
                 )
             )
         totals = Counter(e.decision.value for e in events)
-        stats = EdgeStats(hours=hours, events=len(events), by_decision=dict(totals), devices=rows)
+        stats = EdgeStats(
+            hours=hours,
+            events=len(events),
+            by_decision=dict(totals),
+            devices=rows,
+            releases=_by_release(events),
+        )
         return Response(200, stats.model_dump(mode="json"))

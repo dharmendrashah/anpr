@@ -56,8 +56,18 @@ describe("gate page", () => {
       expect(screen.getByTestId("where")).toHaveTextContent("hours=72");
     });
 
+    it("says how many checked captures the gate had right", async () => {
+      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, releases: [], devices: [stats("gate-01", { checked: 4, right: 3 })] })) }));
+      expect(await screen.findByText("3 of 4")).toBeInTheDocument();
+    });
+
+    it("does not claim accuracy when nothing was checked", async () => {
+      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, releases: [], devices: [stats("gate-01", { checked: 0, right: 0 })] })) }));
+      expect(await screen.findByText("none checked")).toBeInTheDocument();
+    });
+
     it("says so when the gate reported nothing", async () => {
-      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, devices: [stats("other")] })) }));
+      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, releases: [], devices: [stats("other")] })) }));
       expect(await screen.findByText("This gate has reported nothing in this time.")).toBeInTheDocument();
     });
   });
