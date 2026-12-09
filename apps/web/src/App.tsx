@@ -1,14 +1,11 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { ClipboardCheck, Cpu, LayoutDashboard, LogOut, PackageCheck, RadioTower, ScanLine } from "lucide-react";
+import { LogOut, ScanLine } from "lucide-react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { createApi } from "./api/client";
 import { ApiContext } from "./ApiContext";
 import { DeviceAlerts } from "./components/DeviceAlerts";
+import { ROUTES, isActive, titleFor } from "./routes";
 import { Toaster } from "@/components/ui/sonner";
-import { Edge } from "./pages/Edge";
-import { Overview } from "./pages/Overview";
-import { Releases } from "./pages/Releases";
-import { Review } from "./pages/Review";
-import { Training } from "./pages/Training";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,15 +28,8 @@ import {
 } from "@/components/ui/sidebar";
 
 const TOKEN_KEY = "anpr-hub-token";
-
-const PAGES = {
-  overview: { title: "Overview", icon: LayoutDashboard },
-  review: { title: "Review", icon: ClipboardCheck },
-  training: { title: "Training", icon: Cpu },
-  releases: { title: "Releases", icon: PackageCheck },
-  edge: { title: "Gates", icon: RadioTower },
-} as const;
-type Page = keyof typeof PAGES;
+const NAV = ROUTES.flatMap((route) => (route.nav ? [route.nav] : []));
+const GROUPS = ["Work", "Models"] as const;
 
 function Brand() {
   return (
@@ -49,45 +39,40 @@ function Brand() {
       </div>
       <div className="grid text-left leading-tight">
         <span className="text-sm font-semibold">ANPR Hub</span>
-        <span className="text-xs text-muted-foreground">Training and review</span>
+        <span className="text-xs text-muted-foreground">Gates, review and training</span>
       </div>
     </div>
   );
 }
 
-function Menu({ page, onPage }: { page: Page; onPage: (page: Page) => void }) {
+function Menu() {
   const { isMobile, setOpenMobile } = useSidebar();
+  const { pathname } = useLocation();
   return (
     <Sidebar>
       <SidebarHeader>
         <Brand />
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {(Object.keys(PAGES) as Page[]).map((key) => {
-                const Icon = PAGES[key].icon;
-                return (
-                  <SidebarMenuItem key={key}>
-                    <SidebarMenuButton
-                      isActive={page === key}
-                      aria-current={page === key ? "page" : undefined}
-                      onClick={() => {
-                        onPage(key);
-                        if (isMobile) setOpenMobile(false);
-                      }}
-                    >
-                      <Icon />
-                      <span>{PAGES[key].title}</span>
+        {GROUPS.map((group) => (
+          <SidebarGroup key={group}>
+            <SidebarGroupLabel>{group}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {NAV.filter((item) => item.group === group).map((item) => (
+                  <SidebarMenuItem key={item.to}>
+                    <SidebarMenuButton asChild isActive={isActive(item.to, pathname)}>
+                      <Link to={item.to} aria-current={isActive(item.to, pathname) ? "page" : undefined} onClick={() => isMobile && setOpenMobile(false)}>
+                        <item.icon />
+                        <span>{item.label}</span>
+                      </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
       <SidebarFooter>
         <p className="px-2 pb-1 text-xs text-muted-foreground">Plate and truck-front detectors</p>
@@ -96,10 +81,18 @@ function Menu({ page, onPage }: { page: Page; onPage: (page: Page) => void }) {
   );
 }
 
+function NotFound() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      There is no page here. <Link to="/overview" className="underline">Go to the overview</Link>
+    </p>
+  );
+}
+
 export function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "");
-  const [page, setPage] = useState<Page>("overview");
   const api = useMemo(() => createApi(() => token), [token]);
+  const { pathname } = useLocation();
 
   if (!token) {
     return (
@@ -117,11 +110,11 @@ export function App() {
       <DeviceAlerts />
       <Toaster position="top-right" />
       <SidebarProvider>
-        <Menu page={page} onPage={setPage} />
+        <Menu />
         <SidebarInset>
           <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
             <SidebarTrigger className="-ml-1" />
-            <h1 className="text-sm font-medium">{PAGES[page].title}</h1>
+            <h1 className="text-sm font-medium">{titleFor(pathname)}</h1>
             <Button
               type="button"
               variant="ghost"
@@ -137,11 +130,13 @@ export function App() {
             </Button>
           </header>
           <main className="mx-auto w-full max-w-screen-2xl flex-1 p-4 md:p-6">
-            {page === "overview" && <Overview onGoToReview={() => setPage("review")} />}
-            {page === "review" && <Review />}
-            {page === "training" && <Training />}
-            {page === "releases" && <Releases />}
-            {page === "edge" && <Edge />}
+            <Routes>
+              <Route path="/" element={<Navigate to="/overview" replace />} />
+              {ROUTES.map((route) => (
+                <Route key={route.path} path={route.path} element={route.element} />
+              ))}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
           </main>
         </SidebarInset>
       </SidebarProvider>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router";
 import { PackageCheck, Rocket, Undo2 } from "lucide-react";
 import type { ModelRecord, ReleaseView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
@@ -8,100 +9,84 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BUNDLE_TASKS, TASK_LABEL, candidatesOf, championOf, modelScore, suggestVersion, versionProblem } from "../lib/releases";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
 
-function ReleaseCard({ release, onChanged }: { release: ReleaseView; onChanged: () => void }) {
+function ReleaseRow({ release, selected, onChanged, onError }: { release: ReleaseView; selected: boolean; onChanged: () => void; onError: (message: string | null) => void }) {
   const api = useApi();
-  const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"release" | "withdraw" | null>(null);
 
   const act = async (kind: "release" | "withdraw") => {
-    setError(null);
+    onError(null);
     try {
       if (kind === "release") await api.publishRelease(release.version);
       else await api.withdrawRelease(release.version);
       setConfirming(null);
       onChanged();
     } catch (e) {
-      setError(message(e));
+      onError(message(e));
     }
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base">Release {release.version}</CardTitle>
-          {release.is_current && <Badge>Running on the gates</Badge>}
-          {release.status === "draft" && <Badge variant="secondary">Draft</Badge>}
-          {release.status === "released" && !release.is_current && <Badge variant="secondary">Released, replaced</Badge>}
-          {release.status === "withdrawn" && <Badge variant="destructive">Withdrawn</Badge>}
-        </div>
-        <CardDescription>
-          {release.notes || "No notes"}
-          {release.released_at && ` · released ${new Date(release.released_at).toLocaleString()}`}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          {BUNDLE_TASKS.map((task) => {
-            const model = release.models[task];
-            return (
-              <div key={task} className="contents">
-                <dt className="text-muted-foreground">{TASK_LABEL[task]}</dt>
-                <dd className="break-all font-mono text-xs">
-                  {model?.model_id ?? "–"}
-                  {model && model.status !== "champion" && (
-                    <span className="ml-2 font-sans text-amber-700">{model.status === null ? "record removed" : `now ${model.status}`}</span>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {release.status === "draft" && (
-          <div className="flex flex-wrap gap-2">
-            {confirming === "release" ? (
-              <Button size="sm" onClick={() => void act("release")}>
-                <Rocket />
-                Yes, send to every gate
-              </Button>
-            ) : (
+    <TableRow data-state={selected ? "selected" : undefined} aria-current={selected ? "true" : undefined}>
+      <TableCell>
+        <Link to={`/releases/${release.version}`} className="font-medium hover:underline">
+          {release.version}
+        </Link>
+        <div className="max-w-56 text-xs text-muted-foreground">{release.notes || "No notes"}</div>
+      </TableCell>
+      <TableCell>
+        {release.is_current && <Badge>Running on the gates</Badge>}
+        {release.status === "draft" && <Badge variant="secondary">Draft</Badge>}
+        {release.status === "released" && !release.is_current && <Badge variant="secondary">Replaced</Badge>}
+        {release.status === "withdrawn" && <Badge variant="destructive">Withdrawn</Badge>}
+      </TableCell>
+      {BUNDLE_TASKS.map((task) => {
+        const model = release.models[task];
+        return (
+          <TableCell key={task} className="font-mono text-xs">
+            {model?.model_id ?? ""}
+            {model && model.status !== "champion" && <div className="font-sans text-amber-700">{model.status === null ? "record removed" : `now ${model.status}`}</div>}
+          </TableCell>
+        );
+      })}
+      <TableCell className="hidden text-sm md:table-cell">{release.released_at ? new Date(release.released_at).toLocaleString() : ""}</TableCell>
+      <TableCell className="text-right">
+        {release.status === "draft" &&
+          (confirming === "release" ? (
+            <Button size="sm" onClick={() => void act("release")}>
+              <Rocket />
+              Yes, send to every gate
+            </Button>
+          ) : (
+            <span className="flex justify-end gap-2">
               <Button size="sm" onClick={() => setConfirming("release")}>
                 <Rocket />
                 Release
               </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => void act("withdraw")}>
-              Discard
+              <Button size="sm" variant="outline" onClick={() => void act("withdraw")}>
+                Discard
+              </Button>
+            </span>
+          ))}
+        {release.status === "released" &&
+          (confirming === "withdraw" ? (
+            <Button size="sm" variant="destructive" onClick={() => void act("withdraw")}>
+              Yes, withdraw{release.is_current ? " and go back to the previous release" : ""}
             </Button>
-          </div>
-        )}
-        {release.status === "released" && (
-          <div className="flex flex-wrap gap-2">
-            {confirming === "withdraw" ? (
-              <Button size="sm" variant="destructive" onClick={() => void act("withdraw")}>
-                Yes, withdraw {release.is_current ? "and go back to the previous release" : ""}
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => setConfirming("withdraw")}>
-                <Undo2 />
-                Withdraw
-              </Button>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setConfirming("withdraw")}>
+              <Undo2 />
+              Withdraw
+            </Button>
+          ))}
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -186,6 +171,8 @@ export function Releases() {
   const [releases, setReleases] = useState<ReleaseView[]>([]);
   const [models, setModels] = useState<ModelRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const { version } = useParams();
 
   const load = useCallback(async () => {
     try {
@@ -212,15 +199,36 @@ export function Releases() {
       <NewRelease releases={releases} models={models} onCreated={() => void load()} />
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Releases</h2>
+        {actionError && (
+          <Alert variant="destructive">
+            <AlertDescription>{actionError}</AlertDescription>
+          </Alert>
+        )}
         {releases.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing released yet.</p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {releases.map((release) => (
-              <ReleaseCard key={release.version} release={release} onChanged={() => void load()} />
-            ))}
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Version</TableHead>
+                  <TableHead>Status</TableHead>
+                  {BUNDLE_TASKS.map((task) => (
+                    <TableHead key={task}>{TASK_LABEL[task]}</TableHead>
+                  ))}
+                  <TableHead className="hidden md:table-cell">Released</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {releases.map((release) => (
+                  <ReleaseRow key={release.version} release={release} selected={release.version === version} onChanged={() => void load()} onError={setActionError} />
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
+        {version && !releases.some((r) => r.version === version) && releases.length > 0 && <p className="text-sm text-muted-foreground">There is no release {version}.</p>}
       </section>
     </div>
   );

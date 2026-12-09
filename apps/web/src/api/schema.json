@@ -82,6 +82,57 @@
       ],
       "type": "object"
     },
+    "CaptureOutcome": {
+      "description": "What a person decided about a capture.",
+      "enum": [
+        "right",
+        "corrected",
+        "not_front",
+        "unreadable"
+      ],
+      "type": "string"
+    },
+    "CaptureReview": {
+      "additionalProperties": false,
+      "description": "A person's decision on one capture, and the training image it became.",
+      "properties": {
+        "checked_at": {
+          "type": "string"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "$ref": "#/$defs/CaptureOutcome"
+        },
+        "plate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "checked_at",
+        "image_id",
+        "outcome",
+        "plate"
+      ],
+      "type": "object"
+    },
     "ChampionSummary": {
       "properties": {
         "exact": {
@@ -186,6 +237,9 @@
         "backend_problems": {
           "type": "integer"
         },
+        "checked": {
+          "type": "integer"
+        },
         "device_id": {
           "type": "string"
         },
@@ -197,6 +251,16 @@
         },
         "held": {
           "type": "integer"
+        },
+        "last_event_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "last_seen_at": {
           "anyOf": [
@@ -278,6 +342,9 @@
             }
           ]
         },
+        "needs_look": {
+          "type": "integer"
+        },
         "no_plate": {
           "type": "integer"
         },
@@ -312,10 +379,12 @@
       },
       "required": [
         "backend_problems",
+        "checked",
         "device_id",
         "events",
         "gate",
         "held",
+        "last_event_at",
         "last_seen_at",
         "mean_backend_ms",
         "mean_latency_ms",
@@ -324,6 +393,7 @@
         "mean_plate_ms",
         "mean_total_ms",
         "mean_vehicle_ms",
+        "needs_look",
         "no_plate",
         "not_found",
         "online",
@@ -333,6 +403,38 @@
         "unsent_pictures",
         "verified"
       ],
+      "type": "object"
+    },
+    "DeviceUpdate": {
+      "additionalProperties": false,
+      "description": "Rename a gate or its device. At least one field.",
+      "properties": {
+        "gate": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
       "type": "object"
     },
     "DeviceView": {
@@ -484,8 +586,310 @@
       ],
       "type": "object"
     },
+    "EventCounts": {
+      "description": "How many captures each view holds, for the other filters already applied.",
+      "properties": {
+        "all": {
+          "type": "integer"
+        },
+        "checked": {
+          "type": "integer"
+        },
+        "needs_look": {
+          "type": "integer"
+        },
+        "wrong": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "all",
+        "checked",
+        "needs_look",
+        "wrong"
+      ],
+      "type": "object"
+    },
+    "EventDetail": {
+      "properties": {
+        "agreeing_frames": {
+          "default": 1,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "camera_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "captured_at": {
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/EdgeDecision"
+        },
+        "detections": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "frames_seen": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "image_uploaded": {
+          "default": false,
+          "type": "boolean"
+        },
+        "image_uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "letters": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "models": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "next_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ocr_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "of": {
+          "type": "integer"
+        },
+        "other_vehicles": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "plate_sharpness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previous_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "received_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "release_version": {
+          "default": "",
+          "maxLength": 16,
+          "type": "string"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaptureReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "software_version": {
+          "default": "",
+          "maxLength": 64,
+          "type": "string"
+        },
+        "timings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vehicle_area": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verification"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "agreeing_frames",
+        "camera_id",
+        "captured_at",
+        "decision",
+        "detections",
+        "device_id",
+        "digits",
+        "frames_seen",
+        "gate",
+        "id",
+        "image_uploaded",
+        "image_uri",
+        "image_url",
+        "latency_ms",
+        "letters",
+        "models",
+        "next_id",
+        "ocr_confidence",
+        "of",
+        "other_vehicles",
+        "plate_sharpness",
+        "position",
+        "previous_id",
+        "reasons",
+        "received_at",
+        "release_version",
+        "review",
+        "software_version",
+        "timings",
+        "vehicle_area",
+        "verification"
+      ],
+      "type": "object"
+    },
     "EventPage": {
       "properties": {
+        "counts": {
+          "$ref": "#/$defs/EventCounts"
+        },
         "items": {
           "items": {
             "$ref": "#/$defs/EventView"
@@ -497,6 +901,7 @@
         }
       },
       "required": [
+        "counts",
         "items",
         "total"
       ],
@@ -635,6 +1040,12 @@
           ],
           "default": null
         },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "received_at": {
           "anyOf": [
             {
@@ -650,6 +1061,17 @@
           "default": "",
           "maxLength": 16,
           "type": "string"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaptureReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "software_version": {
           "default": "",
@@ -712,8 +1134,10 @@
         "ocr_confidence",
         "other_vehicles",
         "plate_sharpness",
+        "reasons",
         "received_at",
         "release_version",
+        "review",
         "software_version",
         "timings",
         "vehicle_area",
@@ -1940,8 +2364,17 @@
     "DevicePage": {
       "$ref": "#/$defs/DevicePage"
     },
+    "DeviceUpdate": {
+      "$ref": "#/$defs/DeviceUpdate"
+    },
     "EdgeStats": {
       "$ref": "#/$defs/EdgeStats"
+    },
+    "EventCounts": {
+      "$ref": "#/$defs/EventCounts"
+    },
+    "EventDetail": {
+      "$ref": "#/$defs/EventDetail"
     },
     "EventPage": {
       "$ref": "#/$defs/EventPage"
@@ -2039,6 +2472,9 @@
     "DevicePage",
     "EventPage",
     "EdgeStats",
+    "DeviceUpdate",
+    "EventCounts",
+    "EventDetail",
     "ReleaseCreate",
     "ReleasePage",
     "ReleaseView"

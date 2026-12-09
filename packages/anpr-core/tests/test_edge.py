@@ -130,3 +130,68 @@ def test_a_verification_that_makes_no_sense_is_refused(bad: dict[str, object]) -
 
     with pytest.raises(ValidationError):
         Verification(**bad)
+
+
+# --- when a capture needs a person ------------------------------------------------------------
+
+
+def _look(**changes: object) -> list[str]:
+    from anpr_core.edge import look_reasons
+
+    return look_reasons(_event(**changes))
+
+
+def test_a_confident_read_of_a_large_front_needs_nobody() -> None:
+    assert _look(vehicle_area=0.2, frames_seen=6, agreeing_frames=6) == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"decision": EdgeDecision.HELD}, "held"),
+        ({"decision": EdgeDecision.NO_PLATE, "digits": None}, "no_plate"),
+        ({"vehicle_area": 0.05}, "small_vehicle"),
+        ({"frames_seen": 10, "agreeing_frames": 5}, "frames_disagree"),
+    ],
+)
+def test_each_sign_of_trouble_is_named(changes: dict[str, object], reason: str) -> None:
+    assert reason in _look(**changes)
+
+
+def test_a_backend_that_finds_no_vehicle_needs_a_look_but_a_backend_error_does_not() -> None:
+    from anpr_core.edge import Verification, VerificationStatus
+
+    nothing = Verification(status=VerificationStatus.NOT_FOUND, queried="1871")
+    assert "backend_not_found" in _look(verification=nothing)
+    down = Verification(status=VerificationStatus.ERROR, message="timeout")
+    assert _look(verification=down) == []  # the backend being down says nothing about the read
+
+
+def test_the_signs_add_up_and_a_big_confident_front_is_never_flagged_for_size() -> None:
+    both = _look(decision=EdgeDecision.HELD, vehicle_area=0.04)
+    assert both == ["held", "small_vehicle"]
+    assert "small_vehicle" not in _look(vehicle_area=0.08)  # the limit itself is fine
+
+
+def test_the_frame_vote_is_only_judged_when_there_are_enough_frames() -> None:
+    assert _look(frames_seen=2, agreeing_frames=0) == []
+    assert _look(frames_seen=3, agreeing_frames=2) == []  # 2 of 3 is enough
+    assert "frames_disagree" in _look(frames_seen=3, agreeing_frames=1)
+
+
+@pytest.mark.parametrize("outcome", ["right", "corrected", "not_front", "unreadable"])
+def test_a_checked_capture_needs_nobody_whatever_it_showed(outcome: str) -> None:
+    from anpr_core.edge import CaptureReview
+
+    checked = CaptureReview(outcome=outcome, checked_at="2026-12-09T10:00:00Z")
+    assert _look(decision=EdgeDecision.HELD, vehicle_area=0.01, review=checked) == []
+
+
+def test_a_review_round_trips_and_refuses_unknown_outcomes() -> None:
+    from anpr_core.edge import CaptureReview
+
+    review = CaptureReview(outcome="corrected", checked_at="t", plate="56300", image_id="abc")
+    event = _event(review=review)
+    assert EdgeEvent.model_validate_json(event.model_dump_json()).review == review
+    with pytest.raises(ValidationError):
+        CaptureReview(outcome="maybe", checked_at="t")

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Ban, Check, SkipForward, Star, Trash2, Undo2, Undo } from "lucide-react";
+import { oneOf, useQueryState } from "../lib/urlState";
 
 const QUEUES = [
   { value: "proposed", label: "To review (least sure first)" },
@@ -27,6 +28,7 @@ const QUEUES = [
 ] as const;
 
 const PAGE = 20;
+const REVIEW_DEFAULTS = { queue: "proposed" };
 const HISTORY = 30; // how many decisions of this session can be stepped back through
 
 function message(error: unknown): string {
@@ -35,7 +37,10 @@ function message(error: unknown): string {
 
 export function Review() {
   const api = useApi();
-  const [queue, setQueue] = useState<string>("proposed");
+  // which queue is open lives in the address, so a link opens the same queue
+  const [query, setQuery] = useQueryState(REVIEW_DEFAULTS);
+  const queue = oneOf(query.queue, QUEUES.map((q) => q.value), "proposed") as string;
+  const setQueue = (next: string) => setQuery({ queue: next });
   const [images, setImages] = useState<ImageView[]>([]);
   const [total, setTotal] = useState(0);
   // Edits belong to one image. Keying them by id means an image never shows another one's boxes,

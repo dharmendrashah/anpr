@@ -28,3 +28,6 @@ apps/edge/edge.env
 apps/edge/config.json
 apps/edge/models/
 apps/edge/spool/
+
+# Old gate configs copied from devices: they hold camera passwords
+.configs/

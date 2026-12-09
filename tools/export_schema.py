@@ -40,7 +40,10 @@ from anpr_hub.edge_api import (
     DeviceCreated,
     DeviceEnable,
     DevicePage,
+    DeviceUpdate,
     EdgeStats,
+    EventCounts,
+    EventDetail,
     EventPage,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
@@ -74,6 +77,9 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     DevicePage,
     EventPage,
     EdgeStats,
+    DeviceUpdate,
+    EventCounts,
+    EventDetail,
     ReleaseCreate,
     ReleasePage,
     ReleaseView,
@@ -93,6 +99,7 @@ REQUESTS = {
     TrainOcrParams,
     DeviceCreate,
     DeviceEnable,
+    DeviceUpdate,
     ReleaseCreate,
 }
 

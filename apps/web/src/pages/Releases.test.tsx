@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ModelRecord, ReleaseView } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
-import { Releases } from "./Releases";
+import { renderAt } from "../test-utils";
 
 const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelRecord => ({
   id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u",
@@ -19,22 +19,31 @@ const release = (over: Partial<ReleaseView> = {}): ReleaseView => ({
   ...over,
 });
 
-function show(extra: Partial<Api> = {}, items: ReleaseView[] = [release()], models: ModelRecord[] = champions) {
+function show(extra: Partial<Api> = {}, items: ReleaseView[] = [release()], models: ModelRecord[] = champions, url = "/releases") {
   const api = { releases: vi.fn(async () => ({ items })), models: vi.fn(async () => ({ items: models })), ...extra } as unknown as Api;
-  render(
-    <ApiContext.Provider value={api}>
-      <Releases />
-    </ApiContext.Provider>,
-  );
+  renderAt(url, api);
   return api;
 }
 
 describe("Releases page", () => {
-  it("shows each release with its models and marks the one running on the gates", async () => {
+  it("lists each release in a table with its models and marks the one running on the gates", async () => {
     show();
-    expect(await screen.findByText("Release 1.0.0")).toBeInTheDocument();
-    expect(screen.getByText("Running on the gates")).toBeInTheDocument();
-    expect(screen.getAllByText("plate_digits-1").length).toBeGreaterThan(0);
+    const row = (await screen.findByRole("link", { name: "1.0.0" })).closest("tr") as HTMLElement;
+    expect(within(row).getByText("Running on the gates")).toBeInTheDocument();
+    expect(within(row).getByText("plate_digits-1")).toBeInTheDocument();
+    expect(within(row).getByText("first")).toBeInTheDocument();
+  });
+
+  it("highlights the release named in the address", async () => {
+    show({}, [release(), release({ version: "0.9.0", is_current: false, status: "withdrawn" })], champions, "/releases/0.9.0");
+    const selected = (await screen.findByRole("link", { name: "0.9.0" })).closest("tr") as HTMLElement;
+    expect(selected).toHaveAttribute("aria-current", "true");
+    expect((await screen.findByRole("link", { name: "1.0.0" })).closest("tr")).not.toHaveAttribute("aria-current");
+  });
+
+  it("says so when the release in the address does not exist", async () => {
+    show({}, [release()], champions, "/releases/9.9.9");
+    expect(await screen.findByText("There is no release 9.9.9.")).toBeInTheDocument();
   });
 
   it("suggests the next version and lists the champions it will bundle with their scores", async () => {
@@ -102,8 +111,8 @@ describe("Releases page", () => {
 
   it("warns when a model in a release has since been replaced", async () => {
     show({}, [release({ models: { ...release().models, plate: { model_id: "plate-1", sha256: "a", size_bytes: 1, status: "retired" } } })]);
-    const card = (await screen.findByText("Release 1.0.0")).closest("[data-slot=card]") as HTMLElement;
-    expect(within(card).getByText("now retired")).toBeInTheDocument();
+    const row = (await screen.findByRole("link", { name: "1.0.0" })).closest("tr") as HTMLElement;
+    expect(within(row).getByText("now retired")).toBeInTheDocument();
   });
 
   it("shows an error from the hub instead of an empty page", async () => {

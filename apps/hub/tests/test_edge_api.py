@@ -1,7 +1,7 @@
 from typing import Any
 
 import pytest
-from anpr_core.edge import EdgeDecision, hash_token
+from anpr_core.edge import CaptureOutcome, CaptureReview, EdgeDecision, hash_token
 from hub_support import NOW, TOKEN, World, build_hub
 
 DEVICE_TOKEN_KEY = "token"
@@ -490,3 +490,207 @@ def test_a_device_that_has_reported_no_timings_shows_blanks_not_zeros(world: Wor
     assert row["mean_total_ms"] is None
     assert row["slowest_total_ms"] is None
     assert (row["verified"], row["not_found"], row["backend_problems"]) == (0, 0, 0)
+
+
+# --- the support view: filters, counts, one capture, renaming a gate --------------------------
+
+
+def _post(world: World, token: str, event_id: str, minutes: int, **changes: Any) -> None:
+    event = _event(event_id, captured_at=f"2026-12-04T19:{minutes:02d}:00Z", **changes)
+    assert _device_call(world, token, "POST", "/api/edge/events", event).status == 201
+
+
+def _mix(world: World) -> None:
+    token = _register(world, "gate-01", "WB01 in")
+    _post(world, token, "ok", 10, vehicle_area=0.2, ocr_confidence=0.97)
+    _post(world, token, "held", 11, decision="held", ocr_confidence=0.4, vehicle_area=0.2)
+    _post(world, token, "far", 12, vehicle_area=0.04, ocr_confidence=0.9)
+    _post(
+        world,
+        token,
+        "noplate",
+        13,
+        decision="no_plate",
+        digits=None,
+        letters=None,
+        ocr_confidence=None,
+        vehicle_area=0.2,
+    )
+    _post(
+        world,
+        token,
+        "gone",
+        14,
+        vehicle_area=0.2,
+        ocr_confidence=0.99,
+        verification={"status": "not_found", "queried": "1871"},
+    )
+    _post(
+        world,
+        token,
+        "other",
+        15,
+        camera_id="cam-2",
+        vehicle_area=0.2,
+        digits="9999",
+        letters="KH",
+        ocr_confidence=0.95,
+    )
+
+
+def _ids(world: World, **query: str) -> list[str]:
+    body = world.call("GET", "/api/edge/events", query=query).body
+    return [e["id"] for e in body["items"]]  # type: ignore[index]
+
+
+def test_the_needs_a_look_view_holds_exactly_the_captures_that_show_trouble(world: World) -> None:
+    _mix(world)
+    assert set(_ids(world, view="needs-look")) == {"held", "far", "noplate", "gone"}
+    body = world.call("GET", "/api/edge/events", query={"view": "needs-look"}).body
+    reasons = {e["id"]: e["reasons"] for e in body["items"]}  # type: ignore[index]
+    assert reasons["held"] == ["held"]
+    assert reasons["far"] == ["small_vehicle"]
+    assert reasons["gone"] == ["backend_not_found"]
+    assert reasons["noplate"] == ["no_plate"]
+
+
+def test_each_view_reports_how_many_it_holds_for_the_other_filters(world: World) -> None:
+    _mix(world)
+    counts = world.call("GET", "/api/edge/events").body["counts"]  # type: ignore[index]
+    assert counts == {"all": 6, "needs_look": 4, "checked": 0, "wrong": 0}
+    one_camera = world.call("GET", "/api/edge/events", query={"camera": "cam-2"}).body
+    assert one_camera["counts"]["all"] == 1  # type: ignore[index]
+    # the counts ignore the view, so the tabs can show them while one is open
+    viewed = world.call("GET", "/api/edge/events", query={"view": "checked"}).body
+    assert viewed["total"] == 0  # type: ignore[index]
+    assert viewed["counts"]["all"] == 6  # type: ignore[index]
+
+
+def test_a_checked_capture_leaves_the_queue_and_wrong_ones_are_listed_apart(world: World) -> None:
+    _mix(world)
+    for event_id, outcome in (("held", "corrected"), ("far", "not_front"), ("gone", "right")):
+        stored = world.events.get(event_id)
+        assert stored is not None
+        review = CaptureReview(outcome=CaptureOutcome(outcome), checked_at="2026-12-04T19:50:00Z")
+        world.events.save(stored.model_copy(update={"review": review}))
+    assert set(_ids(world, view="needs-look")) == {"noplate"}
+    assert set(_ids(world, view="checked")) == {"held", "far", "gone"}
+    assert set(_ids(world, view="wrong")) == {"held", "far"}  # "right" means the device was right
+    counts = world.call("GET", "/api/edge/events").body["counts"]  # type: ignore[index]
+    assert counts == {"all": 6, "needs_look": 1, "checked": 3, "wrong": 2}
+
+
+def test_captures_can_be_filtered_by_camera_decision_backend_and_plate(world: World) -> None:
+    _mix(world)
+    assert _ids(world, camera="cam-2") == ["other"]
+    assert set(_ids(world, decision="held")) == {"held"}
+    assert _ids(world, backend="not_found") == ["gone"]
+    assert set(_ids(world, backend="none")) == {"ok", "held", "far", "noplate", "other"}
+    assert _ids(world, q="9999kh") == ["other"]  # case and spacing do not matter
+    assert _ids(world, q="99 99") == ["other"]
+    assert set(_ids(world, q="1871")) == {"ok", "held", "far", "gone"}
+    assert _ids(world, q="  ") != []  # a blank search is no search
+    assert _ids(world, camera="cam-1", decision="read", q="1871", view="needs-look") == [
+        "gone",
+        "far",
+    ]
+
+
+def test_captures_can_be_sorted_with_the_least_sure_read_first(world: World) -> None:
+    _mix(world)
+    assert _ids(world, sort="oldest")[0] == "ok"
+    assert _ids(world)[0] == "other"
+    least = _ids(world, sort="least-sure")
+    assert least[0] == "noplate"  # no read at all is the least sure of all
+    assert least[1] == "held"  # then 40%
+
+
+@pytest.mark.parametrize(
+    "query",
+    [{"view": "everything"}, {"sort": "random"}, {"backend": "maybe"}],
+)
+def test_unknown_view_sort_or_backend_is_refused(world: World, query: dict[str, str]) -> None:
+    assert world.call("GET", "/api/edge/events", query=query).status == 422
+
+
+def test_one_capture_can_be_fetched_by_its_id(world: World) -> None:
+    _mix(world)
+    shown = world.call("GET", "/api/edge/events/held")
+    assert shown.status == 200
+    assert (shown.body["id"], shown.body["reasons"]) == ("held", ["held"])  # type: ignore[index]
+    assert shown.body["image_url"] is None  # type: ignore[index]
+    assert world.call("GET", "/api/edge/events/ghost").status == 404
+    assert world.call("GET", "/api/edge/events/held", token=None).status == 401
+
+
+def test_a_gate_can_be_renamed_so_its_label_is_consistent(world: World) -> None:
+    _register(world, "gate-01", "wb02-left")
+    renamed = world.call(
+        "PUT", "/api/edge/devices/gate-01", {"gate": "WB02 left", "name": "Left lane"}
+    )
+    assert renamed.status == 200
+    assert (renamed.body["gate"], renamed.body["name"]) == ("WB02 left", "Left lane")  # type: ignore[index]
+    assert world.devices.get("gate-01").gate == "WB02 left"  # type: ignore[union-attr]
+    only_name = world.call("PUT", "/api/edge/devices/gate-01", {"name": "Lane 1"})
+    assert only_name.body["gate"] == "WB02 left"  # type: ignore[index]
+
+
+@pytest.mark.parametrize("body", [{}, {"gate": ""}, {"gate": "x" * 65}, {"surprise": 1}])
+def test_a_rename_with_nothing_sensible_is_refused(world: World, body: dict[str, Any]) -> None:
+    _register(world, "gate-01", "G")
+    assert world.call("PUT", "/api/edge/devices/gate-01", body).status == 422
+
+
+def test_only_the_dashboard_can_rename_and_the_gate_must_exist(world: World) -> None:
+    token = _register(world, "gate-01", "G")
+    for bad in (None, "wrong", token):
+        assert (
+            world.call("PUT", "/api/edge/devices/gate-01", {"name": "x"}, token=bad).status == 401
+        )
+    assert world.call("PUT", "/api/edge/devices/ghost", {"name": "x"}).status == 404
+
+
+def test_statistics_count_what_needs_a_look_per_gate_and_when_it_last_reported(
+    world: World,
+) -> None:
+    _mix(world)
+    [row] = world.call("GET", "/api/edge/stats").body["devices"]  # type: ignore[index]
+    assert (row["needs_look"], row["checked"]) == (4, 0)
+    assert row["last_event_at"] == "2026-12-04T19:15:00Z"
+    _register(world, "gate-02", "G2")
+    rows = world.call("GET", "/api/edge/stats").body["devices"]  # type: ignore[index]
+    quiet = next(r for r in rows if r["device_id"] == "gate-02")
+    assert (quiet["needs_look"], quiet["last_event_at"]) == (0, None)
+
+
+def test_a_capture_knows_its_neighbours_in_the_list_the_person_came_from(world: World) -> None:
+    _mix(world)
+    # needs-look, newest first: gone (14:00), noplate (13), far (12), held (11)
+    first = world.call("GET", "/api/edge/events/gone", query={"view": "needs-look"}).body
+    assert (first["previous_id"], first["next_id"]) == (None, "noplate")  # type: ignore[index]
+    assert (first["position"], first["of"]) == (1, 4)  # type: ignore[index]
+    middle = world.call("GET", "/api/edge/events/far", query={"view": "needs-look"}).body
+    assert (middle["previous_id"], middle["next_id"]) == ("noplate", "held")  # type: ignore[index]
+    last = world.call("GET", "/api/edge/events/held", query={"view": "needs-look"}).body
+    assert (last["previous_id"], last["next_id"], last["position"]) == ("far", None, 4)  # type: ignore[index]
+
+
+def test_the_neighbours_follow_the_filters_and_the_sort(world: World) -> None:
+    _mix(world)
+    oldest = world.call("GET", "/api/edge/events/ok", query={"sort": "oldest"}).body
+    assert (oldest["previous_id"], oldest["next_id"]) == (None, "held")  # type: ignore[index]
+    one_camera = world.call("GET", "/api/edge/events/other", query={"camera": "cam-2"}).body
+    assert (one_camera["previous_id"], one_camera["next_id"], one_camera["of"]) == (None, None, 1)  # type: ignore[index]
+
+
+def test_a_capture_outside_the_list_has_no_place_in_it_but_still_opens(world: World) -> None:
+    _mix(world)
+    outside = world.call("GET", "/api/edge/events/ok", query={"view": "needs-look"}).body
+    assert (outside["position"], outside["previous_id"], outside["next_id"]) == (None, None, None)  # type: ignore[index]
+    assert outside["id"] == "ok"  # type: ignore[index]
+    assert outside["of"] == 4  # type: ignore[index]
+
+
+def test_a_bad_filter_on_one_capture_is_refused_like_on_the_list(world: World) -> None:
+    _mix(world)
+    assert world.call("GET", "/api/edge/events/ok", query={"view": "nonsense"}).status == 422

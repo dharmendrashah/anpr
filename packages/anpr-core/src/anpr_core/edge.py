@@ -35,6 +35,61 @@ class VerificationStatus(str, Enum):
     SKIPPED = "skipped"  # not asked: nothing was read, the read was held, or it is switched off
 
 
+class CaptureOutcome(str, Enum):
+    """What a person decided about a capture."""
+
+    RIGHT = "right"  # the vehicle front, the plate box and the read were all correct
+    CORRECTED = "corrected"  # the boxes or the plate text were fixed
+    NOT_FRONT = "not_front"  # the rear or side of a vehicle: a lesson in what to ignore
+    UNREADABLE = "unreadable"  # a front, but the plate cannot be read
+
+
+class CaptureReview(BaseModel):
+    """A person's decision on one capture, and the training image it became."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: CaptureOutcome
+    checked_at: str
+    plate: str | None = None  # what the person typed (a correction or a confirmation)
+    image_id: str | None = None  # the hub image the capture was adopted as
+
+
+# A capture needs a person when any of these is true. One rule, used by every list and count.
+SMALL_VEHICLE_AREA = 0.08  # a front under this share of the frame is usually a truck far away
+FRAMES_AGREE_SHARE = 0.6  # fewer agreeing frames than this share of those seen: the read wobbles
+MIN_FRAMES_TO_JUDGE = 3
+
+LOOK_REASONS = (
+    "held",
+    "no_plate",
+    "backend_not_found",
+    "small_vehicle",
+    "frames_disagree",
+)
+
+
+def look_reasons(event: EdgeEvent) -> list[str]:
+    """Why a person should look at this capture. Empty when it needs nobody."""
+    if event.review is not None:
+        return []
+    reasons: list[str] = []
+    if event.decision is EdgeDecision.HELD:
+        reasons.append("held")
+    if event.decision is EdgeDecision.NO_PLATE:
+        reasons.append("no_plate")
+    if event.verification is not None and event.verification.status is VerificationStatus.NOT_FOUND:
+        reasons.append("backend_not_found")
+    if event.vehicle_area is not None and event.vehicle_area < SMALL_VEHICLE_AREA:
+        reasons.append("small_vehicle")
+    if (
+        event.frames_seen >= MIN_FRAMES_TO_JUDGE
+        and event.agreeing_frames < event.frames_seen * FRAMES_AGREE_SHARE
+    ):
+        reasons.append("frames_disagree")
+    return reasons
+
+
 class Timings(BaseModel):
     """Where the time went for one vehicle, in milliseconds. None means that step did not run.
 
@@ -128,6 +183,7 @@ class EdgeEvent(BaseModel):
     release_version: str = Field(default="", max_length=16)  # the model release in use
     image_uri: str | None = None  # the vehicle frame in the hub bucket
     image_uploaded: bool = False  # the device confirmed it sent the picture
+    review: CaptureReview | None = None  # set when a person has checked it
 
 
 def parse_time(value: str) -> datetime:

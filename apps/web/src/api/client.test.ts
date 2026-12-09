@@ -85,4 +85,24 @@ describe("api client", () => {
     const urls = (fetchFn.mock.calls as unknown as [string][]).map((c) => c[0]);
     expect(urls).toEqual(["/api/edge/stats", "/api/edge/stats?hours=168"]);
   });
+
+  it("passes every capture filter through to the hub and leaves out the ones not given", async () => {
+    const { api, fetchFn } = setup(reply(200, { items: [], total: 0 }));
+    await api.edgeEvents({ view: "needs-look", camera: "wb2-right", backend: "not_found", q: "18 71", sort: "least-sure", limit: 25, offset: 50 });
+    const url = (fetchFn.mock.calls[0] as unknown as [string])[0];
+    expect(url).toBe("/api/edge/events?view=needs-look&camera=wb2-right&backend=not_found&q=18%2071&sort=least-sure&limit=25&offset=50");
+  });
+
+  it("asks for one capture with the filters of the list it came from, so it can find its neighbours", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.edgeEvent("evt/1", { view: "needs-look", device: "gate-01" });
+    expect((fetchFn.mock.calls[0] as unknown as [string])[0]).toBe("/api/edge/events/evt%2F1?view=needs-look&device=gate-01");
+  });
+
+  it("renames a gate", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.updateDevice("gate-01", { gate: "WB01 in" });
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method, init.body]).toEqual(["/api/edge/devices/gate-01", "PUT", JSON.stringify({ gate: "WB01 in" })]);
+  });
 });

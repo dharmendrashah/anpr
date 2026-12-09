@@ -1,0 +1,70 @@
+import { render } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { vi } from "vitest";
+import type { Api } from "./api/client";
+import type { DeviceStats, DeviceView, EventDetail, EventView } from "./api/types.gen";
+import { ApiContext } from "./ApiContext";
+import { ROUTES } from "./routes";
+
+export const device = (id = "gate-01", over: Partial<DeviceView> = {}): DeviceView => ({
+  id, name: "", gate: "WB01 in", enabled: true, online: true, created_at: "2026-12-01T00:00:00Z", last_seen_at: "2026-12-09T10:00:00Z",
+  software_version: "1.0.1", release_version: "1.2.0", update_status: null, up_to_date: true,
+  models: { plate: "plate-3fe877059f" }, queue_depth: 0, camera_status: { "cam-1": "ok" }, ...over,
+});
+
+export const stats = (id = "gate-01", over: Partial<DeviceStats> = {}): DeviceStats => ({
+  device_id: id, gate: "WB01 in", online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9,
+  shaky_reads: 1, mean_latency_ms: 200, needs_look: 3, checked: 1, last_event_at: "2026-12-09T09:59:00Z", mean_vehicle_ms: 80, mean_plate_ms: 50,
+  mean_ocr_ms: 60, mean_backend_ms: 300, mean_total_ms: 490, slowest_total_ms: 1200, verified: 5, not_found: 2, backend_problems: 1, unsent_pictures: 0, ...over,
+});
+
+export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView => ({
+  id, device_id: "gate-01", gate: "WB01 in", camera_id: "cam-1", captured_at: "2026-12-09T09:59:30Z", received_at: null, decision: "held",
+  digits: "56880", letters: null, ocr_confidence: 0.43, vehicle_area: 0.36, plate_sharpness: 1.4, frames_seen: 16, agreeing_frames: 2, other_vehicles: 0,
+  latency_ms: 211, models: { plate: "plate-3fe877059f" }, software_version: "1.0.1", release_version: "1.2.0",
+  detections: [
+    { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.5 }, confidence: 0.91, origin: "ai" },
+    { class_id: 0, box: { cx: 0.5, cy: 0.7, w: 0.1, h: 0.05 }, confidence: 0.53, origin: "ai" },
+  ],
+  timings: { vehicle_ms: 72, plate_ms: 70, ocr_ms: 65, backend_ms: null, total_ms: 211 },
+  verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" },
+  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], ...over,
+});
+
+export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({
+  ...capture(id), previous_id: null, next_id: "evt-2", position: 1, of: 3, ...over,
+});
+
+export function fakeApi(extra: Partial<Api> = {}): Api {
+  return {
+    edgeDevices: vi.fn(async () => ({ items: [device()] })),
+    edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()] })),
+    edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
+    edgeEvent: vi.fn(async () => detail()),
+    ...extra,
+  } as unknown as Api;
+}
+
+function Where() {
+  const { pathname, search } = useLocation();
+  return <div data-testid="where">{pathname + search}</div>;
+}
+
+/** The real route table at an address, with a fake API. `where` shows the current address. */
+export function renderAt(url: string, api: Api = fakeApi()) {
+  return {
+    api,
+    ...render(
+      <ApiContext.Provider value={api}>
+        <MemoryRouter initialEntries={[url]}>
+          <Where />
+          <Routes>
+            {ROUTES.map((route) => (
+              <Route key={route.path} path={route.path} element={route.element} />
+            ))}
+          </Routes>
+        </MemoryRouter>
+      </ApiContext.Provider>,
+    ),
+  };
+}

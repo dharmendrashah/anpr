@@ -16,6 +16,7 @@ from datetime import timedelta, timezone
 
 from anpr_core.edge import (
     ID_PATTERN,
+    CaptureOutcome,
     EdgeDecision,
     EdgeDevice,
     EdgeEvent,
@@ -24,6 +25,7 @@ from anpr_core.edge import (
     VerificationStatus,
     hash_token,
     image_uri_for,
+    look_reasons,
     new_device_token,
     parse_time,
 )
@@ -44,7 +46,7 @@ logger = logging.getLogger(__name__)
 IMAGE_TYPE = "image/jpeg"
 MAX_EVENT_PAGE = 50
 DEFAULT_HOURS = 24
-MAX_HOURS = 24 * 14
+MAX_HOURS = 24 * 90
 FUTURE_TOLERANCE = timedelta(minutes=10)  # more than this ahead means the device clock is wrong
 SIGNING_THREADS = 10
 LOW_CONFIDENCE = 0.8  # a read below this is counted as shaky in the statistics
@@ -59,6 +61,15 @@ class DeviceCreate(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     gate: str = Field(min_length=1, max_length=64)
     name: str = Field(default="", max_length=120)
+
+
+class DeviceUpdate(BaseModel):
+    """Rename a gate or its device. At least one field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gate: str | None = Field(default=None, min_length=1, max_length=64)
+    name: str | None = Field(default=None, max_length=120)
 
 
 class DeviceEnable(BaseModel):
@@ -109,11 +120,29 @@ class EventAccepted(BaseModel):
 
 class EventView(EdgeEvent):
     image_url: str | None
+    reasons: list[str]  # why a person should look; empty when nobody needs to
+
+
+class EventDetail(EventView):
+    previous_id: str | None  # the capture before this one in the list the person came from
+    next_id: str | None
+    position: int | None  # 1-based place in that list; none when it is not in the list
+    of: int
+
+
+class EventCounts(BaseModel):
+    """How many captures each view holds, for the other filters already applied."""
+
+    all: int
+    needs_look: int
+    checked: int
+    wrong: int  # checked, and the device had got it wrong
 
 
 class EventPage(BaseModel):
     items: list[EventView]
-    total: int
+    total: int  # in the chosen view
+    counts: EventCounts
 
 
 class DeviceStats(BaseModel):
@@ -128,6 +157,9 @@ class DeviceStats(BaseModel):
     mean_ocr_confidence: float | None
     shaky_reads: int  # reads under LOW_CONFIDENCE
     mean_latency_ms: float | None
+    needs_look: int
+    checked: int
+    last_event_at: str | None
     mean_vehicle_ms: float | None  # the means below only count events where the step ran
     mean_plate_ms: float | None
     mean_ocr_ms: float | None
@@ -145,6 +177,45 @@ class EdgeStats(BaseModel):
     events: int
     by_decision: dict[str, int]
     devices: list[DeviceStats]
+
+
+VIEWS = frozenset({"all", "needs-look", "checked", "wrong"})
+SORTS = frozenset({"newest", "oldest", "least-sure"})
+BACKEND_GROUPS = frozenset({"found", "not_found", "problem", "skipped", "none"})
+
+
+def _backend_group(event: EdgeEvent) -> str:
+    if event.verification is None:
+        return "none"
+    status = event.verification.status
+    if status is VerificationStatus.VERIFIED:
+        return "found"
+    if status is VerificationStatus.NOT_FOUND:
+        return "not_found"
+    if status is VerificationStatus.SKIPPED:
+        return "skipped"
+    return "problem"
+
+
+def _in_view(event: EdgeEvent, view: str) -> bool:
+    if view == "needs-look":
+        return bool(look_reasons(event))
+    if view == "checked":
+        return event.review is not None
+    if view == "wrong":
+        return event.review is not None and event.review.outcome is not CaptureOutcome.RIGHT
+    return True
+
+
+def _sorted(events: list[EdgeEvent], sort: str) -> list[EdgeEvent]:
+    if sort not in SORTS:
+        raise HttpError(422, f"sort must be one of {sorted(SORTS)}")
+    if sort == "oldest":
+        return sorted(events, key=lambda e: (e.captured_at, e.id))
+    if sort == "least-sure":
+        # a capture with no read at all is the least sure of all, so it comes first
+        return sorted(events, key=lambda e: (e.ocr_confidence is not None, e.ocr_confidence or 0.0))
+    return events  # already newest first
 
 
 def _mean(values: Iterable[int | None]) -> float | None:
@@ -173,9 +244,11 @@ class EdgeService:
             ("POST", re.compile(r"/api/edge/events"), self._post_event, "device"),
             ("POST", re.compile(rf"/api/edge/events/{event_id}/confirm"), self._confirm, "device"),
             ("GET", re.compile(r"/api/edge/events"), self._list_events, "admin"),
+            ("GET", re.compile(rf"/api/edge/events/{event_id}"), self._get_event, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/devices"), self._list_devices, "admin"),
             ("POST", re.compile(r"/api/edge/devices"), self._create_device, "admin"),
+            ("PUT", re.compile(rf"/api/edge/devices/{device_id}"), self._update_device, "admin"),
             ("PUT", re.compile(rf"/api/edge/devices/{device_id}/enabled"), self._enable, "admin"),
             ("POST", re.compile(rf"/api/edge/devices/{device_id}/token"), self._rotate, "admin"),
         ]
@@ -318,6 +391,15 @@ class EdgeService:
         self.devices.save(device)
         return Response(200, self._view(device).model_dump(mode="json"))
 
+    def _update_device(self, request: Request, device_id: str) -> Response:
+        body = DeviceUpdate.model_validate(request.body)
+        changes = body.model_dump(exclude_none=True)
+        if not changes:
+            raise HttpError(422, "give a gate or a name to change")
+        device = self._device_or_404(device_id).model_copy(update=changes)
+        self.devices.save(device)
+        return Response(200, self._view(device).model_dump(mode="json"))
+
     def _device_or_404(self, device_id: str) -> EdgeDevice:
         device = self.devices.get(device_id)
         if device is None:
@@ -335,17 +417,61 @@ class EdgeService:
         since = parse_time(self.clock()) - timedelta(hours=hours)
         return hours, since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def _list_events(self, request: Request) -> Response:
-        _, since = self._since(request.query)
+    def _get_event(self, request: Request, event_id: str) -> Response:
+        """One capture, with the ones before and after it in the list the person came from."""
+        event = self.events.get(event_id)
+        if event is None:
+            raise HttpError(404, f"unknown capture {event_id!r}")
+        selected, _ = self._select(request.query)
+        ids = [e.id for e in selected]
+        position = ids.index(event_id) if event_id in ids else None
+        detail = EventDetail(
+            **self._event_view(event).model_dump(),
+            previous_id=ids[position - 1] if position else None,
+            next_id=ids[position + 1] if position is not None and position + 1 < len(ids) else None,
+            position=None if position is None else position + 1,
+            of=len(ids),
+        )
+        return Response(200, detail.model_dump(mode="json"))
+
+    def _select(self, query: Mapping[str, str]) -> tuple[list[EdgeEvent], EventCounts]:
+        """The captures a list shows, in order, and how many each view holds."""
+        _, since = self._since(query)
         events = self.events.list_since(since)
-        if (device := request.query.get("device")) is not None:
+        if (device := query.get("device")) is not None:
             events = [e for e in events if e.device_id == device]
-        if (decision := request.query.get("decision")) is not None:
+        if (camera := query.get("camera")) is not None:
+            events = [e for e in events if e.camera_id == camera]
+        if (decision := query.get("decision")) is not None:
             try:
                 wanted = EdgeDecision(decision)
             except ValueError as error:
                 raise HttpError(422, f"unknown decision {decision!r}") from error
             events = [e for e in events if e.decision is wanted]
+        if (backend := query.get("backend")) is not None:
+            if backend not in BACKEND_GROUPS:
+                raise HttpError(422, f"backend must be one of {sorted(BACKEND_GROUPS)}")
+            events = [e for e in events if _backend_group(e) == backend]
+        if (text := query.get("q")) is not None and text.strip():
+            needle = re.sub(r"[\s\-]", "", text).upper()
+            events = [e for e in events if needle in f"{e.digits or ''}{e.letters or ''}"]
+        counts = EventCounts(
+            all=len(events),
+            needs_look=sum(bool(look_reasons(e)) for e in events),
+            checked=sum(e.review is not None for e in events),
+            wrong=sum(
+                e.review is not None and e.review.outcome is not CaptureOutcome.RIGHT
+                for e in events
+            ),
+        )
+        view = query.get("view", "all")
+        if view not in VIEWS:
+            raise HttpError(422, f"view must be one of {sorted(VIEWS)}")
+        events = [e for e in events if _in_view(e, view)]
+        return _sorted(events, query.get("sort", "newest")), counts
+
+    def _list_events(self, request: Request) -> Response:
+        events, counts = self._select(request.query)
         try:
             limit = int(request.query.get("limit", str(MAX_EVENT_PAGE)))
             offset = int(request.query.get("offset", "0"))
@@ -355,13 +481,14 @@ class EdgeService:
             raise HttpError(422, f"limit must be 1 to {MAX_EVENT_PAGE} and offset not negative")
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
             items = list(pool.map(self._event_view, events[offset : offset + limit]))
-        return Response(200, EventPage(items=items, total=len(events)).model_dump(mode="json"))
+        page = EventPage(items=items, total=len(events), counts=counts)
+        return Response(200, page.model_dump(mode="json"))
 
     def _event_view(self, event: EdgeEvent) -> EventView:
         link = None
         if event.image_uploaded and event.image_uri is not None:
             link = self.url_signer.sign(event.image_uri)
-        return EventView(**event.model_dump(), image_url=link)
+        return EventView(**event.model_dump(), image_url=link, reasons=look_reasons(event))
 
     def _stats(self, request: Request) -> Response:
         hours, since = self._since(request.query)
@@ -393,6 +520,9 @@ class EdgeService:
                     ),
                     shaky_reads=sum((e.ocr_confidence or 1.0) < LOW_CONFIDENCE for e in reads),
                     mean_latency_ms=sum(latencies) / len(latencies) if latencies else None,
+                    needs_look=sum(bool(look_reasons(e)) for e in mine),
+                    checked=sum(e.review is not None for e in mine),
+                    last_event_at=mine[0].captured_at if mine else None,
                     mean_vehicle_ms=_mean(t.vehicle_ms for t in timed),
                     mean_plate_ms=_mean(t.plate_ms for t in timed),
                     mean_ocr_ms=_mean(t.ocr_ms for t in timed),

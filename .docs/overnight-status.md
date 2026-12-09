@@ -112,6 +112,14 @@ Training from scratch does not work with this little text (all four OCR candidat
 - CI/CD: `edge-image` workflow builds and smoke-tests the CPU image on every push to `main` (this found L32). Publishing to `ghcr.io/dharmendrashah/anpr-edge` happens on a tag `edge-vX.Y.Z`; **no tag has been pushed yet**, so no image exists in the registry.
 - Not verified: the Jetson (arm64) image build, a real camera, the installer on a real machine with real Docker, pulling from the private registry.
 
+## Update 2026-12-09 (evening): the support workspace, stage 1
+
+- Dashboard rebuilt around a route table (`apps/web/src/routes.tsx`): every page has a path, path parameters and its filters in the query string (`lib/urlState.ts`). A new page is one entry in the table.
+- New pages: **Captures** (`/captures`, the work queue across all gates), **Gates** (`/gates`, one table row per gate), **Gate** (`/gates/:gateId/:tab?`: captures, performance, settings), **Capture** (`/captures/:eventId`, with previous and next that follow the filtered list), **Add a gate** (`/gates/new`). Review, Training and Releases keep their queue, job form and selected version in the address. Lists are tables, not cards.
+- Hub: capture filters (view, gate, camera, decision, backend, plate, time, sort), tab counts, one-capture endpoint with neighbours, gate rename, and the "needs a look" rule in one place (`anpr_core.edge.look_reasons`: held, no plate, backend found no vehicle, vehicle far away, frames disagree).
+- Decided with the client: a rear or side marked "not a front" becomes a background example for training; one person's check is enough; stages 1 and 2 first.
+- **Not built yet (stage 2):** correcting a capture (boxes and plate) and adopting it into the training data. The capture page is read-only today. `CaptureReview` exists on events but nothing writes it.
+
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.

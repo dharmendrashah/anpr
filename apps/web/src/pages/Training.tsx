@@ -11,8 +11,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Clock, Play } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { estimate, estimateTrainingSeconds, formatDuration } from "../lib/eta";
+import { oneOf, useQueryState } from "../lib/urlState";
 
 const TASKS = ["plate", "truck_front"] as const;
+const KINDS = ["train", "train_ocr", "tidy", "prelabel", "ingest"] as const;
+// the job form lives in the address, so a link opens the form already set up
+const TRAINING_DEFAULTS = { kind: "train", task: "plate" };
 type Kind = JobBody["kind"];
 
 function message(error: unknown): string {
@@ -35,8 +39,12 @@ export function Training() {
   const [models, setModels] = useState<ModelRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [kind, setKind] = useState<Kind>("train");
-  const [form, setForm] = useState({ task: "plate", epochs: 50, confidence: 0.7, prefix: "gs://anpr-hub-lh-jss/images/" });
+  const [query, setQuery] = useQueryState(TRAINING_DEFAULTS);
+  const kind = oneOf(query.kind, KINDS, "train") as Kind;
+  const task = oneOf(query.task, TASKS, "plate");
+  const setKind = (next: Kind) => setQuery({ kind: next });
+  const [rest, setForm] = useState({ epochs: 50, confidence: 0.7, prefix: "gs://anpr-hub-lh-jss/images/" });
+  const form = { ...rest, task };
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -123,7 +131,7 @@ export function Training() {
               <select id="kind" className={field} value={kind} onChange={(e) => {
                   const next = e.target.value as Kind;
                   setKind(next);
-                  setForm({ ...form, epochs: next === "train_ocr" ? 120 : 50 }); // each kind has its own usual length
+                  setForm({ ...rest, epochs: next === "train_ocr" ? 120 : 50 }); // each kind has its own usual length
                 }}>
                 <option value="train">Train a detector (plate or truck front)</option>
                 <option value="train_ocr">Train the plate reader (OCR)</option>
@@ -136,7 +144,7 @@ export function Training() {
               <>
                 <div className="space-y-2">
                   <Label htmlFor="ocr-epochs">Epochs</Label>
-                  <Input id="ocr-epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...form, epochs: Number(e.target.value) })} />
+                  <Input id="ocr-epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
                 </div>
                 <p className="text-sm text-muted-foreground sm:col-span-2">
                   Teaches the reader to read the plate number from the plates you typed. Plates of the golden set
@@ -148,7 +156,7 @@ export function Training() {
               <>
                 <div className="space-y-2">
                   <Label htmlFor="task">Task</Label>
-                  <select id="task" className={field} value={form.task} onChange={(e) => setForm({ ...form, task: e.target.value })}>
+                  <select id="task" className={field} value={form.task} onChange={(e) => setQuery({ task: e.target.value })}>
                     {TASKS.map((t) => (
                       <option key={t}>{t}</option>
                     ))}
@@ -156,14 +164,14 @@ export function Training() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="epochs">Epochs</Label>
-                  <Input id="epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...form, epochs: Number(e.target.value) })} />
+                  <Input id="epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
                 </div>
               </>
             )}
             {kind === "prelabel" && (
               <div className="space-y-2">
                 <Label htmlFor="confidence">Auto-accept above confidence</Label>
-                <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...form, confidence: Number(e.target.value) })} />
+                <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...rest, confidence: Number(e.target.value) })} />
               </div>
             )}
             {kind === "tidy" && (
@@ -175,7 +183,7 @@ export function Training() {
             {kind === "ingest" && (
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="prefix">Folder</Label>
-                <Input id="prefix" value={form.prefix} onChange={(e) => setForm({ ...form, prefix: e.target.value })} />
+                <Input id="prefix" value={form.prefix} onChange={(e) => setForm({ ...rest, prefix: e.target.value })} />
               </div>
             )}
             <Button type="submit">

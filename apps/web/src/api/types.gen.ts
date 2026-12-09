@@ -6,6 +6,13 @@
  */
 export type EdgeDecision = "read" | "held" | "no_plate";
 /**
+ * What a person decided about a capture.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CaptureOutcome".
+ */
+export type CaptureOutcome = "right" | "corrected" | "not_front" | "unreadable";
+/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "VerificationStatus".
  */
@@ -46,7 +53,10 @@ export interface ApiContract {
   DeviceCreated: DeviceCreated;
   DeviceEnable: DeviceEnable;
   DevicePage: DevicePage;
+  DeviceUpdate: DeviceUpdate;
   EdgeStats: EdgeStats;
+  EventCounts: EventCounts;
+  EventDetail: EventDetail;
   EventPage: EventPage;
   GoldenBody: GoldenBody;
   GoldenSampleBody: GoldenSampleBody;
@@ -129,6 +139,16 @@ export interface DevicePage {
   items: DeviceView[];
 }
 /**
+ * Rename a gate or its device. At least one field.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceUpdate".
+ */
+export interface DeviceUpdate {
+  gate?: string | null;
+  name?: string | null;
+}
+/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "EdgeStats".
  */
@@ -146,10 +166,12 @@ export interface EdgeStats {
  */
 export interface DeviceStats {
   backend_problems: number;
+  checked: number;
   device_id: string;
   events: number;
   gate: string;
   held: number;
+  last_event_at: string | null;
   last_seen_at: string | null;
   mean_backend_ms: number | null;
   mean_latency_ms: number | null;
@@ -158,6 +180,7 @@ export interface DeviceStats {
   mean_plate_ms: number | null;
   mean_total_ms: number | null;
   mean_vehicle_ms: number | null;
+  needs_look: number;
   no_plate: number;
   not_found: number;
   online: boolean;
@@ -168,18 +191,22 @@ export interface DeviceStats {
   verified: number;
 }
 /**
+ * How many captures each view holds, for the other filters already applied.
+ *
  * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "EventPage".
+ * via the `definition` "EventCounts".
  */
-export interface EventPage {
-  items: EventView[];
-  total: number;
+export interface EventCounts {
+  all: number;
+  checked: number;
+  needs_look: number;
+  wrong: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "EventView".
+ * via the `definition` "EventDetail".
  */
-export interface EventView {
+export interface EventDetail {
   agreeing_frames: number;
   camera_id: string;
   captured_at: string;
@@ -198,11 +225,17 @@ export interface EventView {
   models: {
     [k: string]: string;
   };
+  next_id: string | null;
   ocr_confidence: number | null;
+  of: number;
   other_vehicles: number;
   plate_sharpness: number | null;
+  position: number | null;
+  previous_id: string | null;
+  reasons: string[];
   received_at: string | null;
   release_version: string;
+  review: CaptureReview | null;
   software_version: string;
   timings: Timings | null;
   vehicle_area: number | null;
@@ -231,6 +264,18 @@ export interface Box {
   cy: number;
   h: number;
   w: number;
+}
+/**
+ * A person's decision on one capture, and the training image it became.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CaptureReview".
+ */
+export interface CaptureReview {
+  checked_at: string;
+  image_id: string | null;
+  outcome: CaptureOutcome;
+  plate: string | null;
 }
 /**
  * Where the time went for one vehicle, in milliseconds. None means that step did not run.
@@ -262,6 +307,50 @@ export interface Verification {
   next_action: string | null;
   queried: string | null;
   status: VerificationStatus;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EventPage".
+ */
+export interface EventPage {
+  counts: EventCounts;
+  items: EventView[];
+  total: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EventView".
+ */
+export interface EventView {
+  agreeing_frames: number;
+  camera_id: string;
+  captured_at: string;
+  decision: EdgeDecision;
+  detections: Annotation[];
+  device_id: string;
+  digits: string | null;
+  frames_seen: number;
+  gate: string;
+  id: string;
+  image_uploaded: boolean;
+  image_uri: string | null;
+  image_url: string | null;
+  latency_ms: number | null;
+  letters: string | null;
+  models: {
+    [k: string]: string;
+  };
+  ocr_confidence: number | null;
+  other_vehicles: number;
+  plate_sharpness: number | null;
+  reasons: string[];
+  received_at: string | null;
+  release_version: string;
+  review: CaptureReview | null;
+  software_version: string;
+  timings: Timings | null;
+  vehicle_area: number | null;
+  verification: Verification | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

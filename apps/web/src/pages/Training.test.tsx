@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ModelRecord } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
-import { buildJob, Training } from "./Training";
+import { renderAt } from "../test-utils";
+import { buildJob } from "./Training";
 
 const candidate: ModelRecord = {
   id: "plate-abc",
@@ -27,12 +28,7 @@ function fakeApi(): Api {
   } as unknown as Api;
 }
 
-const show = (api: Api) =>
-  render(
-    <ApiContext.Provider value={api}>
-      <Training />
-    </ApiContext.Provider>,
-  );
+const show = (api: Api, url = "/training") => renderAt(url, api);
 
 describe("buildJob", () => {
   const form = { task: "plate", epochs: 30, confidence: 0.8, prefix: "gs://b/images/" };
@@ -144,5 +140,21 @@ describe("Training", () => {
     show(api);
     await screen.findByText("plate-abc");
     expect(screen.queryByRole("button", { name: "Promote" })).not.toBeInTheDocument();
+  });
+
+  it("opens the job form already set up from the address", async () => {
+    show(fakeApi(), "/training?kind=train_ocr");
+    expect(await screen.findByLabelText("Kind")).toHaveValue("train_ocr");
+  });
+
+  it("keeps the chosen job kind and task in the address and ignores ones it does not know", async () => {
+    show(fakeApi(), "/training?kind=bogus&task=bogus");
+    const kind = await screen.findByLabelText("Kind");
+    expect(kind).toHaveValue("train");
+    expect(screen.getByLabelText("Task")).toHaveValue("plate");
+    await userEvent.selectOptions(screen.getByLabelText("Task"), "truck_front");
+    expect(screen.getByTestId("where")).toHaveTextContent("task=truck_front");
+    await userEvent.selectOptions(kind, "tidy");
+    expect(screen.getByTestId("where")).toHaveTextContent("kind=tidy");
   });
 });

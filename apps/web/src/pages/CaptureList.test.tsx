@@ -1,0 +1,120 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { capture, fakeApi, renderAt } from "../test-utils";
+
+const lastQuery = (api: ReturnType<typeof fakeApi>) => (api.edgeEvents as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+
+describe("capture table", () => {
+  it("opens on what needs a look and asks the hub for exactly that", async () => {
+    const { api } = renderAt("/captures");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ view: "needs-look", hours: 168, sort: "newest", limit: 25, offset: 0 });
+  });
+
+  it("shows one row per capture with the read, the reasons in plain words, the gate and the backend", async () => {
+    renderAt("/captures");
+    const row = within(await screen.findByRole("table")).getAllByRole("row")[1]!;
+    expect(within(row).getByRole("link", { name: "56880" })).toBeInTheDocument();
+    expect(within(row).getByText("43% sure")).toBeInTheDocument();
+    expect(within(row).getByText("Unsure read")).toBeInTheDocument();
+    expect(within(row).getByText("Frames disagree")).toBeInTheDocument();
+    expect(within(row).getByText("WB01 in")).toBeInTheDocument();
+    expect(within(row).getByText("Not asked")).toBeInTheDocument();
+    expect(row.querySelector("img")).toHaveAttribute("src", "https://signed.example/x.jpg");
+  });
+
+  it("shows how many captures each view holds", async () => {
+    renderAt("/captures");
+    await screen.findByText("56880");
+    expect(screen.getByRole("button", { name: /Needs a look\s*3/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /All\s*12/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Checked\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Corrected\s*1/ })).toBeInTheDocument();
+  });
+
+  it("keeps the filters in the address, so a link shows the same list", async () => {
+    const { api } = renderAt("/captures?view=all&decision=held&backend=not_found&camera=cam-1&q=1871&sort=least-sure&hours=24&gate=gate-01&page=1");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ view: "all", decision: "held", backend: "not_found", camera: "cam-1", q: "1871", sort: "least-sure", hours: 24, device: "gate-01", offset: 25 });
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("puts a changed filter in the address and goes back to the first page", async () => {
+    renderAt("/captures?page=2");
+    await screen.findByText("56880");
+    await userEvent.click(screen.getByRole("button", { name: /^All/ }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all");
+    await userEvent.selectOptions(screen.getByLabelText("Result"), "held");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all&decision=held");
+  });
+
+  it("does not pass nonsense from a pasted link on to the hub", async () => {
+    const { api } = renderAt("/captures?view=everything&sort=random&decision=x&hours=7&page=-4");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ view: "needs-look", sort: "newest", hours: 168, offset: 0 });
+    expect(lastQuery(api)).not.toHaveProperty("decision");
+  });
+
+  it("searches by plate a moment after typing and keeps back-button history clean", async () => {
+    const { api } = renderAt("/captures");
+    await screen.findByText("56880");
+    await userEvent.type(screen.getByLabelText("Plate"), "18 71");
+    await waitFor(() => expect(lastQuery(api)).toMatchObject({ q: "18 71" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("q=18+71");
+  });
+
+  it("opens a capture with the filters carried along, so next and previous follow this list", async () => {
+    renderAt("/captures?view=all&camera=cam-1");
+    await userEvent.click(await screen.findByRole("link", { name: "56880" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-1?view=all&camera=cam-1");
+  });
+
+  it("pages through the list and says where it is", async () => {
+    const api = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("a"), capture("b")], total: 60, counts: { all: 60, needs_look: 60, checked: 0, wrong: 0 } })) });
+    renderAt("/captures?page=1", api);
+    expect(await screen.findByText("26 to 27 of 60")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures");
+    expect(screen.getByTestId("where")).not.toHaveTextContent("page");
+  });
+
+  it("disables Previous on the first page and Next on the last", async () => {
+    renderAt("/captures");
+    await screen.findByText("56880");
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("shows what a person did to a checked capture", async () => {
+    const checked = capture("c", { review: { outcome: "corrected", checked_at: "t", plate: "56300", image_id: null }, reasons: [] });
+    renderAt("/captures?view=checked", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [checked], total: 1, counts: { all: 1, needs_look: 0, checked: 1, wrong: 1 } })) }));
+    expect(await screen.findByText("Corrected to 56300")).toBeInTheDocument();
+  });
+
+  it("says it looks fine when nothing is wrong with a capture", async () => {
+    renderAt("/captures?view=all", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("f", { reasons: [], decision: "read", ocr_confidence: 0.99 })], total: 1, counts: { all: 1, needs_look: 0, checked: 0, wrong: 0 } })) }));
+    expect(await screen.findByText("Looks fine")).toBeInTheDocument();
+  });
+
+  it("has an empty state for each view that tells the person what to do", async () => {
+    const none = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0 } })) });
+    const { unmount } = renderAt("/captures", none);
+    expect(await screen.findByText("Nothing needs a look. The gates are reading well.")).toBeInTheDocument();
+    unmount();
+    renderAt("/captures?view=all", none);
+    expect(await screen.findByText(/No captures match. Widen the time/)).toBeInTheDocument();
+  });
+
+  it("stays on one gate when it is shown inside that gate's page", async () => {
+    const { api } = renderAt("/gates/gate-01/captures?gate=gate-99");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ device: "gate-01" });
+    expect(screen.queryByLabelText("Gate")).not.toBeInTheDocument();
+  });
+
+  it("shows an error from the hub", async () => {
+    renderAt("/captures", fakeApi({ edgeEvents: vi.fn(async () => Promise.reject(new Error("HTTP 500"))) }));
+    expect(await screen.findByText("HTTP 500")).toBeInTheDocument();
+  });
+});

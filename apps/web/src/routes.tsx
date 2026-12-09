@@ -1,0 +1,52 @@
+import type { ReactNode } from "react";
+import { ClipboardCheck, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, type LucideIcon } from "lucide-react";
+import { matchPath, useNavigate } from "react-router";
+import { CaptureList } from "./pages/CaptureList";
+import { CaptureView } from "./pages/CaptureView";
+import { Fleet } from "./pages/Fleet";
+import { GateDetail } from "./pages/GateDetail";
+import { NewGate } from "./pages/NewGate";
+import { Overview } from "./pages/Overview";
+import { Releases } from "./pages/Releases";
+import { Review } from "./pages/Review";
+import { Training } from "./pages/Training";
+
+/**
+ * Every page of the dashboard, in one place.
+ *
+ * To add a page: add an entry here. `path` may hold path parameters (`/things/:thingId`, optional
+ * ones as `:tab?`); the page reads them with `useParams`, and keeps its filters in the address bar
+ * with `useQueryState` (see lib/urlState.ts). Give it `nav` to show it in the sidebar. Nothing else
+ * needs to change: the router, the page title and the sidebar are all built from this list.
+ */
+export interface AppRoute {
+  path: string;
+  title: string;
+  element: ReactNode;
+  nav?: { label: string; to: string; icon: LucideIcon; group: "Work" | "Models" };
+}
+
+function OverviewPage() {
+  const navigate = useNavigate();
+  return <Overview onGoToReview={() => navigate("/review")} />;
+}
+
+export const ROUTES: AppRoute[] = [
+  { path: "/overview", title: "Overview", element: <OverviewPage />, nav: { label: "Overview", to: "/overview", icon: LayoutDashboard, group: "Work" } },
+  { path: "/captures", title: "Captures", element: <CaptureList />, nav: { label: "Captures", to: "/captures", icon: Images, group: "Work" } },
+  { path: "/captures/:eventId", title: "Capture", element: <CaptureView /> },
+  { path: "/gates", title: "Gates", element: <Fleet />, nav: { label: "Gates", to: "/gates", icon: RadioTower, group: "Work" } },
+  { path: "/gates/new", title: "Add a gate", element: <NewGate /> },
+  { path: "/gates/:gateId/:tab?", title: "Gate", element: <GateDetail /> },
+  { path: "/review", title: "Review", element: <Review />, nav: { label: "Review", to: "/review", icon: ClipboardCheck, group: "Models" } },
+  { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
+  { path: "/releases/:version?", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
+];
+
+export function titleFor(pathname: string): string {
+  return ROUTES.find((route) => matchPath({ path: route.path, end: true }, pathname))?.title ?? "Not found";
+}
+
+export function isActive(to: string, pathname: string): boolean {
+  return pathname === to || pathname.startsWith(`${to}/`);
+}

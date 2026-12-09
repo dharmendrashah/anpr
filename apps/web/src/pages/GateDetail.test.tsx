@@ -1,0 +1,117 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { device, fakeApi, renderAt, stats } from "../test-utils";
+
+describe("gate page", () => {
+  it("opens on the gate's captures, with its name and status", async () => {
+    const { api } = renderAt("/gates/gate-01");
+    expect(await screen.findByRole("heading", { name: "WB01 in" })).toBeInTheDocument();
+    expect(screen.getByText("Online")).toBeInTheDocument();
+    expect(await screen.findByText("56880")).toBeInTheDocument();
+    expect((api.edgeEvents as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).toMatchObject({ device: "gate-01" });
+  });
+
+  it("switches tabs through the address", async () => {
+    renderAt("/gates/gate-01");
+    await screen.findByRole("heading", { name: "WB01 in" });
+    await userEvent.click(screen.getByRole("link", { name: "Performance" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/gates/gate-01/performance");
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/gates/gate-01/settings");
+  });
+
+  it("opens straight on a tab from a pasted link", async () => {
+    renderAt("/gates/gate-01/settings");
+    expect(await screen.findByLabelText("Gate label")).toHaveValue("WB01 in");
+  });
+
+  it("falls back to the captures for a tab name it does not know", async () => {
+    renderAt("/gates/gate-01/nonsense");
+    expect(await screen.findByText("56880")).toBeInTheDocument();
+  });
+
+  it("says there is no such gate and links back", async () => {
+    renderAt("/gates/ghost");
+    expect(await screen.findByText(/There is no gate called ghost/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the gates" })).toHaveAttribute("href", "/gates");
+  });
+
+  describe("performance tab", () => {
+    it("shows the gate's figures as tables", async () => {
+      renderAt("/gates/gate-01/performance");
+      expect(await screen.findByText("Where the time goes")).toBeInTheDocument();
+      const time = screen.getByText("Where the time goes").closest("table") as HTMLElement;
+      expect(within(time).getByText("Vehicle front").nextSibling).toHaveTextContent("80 ms");
+      expect(within(time).getByText("Total, slowest").nextSibling).toHaveTextContent("1.20 s");
+      const backend = screen.getByText("What the backend said").closest("table") as HTMLElement;
+      expect(within(backend).getByText("No vehicle found").nextSibling).toHaveTextContent("2");
+    });
+
+    it("asks for the time window in the address", async () => {
+      const { api } = renderAt("/gates/gate-01/performance?hours=168");
+      await screen.findByText("Where the time goes");
+      expect(api.edgeStats).toHaveBeenCalledWith(168);
+      await userEvent.selectOptions(screen.getByLabelText("Time"), "72");
+      expect(screen.getByTestId("where")).toHaveTextContent("hours=72");
+    });
+
+    it("says so when the gate reported nothing", async () => {
+      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 0, by_decision: {}, devices: [stats("other")] })) }));
+      expect(await screen.findByText("This gate has reported nothing in this time.")).toBeInTheDocument();
+    });
+  });
+
+  describe("settings tab", () => {
+    it("renames the gate", async () => {
+      const updateDevice = vi.fn(async () => device());
+      renderAt("/gates/gate-01/settings", fakeApi({ updateDevice }));
+      const field = await screen.findByLabelText("Gate label");
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.clear(field);
+      await userEvent.type(field, " WB01 inbound ");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(updateDevice).toHaveBeenCalledWith("gate-01", { gate: "WB01 inbound", name: "" });
+      expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    });
+
+    it("will not save an empty label", async () => {
+      renderAt("/gates/gate-01/settings");
+      await userEvent.clear(await screen.findByLabelText("Gate label"));
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    });
+
+    it("shows the facts about the gate in a table", async () => {
+      renderAt("/gates/gate-01/settings");
+      await screen.findByLabelText("Gate label");
+      expect(screen.getByText("Software").nextSibling).toHaveTextContent("1.0.1");
+      expect(screen.getByText("Model release").nextSibling).toHaveTextContent("1.2.0");
+      expect(screen.getByText("plate").nextSibling).toHaveTextContent("plate-3fe877059f");
+      expect(screen.getByText("Camera cam-1").nextSibling).toHaveTextContent("ok");
+    });
+
+    it("switches a gate off", async () => {
+      const setDeviceEnabled = vi.fn(async () => device());
+      renderAt("/gates/gate-01/settings", fakeApi({ setDeviceEnabled }));
+      await userEvent.click(await screen.findByRole("button", { name: "Disable this gate" }));
+      expect(setDeviceEnabled).toHaveBeenCalledWith("gate-01", false);
+    });
+
+    it("replaces the token only after a second tap, and shows the new one once", async () => {
+      const rotateDeviceToken = vi.fn(async () => ({ device: device(), token: "new-token-0123456789abcdef" }));
+      renderAt("/gates/gate-01/settings", fakeApi({ rotateDeviceToken }));
+      await userEvent.click(await screen.findByRole("button", { name: "New token" }));
+      expect(rotateDeviceToken).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: /Yes, the old token stops working/ }));
+      expect(await screen.findByText("new-token-0123456789abcdef")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Done" }));
+      expect(screen.queryByText("new-token-0123456789abcdef")).not.toBeInTheDocument();
+    });
+
+    it("shows the hub's reason when a change fails", async () => {
+      renderAt("/gates/gate-01/settings", fakeApi({ setDeviceEnabled: vi.fn(async () => Promise.reject(new Error("unknown device"))) }));
+      await userEvent.click(await screen.findByRole("button", { name: "Disable this gate" }));
+      expect(await screen.findByText("unknown device")).toBeInTheDocument();
+    });
+  });
+});

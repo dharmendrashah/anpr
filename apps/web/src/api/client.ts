@@ -1,5 +1,7 @@
 import type {
   DeviceCreate,
+  DeviceUpdate,
+  EventDetail,
   DeviceCreated,
   DeviceEnable,
   DevicePage,
@@ -44,7 +46,12 @@ export interface ImageQuery {
 
 export interface EventQuery {
   device?: string;
+  camera?: string;
   decision?: EdgeDecision;
+  backend?: string;
+  view?: string;
+  sort?: string;
+  q?: string;
   hours?: number;
   limit?: number;
   offset?: number;
@@ -66,6 +73,8 @@ export interface Api {
   setDeviceEnabled(id: string, enabled: boolean): Promise<DeviceView>;
   rotateDeviceToken(id: string): Promise<DeviceCreated>;
   edgeEvents(query?: EventQuery): Promise<EventPage>;
+  edgeEvent(id: string, query?: EventQuery): Promise<EventDetail>;
+  updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
   edgeStats(hours?: number): Promise<EdgeStats>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
@@ -132,6 +141,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
       return call("PUT", `/api/edge/devices/${encodeURIComponent(id)}/enabled`, body);
     },
     rotateDeviceToken: (id) => call("POST", `/api/edge/devices/${encodeURIComponent(id)}/token`),
+    edgeEvent: (id, query = {}) => call("GET", `/api/edge/events/${encodeURIComponent(id)}${queryString(query)}`),
+    updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),

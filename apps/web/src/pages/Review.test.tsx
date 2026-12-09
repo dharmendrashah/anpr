@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ImageView } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
-import { Review } from "./Review";
+import { renderAt } from "../test-utils";
 
 const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   id,
@@ -43,12 +43,8 @@ function fakeApi(items: ImageView[]): Api {
   } as unknown as Api;
 }
 
-function show(api: Api) {
-  return render(
-    <ApiContext.Provider value={api}>
-      <Review />
-    </ApiContext.Provider>,
-  );
+function show(api: Api, url = "/review") {
+  return renderAt(url, api);
 }
 
 describe("Review", () => {
@@ -320,5 +316,21 @@ describe("Review", () => {
     await screen.findByAltText("vehicle frame");
     await userEvent.selectOptions(screen.getByLabelText("Queue"), "audit");
     await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "audit", limit: 20 }));
+  });
+
+  it("opens the queue named in the address and asks the hub for it", async () => {
+    const api = fakeApi([image("a")]);
+    show(api, "/review?queue=reviewed");
+    await screen.findByAltText("vehicle frame");
+    expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "reviewed" }));
+  });
+
+  it("puts the chosen queue in the address, and ignores a queue it does not know", async () => {
+    const api = fakeApi([image("a")]);
+    show(api, "/review?queue=nonsense");
+    await screen.findByAltText("vehicle frame");
+    expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "proposed" }));
+    await userEvent.selectOptions(screen.getByRole("combobox"), "audit");
+    expect(screen.getByTestId("where")).toHaveTextContent("/review?queue=audit");
   });
 });
