@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# Install the ANPR gate device on this machine. Run as root:
+#
+#   curl -fsSL https://<hub address>/install-edge.sh | sudo bash
+#
+# It asks a few questions, installs Docker if it is missing, logs in to the image registry, pulls
+# the gate image and starts it. Run it again at any time to change a value or update the image:
+# the earlier answers are offered as defaults. The AI models are NOT part of the image: the gate
+# downloads the released ones from the hub by itself.
+#
+# What you need before you start
+#   1. the device registered on the hub (Gates page, "Add a gate device"): its token is shown once
+#   2. a GitHub user name and a token with the read:packages permission, to pull the private image
+#   3. the camera's RTSP address
+set -euo pipefail
+
+# Stamped by the release process; a test keeps it equal to the software version.
+DEFAULT_VERSION="1.0.0"
+DEFAULT_HUB_URL="https://anpr-hub-fjpq6txaga-el.a.run.app"
+IMAGE_REPO="ghcr.io/dharmendrashah/anpr-edge"
+
+INSTALL_DIR="${ANPR_INSTALL_DIR:-/opt/anpr-edge}"
+STATE_DIR="${ANPR_STATE_DIR:-/var/lib/anpr-edge}"
+NONINTERACTIVE="${ANPR_NONINTERACTIVE:-0}" # 1: take every answer from ANPR_* variables, never ask
+
+say() { printf '\n==> %s\n' "$*"; }
+fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+if [ "${ANPR_SKIP_ROOT_CHECK:-0}" != 1 ] && [ "$(id -u)" -ne 0 ]; then
+  fail "run this as root: curl -fsSL <hub>/install-edge.sh | sudo bash"
+fi
+
+# Prompts read from the terminal, not stdin, because the script itself arrives on stdin.
+if [ "$NONINTERACTIVE" != 1 ]; then
+  TTY="${ANPR_TTY:-/dev/tty}"
+  if [ -r "$TTY" ]; then exec 3<"$TTY"; else fail "no terminal to ask questions on; see ANPR_NONINTERACTIVE in the guide"; fi
+fi
+
+# --- earlier answers become the defaults ------------------------------------------------------
+CONFIG="$INSTALL_DIR/config.json"
+ENVFILE="$INSTALL_DIR/edge.env"
+PREV_ENV="$INSTALL_DIR/install.answers"
+[ -f "$PREV_ENV" ] && . "$PREV_ENV"
+
+# ask VAR "question" "default" [secret]: sets VAR. A value already in the environment wins in
+# non-interactive mode; in interactive mode it is offered as the default.
+ask() {
+  local var="$1" question="$2" default="${3:-}" secret="${4:-}" current answer
+  current="${!var:-$default}"
+  if [ "$NONINTERACTIVE" = 1 ]; then
+    [ -n "$current" ] || fail "$var is required (non-interactive mode)"
+    printf -v "$var" '%s' "$current"; return
+  fi
+  while :; do
+    if [ -n "$secret" ]; then
+      if [ -n "$current" ]; then printf '%s [keep the saved one: press Enter]: ' "$question" >&2
+      else printf '%s: ' "$question" >&2; fi
+      IFS= read -r -s answer <&3 || true; printf '\n' >&2
+    else
+      if [ -n "$current" ]; then printf '%s [%s]: ' "$question" "$current" >&2
+      else printf '%s: ' "$question" >&2; fi
+      IFS= read -r answer <&3 || true
+    fi
+    answer="${answer:-$current}"
+    if [ -n "$answer" ]; then printf -v "$var" '%s' "$answer"; return; fi
+    echo "  This is needed." >&2
+  done
+}
+
+ask_yes_no() { # VAR "question" default(y/n)
+  local var="$1" question="$2" default="$3" answer
+  if [ "$NONINTERACTIVE" = 1 ]; then
+    answer="${!var:-$default}"
+  else
+    printf '%s [%s]: ' "$question" "$default" >&2
+    IFS= read -r answer <&3 || true
+    answer="${answer:-$default}"
+  fi
+  case "$answer" in y | Y | yes | 1) printf -v "$var" y ;; *) printf -v "$var" n ;; esac
+}
+
+# --- the machine ------------------------------------------------------------------------------
+ARCH="$(uname -m)"
+case "$ARCH" in
+  aarch64 | arm64) TAG_SUFFIX="";    PLATFORM_NOTE="Jetson (arm64, GPU)" ;;
+  x86_64 | amd64)  TAG_SUFFIX="-cpu"; PLATFORM_NOTE="x86-64 computer (CPU only: for the bench, not a gate)" ;;
+  *) fail "unsupported machine type $ARCH" ;;
+esac
+say "This machine: $PLATFORM_NOTE"
+
+# --- Docker -----------------------------------------------------------------------------------
+if command -v docker >/dev/null 2>&1; then
+  say "Docker is installed: $(docker --version)"
+else
+  say "Docker is not installed: installing it"
+  command -v curl >/dev/null 2>&1 || fail "curl is needed to install Docker"
+  installer="$(mktemp)"
+  curl -fsSL https://get.docker.com -o "$installer" || fail "could not download the Docker installer"
+  sh "$installer" || fail "the Docker installer failed"
+  rm -f "$installer"
+  command -v systemctl >/dev/null 2>&1 && systemctl enable --now docker >/dev/null 2>&1 || true
+  command -v docker >/dev/null 2>&1 || fail "Docker is still missing after the install"
+fi
+docker info >/dev/null 2>&1 || fail "Docker is installed but not running (try: systemctl start docker)"
+if ! docker compose version >/dev/null 2>&1; then
+  say "Installing the Docker Compose plugin"
+  apt-get install -y docker-compose-plugin >/dev/null 2>&1 || fail "could not install the Docker Compose plugin"
+fi
+if [ -z "$TAG_SUFFIX" ] && ! docker info 2>/dev/null | grep -qi nvidia; then
+  echo "WARNING: Docker does not list the NVIDIA runtime. On a Jetson run: sudo apt install nvidia-container" >&2
+fi
+
+# --- questions --------------------------------------------------------------------------------
+say "A few questions (Enter keeps the value in brackets)"
+ask HUB_URL "ANPR hub address" "${HUB_URL:-$DEFAULT_HUB_URL}"
+HUB_URL="${HUB_URL%/}"
+ask DEVICE_ID "Device id, exactly as registered on the hub (for the logs)" "${DEVICE_ID:-}"
+ask DEVICE_TOKEN "Device token (shown once when the device was registered)" "${DEVICE_TOKEN:-}" secret
+ask CAMERA_ID "Camera name" "${CAMERA_ID:-cam-1}"
+ask CAMERA_URL "Camera RTSP address (rtsp://user:password@host:554/path)" "${CAMERA_URL:-}" secret
+ask CAMERA_BOUND "Does this camera watch vehicles coming in or going out? (inbound/outbound)" "${CAMERA_BOUND:-inbound}"
+case "$CAMERA_BOUND" in inbound | outbound) ;; *) fail "answer inbound or outbound" ;; esac
+ask FRAME_STRIDE "Look at one frame in how many" "${FRAME_STRIDE:-5}"
+case "$FRAME_STRIDE" in '' | *[!0-9]* | 0) fail "the frame step must be a whole number of at least 1" ;; esac
+
+ask_yes_no USE_BACKEND "Check each plate against the backend (writes a camera log on a match)?" "${USE_BACKEND:-n}"
+if [ "$USE_BACKEND" = y ]; then
+  ask BACKEND_URL "Backend vehicle-details address" "${BACKEND_URL:-https://tmsbackend.jindalsteel.om/api/tms/camera/vehicle-details}"
+  ask WEIGHBRIDGE "Weighbridge id" "${WEIGHBRIDGE:-}"
+  ask BACKEND_TOKEN "Backend token" "${BACKEND_TOKEN:-}" secret
+fi
+
+ask IMAGE_VERSION "Gate software version to install" "${IMAGE_VERSION:-$DEFAULT_VERSION}"
+case "$IMAGE_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "give a version like 1.0.0" ;; esac
+ask GHCR_USER "GitHub user name for pulling the image" "${GHCR_USER:-}"
+ask GHCR_TOKEN "GitHub token with read:packages" "${GHCR_TOKEN:-}" secret
+
+# --- check the hub and the token before changing anything -------------------------------------
+say "Checking the hub accepts this device"
+status="$(curl -sS -o /dev/null -m 20 -w '%{http_code}' -H "Authorization: Bearer $DEVICE_TOKEN" "$HUB_URL/api/edge/release" || true)"
+case "$status" in
+  200) echo "The hub knows this device." ;;
+  401) fail "the hub does not know this token. Check it, or make a new one on the Gates page." ;;
+  403) fail "this device is disabled on the hub. Enable it on the Gates page." ;;
+  *) fail "could not reach the hub at $HUB_URL (answer: ${status:-none})" ;;
+esac
+
+# --- write the files --------------------------------------------------------------------------
+say "Writing the configuration to $INSTALL_DIR"
+umask 077
+mkdir -p "$INSTALL_DIR" "$STATE_DIR"
+IMAGE="$IMAGE_REPO:$IMAGE_VERSION$TAG_SUFFIX"
+
+# config.json holds no secrets except the camera address: that carries the camera's password,
+# so the file is readable by root and the container user only.
+json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; } # escape a value for a JSON string
+VERIFICATION=""
+if [ "$USE_BACKEND" = y ]; then
+  VERIFICATION=',
+  "verification": {"url": "'"$(json "$BACKEND_URL")"'", "weighbridge": "'"$(json "$WEIGHBRIDGE")"'"}'
+fi
+cat >"$CONFIG" <<JSON
+{
+  "device_id": "$(json "$DEVICE_ID")",
+  "hub_url": "$(json "$HUB_URL")",
+  "cameras": [
+    {"id": "$(json "$CAMERA_ID")", "kind": "rtsp", "source": "$(json "$CAMERA_URL")", "bound": "$CAMERA_BOUND", "frame_stride": $FRAME_STRIDE}
+  ],
+  "models_dir": "/var/lib/anpr-edge/models",
+  "spool_dir": "/var/lib/anpr-edge/spool"$VERIFICATION
+}
+JSON
+
+echo "ANPR_EDGE_TOKEN=$DEVICE_TOKEN" >"$ENVFILE"
+if [ "$USE_BACKEND" = y ]; then echo "ANPR_BACKEND_TOKEN=$BACKEND_TOKEN" >>"$ENVFILE"; fi
+chmod 600 "$ENVFILE"
+
+# Remember the answers, secrets included, in a file only root can read, so a re-run needs no retyping.
+{
+  for v in HUB_URL DEVICE_ID DEVICE_TOKEN CAMERA_ID CAMERA_URL CAMERA_BOUND FRAME_STRIDE USE_BACKEND \
+    BACKEND_URL WEIGHBRIDGE BACKEND_TOKEN IMAGE_VERSION GHCR_USER GHCR_TOKEN; do
+    printf '%s=%q\n' "$v" "${!v:-}"
+  done
+} >"$PREV_ENV"
+chmod 600 "$PREV_ENV" "$CONFIG"
+
+if [ -z "$TAG_SUFFIX" ]; then
+  RUNTIME_LINES='    runtime: nvidia
+    user: "999:994"
+    group_add: ["${VIDEO_GID:-44}"]'
+else
+  RUNTIME_LINES='    user: "999:994"'
+fi
+cat >"$INSTALL_DIR/compose.yml" <<YML
+name: anpr-edge
+services:
+  edge:
+    image: $IMAGE
+$RUNTIME_LINES
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+    env_file: ./edge.env
+    volumes:
+      - ./config.json:/etc/anpr-edge/config.json:ro
+      - $STATE_DIR:/var/lib/anpr-edge
+YML
+chown -R 999:994 "$STATE_DIR" 2>/dev/null || true
+chown 999:994 "$CONFIG" "$ENVFILE" 2>/dev/null || true
+
+# --- image and start --------------------------------------------------------------------------
+say "Logging in to the image registry and pulling $IMAGE"
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null \
+  || fail "the registry refused that GitHub user name or token (the token needs read:packages)"
+docker compose -f "$INSTALL_DIR/compose.yml" pull || fail "could not pull $IMAGE (is the version right?)"
+
+say "Checking the configuration inside the image"
+docker compose -f "$INSTALL_DIR/compose.yml" run --rm edge --config /etc/anpr-edge/config.json --check \
+  || fail "the gate rejected its configuration (message above)"
+
+say "Starting the gate"
+docker compose -f "$INSTALL_DIR/compose.yml" up -d || fail "the gate did not start"
+
+cat <<DONE
+
+Done. The gate is running as '$DEVICE_ID' and starts again by itself after a reboot.
+
+  On the hub (Gates page) it shows as Online within a minute, with its software version and models.
+  The models come from the hub's current release. If none has been released yet, the gate waits
+  and says so in its log; release one on the Releases page and the gate picks it up by itself.
+
+  Watch it:   docker compose -f $INSTALL_DIR/compose.yml logs -f
+  Stop it:    docker compose -f $INSTALL_DIR/compose.yml down
+  Change a value or update: run this installer again.
+DONE

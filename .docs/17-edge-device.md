@@ -38,27 +38,57 @@ again with its own models, and plate text always comes from a person typing it (
 1. **Register the device** on the dashboard, Gates page, "Add a gate device". Give an id
    (`gate-wb1-in`) and the gate name. The **token is shown once**: copy it. (A lost token is
    replaced with "New token", and the old one stops working at once.)
-2. **Models.** Copy three files onto the device into `apps/edge/models/`:
-   - `truck_front.pt`: from `gs://anpr-hub-lh-jss/models/truck_front/<champion id>/best.pt`
-   - `plate.pt`: from `gs://anpr-hub-lh-jss/models/plate/<champion id>/best.pt`
-   - `oman-lp-ocr-digit.pt`: the production digit reader from the old gate project
-   The champion ids are on the dashboard's Training page. The device reports the id of the files
-   it runs, so the Gates page shows which model each gate has.
-3. **Config.** Copy `apps/edge/config.example.json` to `apps/edge/config.json` and set the device
-   id, the hub URL and each camera's RTSP address. The token is **not** in this file.
-4. **Secret.** Copy `apps/edge/edge.env.example` to `apps/edge/edge.env` (mode 600), paste the token.
-5. **Image.** On a Jetson (arm64) copy `torchvision-0.20.0a0+afc54f7-cp310-cp310-linux_aarch64.whl`
-   from the old project's `wheels/` folder into `apps/edge/wheels/`, then from `apps/edge/`:
+2. **Run the installer** on the gate machine:
    ```
-   sudo mkdir -p /var/lib/anpr-edge && sudo chown 999:994 /var/lib/anpr-edge
-   docker compose --env-file edge.env -f compose.edge.yml build edge
-   docker compose --env-file edge.env -f compose.edge.yml run --rm edge --config /etc/anpr-edge/config.json --check
-   docker compose --env-file edge.env -f compose.edge.yml up -d edge
+   curl -fsSL https://anpr-hub-fjpq6txaga-el.a.run.app/install-edge.sh | sudo bash
    ```
-   The `--check` step validates the config and the token without touching the camera.
-6. Within a minute the Gates page shows the device **Online**, its models and each camera's status.
+   It checks for Docker and installs it if missing, then asks for: the hub address, the device id
+   and token, the camera's name and RTSP address, whether it watches vehicles coming in or going
+   out, how often to look at a frame, whether to check plates against the backend (and its address,
+   weighbridge id and token), the software version, and a GitHub user name and token with
+   `read:packages` (the image is private). It then checks the hub accepts the token **before
+   changing anything**, writes the files, pulls the image, checks the configuration inside it, and
+   starts the gate. Run it again at any time to change a value or move to a newer version: the
+   earlier answers are offered as defaults (Enter keeps a saved secret).
+3. Within a minute the **Gates page shows the device Online** and a message pops up on the
+   dashboard with its gate, software version, model release and each model's id.
 
-On a plain computer (bench, laptop) use the CPU image: `docker compose --profile cpu up edge-cpu`.
+Files the installer writes under `/opt/anpr-edge`: `config.json`, `edge.env` (the tokens, mode
+600), `compose.yml`, and `install.answers` (the saved answers, mode 600, secrets included, so a
+re-run needs no retyping). Delete that file to forget them. Data lives in `/var/lib/anpr-edge`
+(the queue of unsent events and the downloaded models).
+
+On a plain computer (bench, laptop) the installer picks the CPU image (`X.Y.Z-cpu`) and skips the
+GPU runtime. For scripting, set `ANPR_NONINTERACTIVE=1` and give every answer as a variable (see
+the top of `apps/web/public/install-edge.sh`).
+
+## Models: released on the hub, downloaded by the gate
+
+The image holds **no models**. A gate asks the hub for the current **release** (a version-numbered
+set of the vehicle-front finder, plate finder and plate digit reader) and downloads it with a
+short-lived link per file. Every file is checked against the size and SHA-256 the hub published
+before it is used. The new models are loaded next to the old ones and tried once on a blank
+picture; only then does the gate switch to them, from the next frame on. No restart and no image
+build.
+
+- The hub tells the gate which release to run in every heartbeat (about every 30 s). When it
+  differs, the gate downloads it in the background while it keeps working.
+- A failed download, bad checksum or model that will not start leaves the **old models running**,
+  is shown on the Gates page ("update to 1.2.0 failed: ... still running 1.1.0"), and is not
+  retried for 30 minutes.
+- A fresh device with no models waits for a release and says so in its log.
+- The release on disk is used at start-up, so a gate that restarts while the hub is unreachable
+  still works. The previous release is kept on disk.
+- Withdrawing a release on the hub sends every gate back to the release before it.
+- Every report records the release that judged it, so accuracy can be compared per release.
+- Pinning: giving `models` (three file paths) in `config.json` fixes a device to those files and
+  switches updating off. For bench work only.
+
+**Releasing** (Releases page): "New release" bundles the *champion* of each task. Only champions
+can be bundled, because becoming champion is what runs the promotion gate on the golden set. A
+version must be higher than every earlier one; the page suggests the next. Creating makes a
+draft; "Release" (with a second tap to confirm) offers it to every gate. Anyone with the
+dashboard token can release or withdraw.
 
 ## Backend verification and timing
 
@@ -120,7 +150,8 @@ heartbeat, three vehicle reports, signed picture upload and confirm all worked, 
 carried the gate from the device's login, and the pictures landed under `images/edge/`.
 
 **Not yet verified**: the Jetson image build and run (needs the device or an arm64 build), a real
-RTSP camera, and the GPU path. Run steps 1 to 6 on the bench device first. Models are copied by hand; the device does not yet download champions itself.
+RTSP camera, the GPU path, and the installer on a clean machine with real Docker (it is tested
+against stand-ins for docker and curl). Run the install on the bench device first.
 
 ## Known gaps
 

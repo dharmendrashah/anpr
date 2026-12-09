@@ -16,12 +16,12 @@ gate device ──► report per vehicle (picture, boxes, read, timings, backend
 | # | Stage | Result | Status |
 |---|---|---|---|
 | 1 | Per-vehicle report with step timings and the backend verdict; hub shows each vehicle and per-gate figures | The measurements the later stages need | **Done** (document 17) |
-| 2 | **Releases.** A release is a named bundle `{truck_front, plate, plate_digits}` with a version (see below), release notes and a status `draft` / `released` / `withdrawn`. Created and released from the dashboard. Only trained models that pass the promotion gate can be bundled | One thing to roll out and roll back | Next |
-| 3 | **Auto-update on the device.** The device asks the hub for the released bundle (with its heartbeat), downloads each file by a signed link, checks the SHA-256, loads the new models next to the old ones, runs a self-test, then switches between two passes of vehicles. A failed download or self-test keeps the old models and reports why | No image rebuild for a model change | After 2 |
-| 4 | **Installer.** One script: checks for Docker and installs it if missing, asks for the hub address, the device token, the gate, the cameras and (optionally) the backend; writes `config.json` and `edge.env` (mode 600); pulls the image; starts it. Re-runnable (it shows the current values as defaults) | One command per gate | After 3 |
-| 5 | **CI/CD.** On every green push to `main`: build the multi-architecture edge image, push it to the registry, tag it with the software version. A tag `edge-v1.2.3` makes a release of the software. The hub still deploys itself as today | Image and hub always match the code | With 4 |
-| 6 | **Human validation.** On the vehicle detail view a person marks: plate found right or wrong, read right or wrong (typing the plate), backend verdict right or wrong. Checked vehicles feed the existing review, golden-set and training flow | The learning loop | After 3 |
-| 7 | **Learning from errors.** Report per model version: exact-read rate on checked vehicles, the confidence at which reads are right, how often the backend agrees. Use it to choose what to train next and to raise or lower the read threshold | The rate improves, measurably | After 6 |
+| 2 | **Releases.** A named bundle `{truck_front, plate, plate_digits}` with a version, notes and a status `draft` / `released` / `withdrawn`, made and released from the dashboard (Releases page). Only champions can be bundled | One thing to roll out and roll back | **Done** |
+| 3 | **Auto-update on the device.** Heartbeat names the release; the device downloads, checks SHA-256, tries the models, switches without a restart; a failure keeps the old models and is reported | No image rebuild for a model change | **Done** |
+| 4 | **Installer.** `curl -fsSL <hub>/install-edge.sh \| sudo bash`: Docker check and install, interactive questions with saved defaults, hub and token check, registry login, pull, config check, start | One command per gate | **Done**, tested against stand-ins; not yet run on a real device |
+| 5 | **CI/CD.** `edge-image` workflow: every push to `main` builds the CPU image and smoke-tests it; a tag `edge-vX.Y.Z` (after the version in code and installer match, on a commit that passed `ci`) publishes `ghcr.io/dharmendrashah/anpr-edge:X.Y.Z` (Jetson) and `:X.Y.Z-cpu`. The hub still deploys itself on every green push | Image and hub always match the code | **Written**; first run is the next push; publishing happens on the first tag |
+| 6 | **Human validation.** On the vehicle detail view a person marks: plate found right or wrong, read right or wrong (typing the plate), backend verdict right or wrong. Checked vehicles feed the existing review, golden-set and training flow | The learning loop | Next |
+| 7 | **Learning from errors.** Report per release: exact-read rate on checked vehicles, the confidence at which reads are right, how often the backend agrees. Use it to choose what to train next and to set the read threshold | The rate improves, measurably | After 6 |
 
 ## Version naming
 
@@ -36,17 +36,23 @@ gate device ──► report per vehicle (picture, boxes, read, timings, backend
 - A device reports `software 1.4.2 · models 1.4.0 · truck_front-… plate-… plate_digits-…`; the
   Gates page shows these and flags a device that is behind the released bundle.
 
-## Decisions I need from you before stage 2 to 4
+## Decisions made
 
-1. **Image registry.** The old project pushed to `crg.apkg.io/linqhaul/…`. Use that, GitHub's
-   container registry (free, tied to this repository), or Google Artifact Registry in `lh-jss`? I
-   recommend Artifact Registry in `lh-jss` (same cloud, `anpr-` naming, no new accounts), pulled
-   with a per-device key, but a registry key for the devices is something you must hand out.
-2. **Who may release.** Anyone with the dashboard token, or a second confirmation?
-3. **Backend double-logging.** Whether to keep backend verification on in the gate service while the
-   hardware controller also logs (see document 17).
-4. **Digit reader in the hub.** The fine-tuned digit reader (80% against 71% on typed golden
-   plates) needs a hub model slot (`plate_digits`) before it can be part of a release.
+1. **Registry:** GitHub's container registry (`ghcr.io/dharmendrashah/anpr-edge`). The repository
+   is private, so the image is private too: each gate pulls with a GitHub user name and a token
+   with `read:packages`, which the installer asks for. Prefer a token that belongs to a machine
+   user, not a person.
+2. **Who may release:** anyone with the dashboard token. The safety is in the rules: only
+   champions, higher versions only, and a draft goes stale if a model it contains is replaced.
+3. **Digit reader:** it has its own hub task (`plate_digits`). The reader the gates ran before is
+   the first champion; the fine-tuned reader passed the promotion gate (80% against 71% of digits
+   exact on the same 150 golden plates) and is now champion.
+
+## Still open
+
+- Backend double logging (document 17): whether verification is switched on while the hardware
+  controller also calls the backend.
+- The plate finder candidate `plate-3fe877059f` (mAP50-95 0.537 against 0.256) is not promoted.
 
 ## Verification limits, stated up front
 

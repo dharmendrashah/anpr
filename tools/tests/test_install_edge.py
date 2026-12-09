@@ -1,0 +1,356 @@
+"""Run the real installer against stand-ins for docker, curl and uname, in a temporary folder."""
+
+import json
+import os
+import re
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+from anpr_edge import __version__
+
+SCRIPT = Path(__file__).parents[2] / "apps/web/public/install-edge.sh"
+
+DOCKER = """#!/bin/bash
+echo "docker $*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "info "*|"info ") [ -n "$FAKE_DOCKER_DOWN" ] && exit 1; echo "Runtimes: nvidia runc"; exit 0 ;;
+  "compose version") exit 0 ;;
+  "login ghcr.io") cat > "$FAKE_STATE/login_stdin"; [ -n "$FAKE_LOGIN_FAILS" ] && exit 1; exit 0 ;;
+esac
+if [ "$1" = compose ]; then
+  case "$*" in
+    *" pull"*) [ -n "$FAKE_PULL_FAILS" ] && exit 1 ;;
+    *"--check"*) [ -n "$FAKE_CHECK_FAILS" ] && exit 1 ;;
+  esac
+fi
+exit 0
+"""
+
+CURL = """#!/bin/bash
+echo "curl $*" >> "$FAKE_LOG"
+out=""; write=""; url="$*"
+while [ $# -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; -w) write="$2"; shift ;; esac; shift
+done
+case "$url" in *get.docker.com*)
+  # the "Docker installer": puts a working docker in place, as the real one would
+  printf '#!/bin/sh\\ncp "%s" "%s/docker"\\n' "$FAKE_DOCKER_SOURCE" "$FAKE_BIN" > "$out"
+  exit 0 ;;
+esac
+[ -n "$write" ] && printf '%s' "${FAKE_HUB_STATUS-200}"
+exit 0
+"""
+
+
+@pytest.fixture
+def box(tmp_path: Path) -> dict[str, Path]:
+    bin_dir, state = tmp_path / "bin", tmp_path / "state"
+    for folder in (bin_dir, state, tmp_path / "install"):
+        folder.mkdir()
+    for name, text in (("docker", DOCKER), ("curl", CURL)):
+        path = bin_dir / name
+        path.write_text(text)
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    (bin_dir / "uname").write_text('#!/bin/bash\necho "${FAKE_ARCH:-aarch64}"\n')
+    (bin_dir / "uname").chmod(0o755)
+    return {"bin": bin_dir, "state": state, "install": tmp_path / "install", "root": tmp_path}
+
+
+ANSWERS = {
+    "ANPR_HUB_URL_UNUSED": "",
+    "HUB_URL": "https://hub.example/",
+    "DEVICE_ID": "gate-wb1-in",
+    "DEVICE_TOKEN": "d" * 30,
+    "CAMERA_ID": "wb1-left",
+    "CAMERA_URL": 'rtsp://user:p"w@10.0.0.5:554/s',
+    "CAMERA_BOUND": "outbound",
+    "FRAME_STRIDE": "4",
+    "USE_BACKEND": "n",
+    "GHCR_USER": "gateuser",
+    "GHCR_TOKEN": "ghp_" + "x" * 20,
+}
+
+
+def run(
+    box: dict[str, Path],
+    answers: dict[str, str] | None = None,
+    *,
+    noninteractive: bool = True,
+    tty_text: str | None = None,
+    path: str | None = None,
+    env_extra: dict[str, str] | None = None,
+    **fake: str,
+) -> subprocess.CompletedProcess[str]:
+    env = {
+        "PATH": path or f"{box['bin']}:/usr/bin:/bin",
+        "HOME": str(box["root"]),
+        "ANPR_INSTALL_DIR": str(box["install"]),
+        "ANPR_STATE_DIR": str(box["state"] / "var"),
+        "ANPR_SKIP_ROOT_CHECK": "1",
+        "ANPR_NONINTERACTIVE": "1" if noninteractive else "0",
+        "FAKE_LOG": str(box["state"] / "log"),
+        "FAKE_STATE": str(box["state"]),
+        "FAKE_BIN": str(box["bin"]),
+        **fake,
+        **(env_extra or {}),
+    }
+    if tty_text is not None:
+        tty = box["state"] / "tty"
+        tty.write_text(tty_text)
+        env["ANPR_TTY"] = str(tty)
+    env.update({k: v for k, v in (answers if answers is not None else ANSWERS).items() if v})
+    return subprocess.run(
+        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+
+
+def log(box: dict[str, Path]) -> str:
+    path = box["state"] / "log"
+    return path.read_text() if path.exists() else ""
+
+
+def test_the_script_is_valid_bash_and_the_default_version_matches_the_software() -> None:
+    assert subprocess.run(["bash", "-n", str(SCRIPT)], check=False).returncode == 0
+    default = re.search(r'^DEFAULT_VERSION="([^"]+)"', SCRIPT.read_text(), re.M)
+    assert default is not None
+    assert default.group(1) == __version__, "stamp the installer when the software version changes"
+
+
+def test_a_full_install_writes_the_files_pulls_checks_and_starts(box: dict[str, Path]) -> None:
+    done = run(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["hub_url"] == "https://hub.example"  # the trailing slash is dropped
+    assert config["cameras"] == [
+        {
+            "id": "wb1-left",
+            "kind": "rtsp",
+            "source": 'rtsp://user:p"w@10.0.0.5:554/s',
+            "bound": "outbound",
+            "frame_stride": 4,
+        }
+    ]
+    assert "verification" not in config
+    assert "models" not in config  # the models come from the hub's release
+    calls = log(box)
+    assert f"docker compose -f {box['install']}/compose.yml pull" in calls
+    assert "--check" in calls
+    assert calls.index(" pull") < calls.index("--check") < calls.index("up -d")
+    assert (box["state"] / "login_stdin").read_text() == ANSWERS["GHCR_TOKEN"]
+    assert "login ghcr.io -u gateuser --password-stdin" in calls
+
+
+def test_the_secrets_are_kept_out_of_the_config_and_the_files_are_private(
+    box: dict[str, Path],
+) -> None:
+    run(box)
+    env_file = box["install"] / "edge.env"
+    assert env_file.read_text() == f"ANPR_EDGE_TOKEN={ANSWERS['DEVICE_TOKEN']}\n"
+    for name in ("edge.env", "config.json", "install.answers"):
+        assert (box["install"] / name).stat().st_mode & 0o077 == 0, f"{name} is readable by others"
+    assert ANSWERS["DEVICE_TOKEN"] not in (box["install"] / "config.json").read_text()
+    assert ANSWERS["DEVICE_TOKEN"] not in (box["install"] / "compose.yml").read_text()
+
+
+def test_on_a_jetson_the_gpu_image_and_runtime_are_used(box: dict[str, Path]) -> None:
+    run(box)
+    compose = (box["install"] / "compose.yml").read_text()
+    assert "image: ghcr.io/dharmendrashah/anpr-edge:" + __version__ + "\n" in compose
+    assert "runtime: nvidia" in compose
+    assert "restart: unless-stopped" in compose
+    assert "${VIDEO_GID:-44}" in compose  # left for compose to fill in
+
+
+def test_on_an_ordinary_computer_the_cpu_image_is_used_without_the_gpu_runtime(
+    box: dict[str, Path],
+) -> None:
+    run(box, FAKE_ARCH="x86_64")
+    compose = (box["install"] / "compose.yml").read_text()
+    assert f"anpr-edge:{__version__}-cpu" in compose
+    assert "runtime: nvidia" not in compose
+
+
+def test_an_unknown_machine_type_is_refused(box: dict[str, Path]) -> None:
+    done = run(box, FAKE_ARCH="riscv64")
+    assert done.returncode != 0
+    assert "unsupported machine type" in done.stderr
+
+
+def test_backend_checking_adds_its_settings_and_its_own_secret(box: dict[str, Path]) -> None:
+    run(
+        box,
+        {
+            **ANSWERS,
+            "USE_BACKEND": "y",
+            "BACKEND_URL": "https://b.example/v",
+            "WEIGHBRIDGE": "WB01",
+            "BACKEND_TOKEN": "b" * 30,
+        },
+    )
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["verification"] == {"url": "https://b.example/v", "weighbridge": "WB01"}
+    assert (box["install"] / "edge.env").read_text().splitlines() == [
+        f"ANPR_EDGE_TOKEN={ANSWERS['DEVICE_TOKEN']}",
+        f"ANPR_BACKEND_TOKEN={'b' * 30}",
+    ]
+    assert "b" * 30 not in (box["install"] / "config.json").read_text()
+
+
+def test_the_generated_config_is_one_the_gate_itself_accepts(box: dict[str, Path]) -> None:
+    from anpr_edge.config import load_config
+
+    run(
+        box,
+        {
+            **ANSWERS,
+            "USE_BACKEND": "y",
+            "BACKEND_URL": "https://b.example/v",
+            "WEIGHBRIDGE": "WB01",
+            "BACKEND_TOKEN": "b" * 30,
+        },
+    )
+    config = load_config(box["install"] / "config.json")
+    assert config.cameras[0].bound == "outbound"
+    assert config.verification is not None
+    assert config.models is None
+    assert str(config.models_dir) == "/var/lib/anpr-edge/models"
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"CAMERA_BOUND": "sideways"}, "inbound or outbound"),
+        ({"FRAME_STRIDE": "0"}, "frame step"),
+        ({"FRAME_STRIDE": "x"}, "frame step"),
+        ({"IMAGE_VERSION": "latest"}, "version like 1.0.0"),
+        ({"DEVICE_TOKEN": ""}, "DEVICE_TOKEN is required"),
+    ],
+)
+def test_wrong_answers_stop_the_install_before_anything_is_written(
+    box: dict[str, Path], changes: dict[str, str], message: str
+) -> None:
+    done = run(box, {k: v for k, v in {**ANSWERS, **changes}.items() if v})
+    assert done.returncode != 0
+    assert message in done.stderr
+    assert not (box["install"] / "config.json").exists()
+    assert "up -d" not in log(box)
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        ("401", "does not know this token"),
+        ("403", "disabled"),
+        ("500", "could not reach the hub"),
+        ("", "could not reach"),
+    ],
+)
+def test_the_hub_and_token_are_checked_before_changing_anything(
+    box: dict[str, Path], status: str, message: str
+) -> None:
+    done = run(box, FAKE_HUB_STATUS=status)
+    assert done.returncode != 0
+    assert message in done.stderr
+    assert not (box["install"] / "config.json").exists()
+    assert "pull" not in log(box)
+
+
+@pytest.mark.parametrize(
+    ("fake", "message"),
+    [
+        ({"FAKE_LOGIN_FAILS": "1"}, "registry refused"),
+        ({"FAKE_PULL_FAILS": "1"}, "could not pull"),
+        ({"FAKE_CHECK_FAILS": "1"}, "rejected its configuration"),
+        ({"FAKE_DOCKER_DOWN": "1"}, "not running"),
+    ],
+)
+def test_each_docker_failure_stops_with_a_clear_message_and_does_not_start_the_gate(
+    box: dict[str, Path], fake: dict[str, str], message: str
+) -> None:
+    done = run(box, env_extra=fake)
+    assert done.returncode != 0
+    assert message in done.stderr
+    assert "up -d" not in log(box)
+
+
+def test_a_missing_docker_is_installed_first_and_then_the_install_carries_on(
+    box: dict[str, Path],
+) -> None:
+    stash = box["root"] / "docker.stash"
+    (box["bin"] / "docker").rename(stash)
+    done = run(box, FAKE_DOCKER_SOURCE=str(stash))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "Docker is not installed" in done.stdout
+    assert "get.docker.com" in log(box)
+    assert (box["bin"] / "docker").exists()
+    assert "up -d" in log(box)
+
+
+def test_a_docker_installer_that_fails_stops_the_install(box: dict[str, Path]) -> None:
+    (box["bin"] / "docker").unlink()
+    done = run(box, FAKE_DOCKER_SOURCE=str(box["root"] / "does-not-exist"))
+    assert done.returncode != 0
+    assert "the Docker installer failed" in done.stderr
+    assert not (box["install"] / "config.json").exists()
+
+
+def test_docker_already_installed_is_not_installed_again(box: dict[str, Path]) -> None:
+    done = run(box)
+    assert "Docker is installed" in done.stdout
+    assert "get.docker.com" not in log(box)
+
+
+def test_running_again_offers_the_earlier_answers_and_keeps_secrets_on_enter(
+    box: dict[str, Path],
+) -> None:
+    assert run(box).returncode == 0
+    # every question answered with just Enter: the saved answers are used
+    done = run(box, {}, noninteractive=False, tty_text="\n" * 20)
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["device_id"] == "gate-wb1-in"
+    assert config["cameras"][0]["source"] == ANSWERS["CAMERA_URL"]
+    assert (box["state"] / "login_stdin").read_text() == ANSWERS["GHCR_TOKEN"]
+
+
+def test_the_questions_are_asked_in_order_and_a_blank_answer_to_a_required_one_is_repeated(
+    box: dict[str, Path],
+) -> None:
+    # hub (Enter: the default), device id, device token, camera name, camera address, direction
+    # (Enter), frame step (Enter), backend (n), version (Enter), GitHub user, GitHub token
+    order = ["", "gate-new", "t" * 30, "cam-9", "rtsp://c/1", "", "", "n", "", "me", "tok" * 8]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    config = json.loads((box["install"] / "config.json").read_text())
+    assert config["device_id"] == "gate-new"
+    assert config["hub_url"].startswith("https://anpr-hub")  # the default offered
+    assert config["cameras"][0]["bound"] == "inbound"
+    assert config["cameras"][0]["frame_stride"] == 5
+
+
+def test_a_required_answer_left_blank_is_asked_again(box: dict[str, Path]) -> None:
+    order = ["", "", "gate-new", "t" * 30, "cam-9", "rtsp://c/1", "", "", "n", "", "me", "tok" * 8]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "This is needed." in done.stderr
+
+
+def test_without_a_terminal_and_without_the_non_interactive_switch_it_says_so(
+    box: dict[str, Path],
+) -> None:
+    done = run(box, {}, noninteractive=False, ANPR_TTY=str(box["root"] / "no-such-terminal"))
+    assert done.returncode != 0
+    assert "no terminal" in done.stderr
+
+
+def test_it_refuses_to_run_without_root_unless_told_otherwise(box: dict[str, Path]) -> None:
+    env = {"PATH": f"{box['bin']}:/usr/bin:/bin", "ANPR_INSTALL_DIR": str(box["install"])}
+    if os.getuid() == 0:
+        pytest.skip("running as root")
+    done = subprocess.run(
+        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, check=False
+    )
+    assert done.returncode != 0
+    assert "run this as root" in done.stderr

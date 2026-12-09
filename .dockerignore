@@ -11,8 +11,11 @@
 .coverage
 dist
 experiments
-apps/web/node_modules
-apps/web/dist
+apps/web
+.docs
+infra
+.github
+tools
 **/__pycache__
 *.pt
 *.db

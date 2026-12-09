@@ -1,0 +1,113 @@
+name: edge-image
+
+# The gate device image, on GitHub's container registry (ghcr.io/<owner>/anpr-edge).
+#
+#   push to main    build the CPU image and start it once (a smoke test); nothing is published
+#   tag edge-vX.Y.Z build and publish: X.Y.Z (Jetson, arm64) and X.Y.Z-cpu (x86-64, for benches)
+#
+# The AI models are not in the image: gates download the released ones from the hub, so a new
+# model never needs this workflow, only a change to the gate software does.
+on:
+  push:
+    branches: [main]
+    tags: ["edge-v*"]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/anpr-edge
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the CPU image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/edge/Dockerfile.cpu
+          load: true
+          tags: anpr-edge:smoke
+          cache-from: type=gha,scope=edge-cpu
+          cache-to: type=gha,scope=edge-cpu,mode=max
+      - name: The libraries the gate needs can be loaded
+        run: docker run --rm --entrypoint python anpr-edge:smoke -c "import anpr_edge.wiring, ultralytics, torch, cv2; print('imports ok')"
+      - name: The gate accepts the example configuration
+        run: >
+          docker run --rm
+          -e ANPR_EDGE_TOKEN=0123456789012345678901234567890
+          -e ANPR_BACKEND_TOKEN=0123456789012345678901234567890
+          -v "$PWD/apps/edge/config.example.json:/etc/anpr-edge/config.json:ro"
+          anpr-edge:smoke --check
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/edge-v')
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag matches the software version
+        run: |
+          version="${GITHUB_REF_NAME#edge-v}"
+          code="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' apps/edge/src/anpr_edge/__init__.py)"
+          installer="$(sed -n 's/^DEFAULT_VERSION="\(.*\)"/\1/p' apps/web/public/install-edge.sh)"
+          echo "tag $version, code $code, installer $installer"
+          [ "$version" = "$code" ] && [ "$version" = "$installer" ] \
+            || { echo "::error::tag, apps/edge/src/anpr_edge/__init__.py and install-edge.sh must all say $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Only a commit that is on main and passed its checks is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::the tagged commit is not on main"; exit 1; }
+          ok="$(gh run list --workflow ci --commit "$GITHUB_SHA" --json conclusion -q '[.[] | select(.conclusion=="success")] | length')"
+          [ "$ok" -ge 1 ] || { echo "::error::the ci workflow has not passed for this commit"; exit 1; }
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the Jetson image (arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/edge/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=edge-jetson
+          cache-to: type=gha,scope=edge-jetson,mode=max
+      - name: Publish the CPU image (x86-64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/edge/Dockerfile.cpu
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}-cpu
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=edge-cpu
+      - name: Make a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "Gate software $VERSION" --generate-notes \
+            --notes "Images: \`$IMAGE:$VERSION\` (Jetson) and \`$IMAGE:$VERSION-cpu\` (bench). Install or update with the installer served by the hub: \`curl -fsSL <hub>/install-edge.sh | sudo bash\`."

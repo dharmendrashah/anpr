@@ -403,7 +403,18 @@ def test_a_damaged_release_on_disk_is_replaced_by_a_download(world: World) -> No
         return original_load(release)
 
     world.updater._load = load_once_broken
-    assert world.updater.start(threading.Event()) is True
+    stop = threading.Event()
+    waits: list[float] = []
+
+    def bounded_wait(timeout: float | None = None) -> bool:
+        waits.append(timeout or 0.0)
+        if len(waits) >= 3:
+            stop.set()  # a safety net: a mistake here must fail the test, not hang the suite
+        return stop.is_set()
+
+    stop.wait = bounded_wait  # type: ignore[method-assign]
+    assert world.updater.start(stop) is True
+    assert waits == []  # it downloaded at once, with no waiting
     assert world.running == "1.1.0"
 
 

@@ -2,6 +2,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { ClipboardCheck, Cpu, LayoutDashboard, LogOut, PackageCheck, RadioTower, ScanLine } from "lucide-react";
 import { createApi } from "./api/client";
 import { ApiContext } from "./ApiContext";
+import { DeviceAlerts } from "./components/DeviceAlerts";
+import { Toaster } from "@/components/ui/sonner";
 import { Edge } from "./pages/Edge";
 import { Overview } from "./pages/Overview";
 import { Releases } from "./pages/Releases";
@@ -112,6 +114,8 @@ export function App() {
 
   return (
     <ApiContext.Provider value={api}>
+      <DeviceAlerts />
+      <Toaster position="top-right" />
       <SidebarProvider>
         <Menu page={page} onPage={setPage} />
         <SidebarInset>
