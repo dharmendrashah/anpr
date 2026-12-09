@@ -524,3 +524,10 @@ def test_a_gate_that_does_not_stay_up_is_reported_instead_of_a_cheerful_done(
     done = run(box, FAKE_NOT_RUNNING="1")
     assert done.returncode != 0
     assert "the gate is not running" in done.stderr
+
+
+def test_the_compose_file_keeps_the_desktop_settings_library_quiet(box: dict[str, Path]) -> None:
+    run(box)
+    compose = (box["install"] / "compose.yml").read_text()
+    assert "GSETTINGS_BACKEND: memory" in compose
+    assert "env_file: ./edge.env" in compose

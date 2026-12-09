@@ -220,6 +220,8 @@ $RUNTIME_LINES
       driver: json-file
       options: {max-size: "10m", max-file: "5"}
     env_file: ./edge.env
+    environment:
+      GSETTINGS_BACKEND: memory # GStreamer pulls in dconf, which warns when it cannot write a cache folder
     volumes:
       - ./config.json:/etc/anpr-edge/config.json:ro
       - $STATE_DIR:/var/lib/anpr-edge
