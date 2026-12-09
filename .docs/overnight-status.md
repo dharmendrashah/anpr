@@ -139,3 +139,8 @@ Training from scratch does not work with this little text (all four OCR candidat
 ## Notes
 
 - An end-to-end run tonight cannot include real human review, so the first candidate model is trained on AI-proposed labels. It is registered as a **candidate** and cannot be promoted until a human-reviewed golden set exists (the promotion gate enforces this).
+
+## Video player (in progress)
+- Done: hub finds and signs the `tmsvideo` files around a moment (`GET /api/edge/video`), per-camera video folder and clock nudge in the gate's Settings, player pages `/captures/:id/video` and `/watch/:gate/:camera?at=&nudge=`, "Watch video" in the capture list and the capture page.
+- Not verified: the hub's own service account may not be allowed to read or sign `tmsvideo` (needs a real call after deploy; if refused, ask the human to approve a read-only grant). Chrome H.265 playback and the wb01 recorder clock offset (+5:30 assumed) need a check on a real capture.
+- Not started: the "What went wrong?" cause field and the per-cause table on the Performance tab.

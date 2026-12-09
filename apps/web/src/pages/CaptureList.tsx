@@ -307,6 +307,9 @@ function Row({ event, onOpen, linkSearch, picked, onToggle }: { event: EventView
       <TableCell className="hidden lg:table-cell text-sm">{backendShort(event.verification)}</TableCell>
       <TableCell className="text-right text-sm tabular-nums" title={clock(event.captured_at)}>
         {ago(event.captured_at)}
+        <Link to={`/captures/${encodeURIComponent(event.id)}/video`} onClick={(e) => e.stopPropagation()} className="block text-xs underline">
+          Watch video
+        </Link>
       </TableCell>
     </TableRow>
   );

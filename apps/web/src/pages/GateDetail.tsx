@@ -214,6 +214,23 @@ function Settings({ device, onChanged, onSecret }: { device: DeviceView; onChang
     });
   };
   const cameras = Object.entries(device.camera_status);
+  const [folders, setFolders] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(device.video).map(([camera, source]) => [camera, source.folder])),
+  );
+  const cameraIds = [...new Set([...Object.keys(device.camera_status), ...Object.keys(device.video)])];
+  const saveFolders = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      const video = Object.fromEntries(
+        Object.entries(folders)
+          .filter(([, folder]) => folder.trim() !== "")
+          .map(([camera, folder]) => [camera, { folder: folder.trim(), nudge_seconds: device.video[camera]?.nudge_seconds ?? 0 }]),
+      );
+      await api.updateDevice(device.id, { video });
+      setNotice("Saved.");
+      onChanged();
+    });
+  };
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -241,6 +258,22 @@ function Settings({ device, onChanged, onSecret }: { device: DeviceView; onChang
           Save
         </Button>
       </form>
+
+      {cameraIds.length > 0 && (
+        <form onSubmit={saveFolders} className="space-y-2">
+          <h3 className="text-sm font-medium">Where each camera's video is kept</h3>
+          <p className="text-xs text-muted-foreground">The folder in the recordings bucket, like wb02/172.19.22.16.</p>
+          {cameraIds.map((camera) => (
+            <div key={camera} className="grid items-center gap-2 sm:grid-cols-[10rem_1fr]">
+              <Label htmlFor={`folder-${camera}`}>Video folder, {camera}</Label>
+              <Input id={`folder-${camera}`} value={folders[camera] ?? ""} onChange={(e) => setFolders({ ...folders, [camera]: e.target.value })} placeholder="wb02/172.19.22.16" />
+            </div>
+          ))}
+          <Button type="submit" variant="outline">
+            Save video folders
+          </Button>
+        </form>
+      )}
 
       <div className="overflow-hidden rounded-md border">
         <Table>

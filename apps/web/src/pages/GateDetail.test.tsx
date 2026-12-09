@@ -73,6 +73,18 @@ describe("gate page", () => {
   });
 
   describe("settings tab", () => {
+    it("saves where each camera keeps its video, leaving its nudge alone", async () => {
+      const updateDevice = vi.fn(async () => device());
+      const saved = device("gate-01", { video: { "cam-1": { folder: "wb01/172.19.22.2", nudge_seconds: 12 } } });
+      renderAt("/gates/gate-01/settings", fakeApi({ updateDevice, edgeDevices: vi.fn(async () => ({ items: [saved] })) }));
+      const field = await screen.findByLabelText("Video folder, cam-1");
+      expect(field).toHaveValue("wb01/172.19.22.2");
+      await userEvent.clear(field);
+      await userEvent.type(field, " wb02/172.19.22.16 ");
+      await userEvent.click(screen.getByRole("button", { name: "Save video folders" }));
+      expect(updateDevice).toHaveBeenCalledWith("gate-01", { video: { "cam-1": { folder: "wb02/172.19.22.16", nudge_seconds: 12 } } });
+    });
+
     it("renames the gate", async () => {
       const updateDevice = vi.fn(async () => device());
       renderAt("/gates/gate-01/settings", fakeApi({ updateDevice }));

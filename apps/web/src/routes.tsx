@@ -10,6 +10,7 @@ import { Overview } from "./pages/Overview";
 import { Releases } from "./pages/Releases";
 import { Review } from "./pages/Review";
 import { Training } from "./pages/Training";
+import { CaptureVideo, Watch } from "./pages/Watch";
 
 /**
  * Every page of the dashboard, in one place.
@@ -35,6 +36,8 @@ export const ROUTES: AppRoute[] = [
   { path: "/overview", title: "Overview", element: <OverviewPage />, nav: { label: "Overview", to: "/overview", icon: LayoutDashboard, group: "Work" } },
   { path: "/captures", title: "Captures", element: <CaptureList />, nav: { label: "Captures", to: "/captures", icon: Images, group: "Work" } },
   { path: "/captures/:eventId", title: "Capture", element: <CaptureView /> },
+  { path: "/captures/:eventId/video", title: "Capture video", element: <CaptureVideo /> },
+  { path: "/watch/:gate/:camera", title: "Watch video", element: <Watch /> },
   { path: "/gates", title: "Gates", element: <Fleet />, nav: { label: "Gates", to: "/gates", icon: RadioTower, group: "Work" } },
   { path: "/gates/new", title: "Add a gate", element: <NewGate /> },
   { path: "/gates/:gateId/:tab?", title: "Gate", element: <GateDetail /> },

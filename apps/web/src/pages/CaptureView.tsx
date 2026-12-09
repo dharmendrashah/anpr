@@ -117,6 +117,9 @@ export function CaptureView() {
 
       {event.image_url && (
         <div className="flex items-center gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/captures/${encodeURIComponent(event.id)}/video`}>Watch video</Link>
+          </Button>
           <Button type="button" size="sm" variant={checking ? "default" : "outline"} aria-pressed={checking} onClick={() => setChecking(!checking)}>
             {checking ? "Stop checking" : "Check this capture"}
           </Button>

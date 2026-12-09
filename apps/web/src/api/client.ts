@@ -5,6 +5,7 @@ import type {
   CaptureReviewBody,
   DeviceCreate,
   DeviceUpdate,
+  VideoPlan,
   EventDetail,
   EventView,
   DeviceCreated,
@@ -81,6 +82,7 @@ export interface Api {
   edgeEvents(query?: EventQuery): Promise<EventPage>;
   edgeEvent(id: string, query?: EventQuery): Promise<EventDetail>;
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
+  videoPlan(query: VideoQuery): Promise<VideoPlan>;
   reviewCapture(id: string, body: CaptureReviewBody): Promise<EventView>;
   undoCaptureReview(id: string): Promise<EventView>;
   bulkReview(body: BulkReviewBody): Promise<BulkReviewResult>;
@@ -90,6 +92,13 @@ export interface Api {
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
   withdrawRelease(version: string): Promise<ReleaseView>;
+}
+
+export interface VideoQuery {
+  device: string;
+  camera: string;
+  at: string;
+  nudge?: string;
 }
 
 function errorText(payload: unknown, fallback: string): string {
@@ -120,7 +129,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     return payload as T;
   }
 
-  const queryString = (query: ImageQuery | EventQuery): string => {
+  const queryString = (query: ImageQuery | EventQuery | VideoQuery): string => {
     const parts = Object.entries(query)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
@@ -156,6 +165,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     bulkReview: (body) => call("POST", "/api/edge/review-bulk", body),
     trainingTally: () => call("GET", "/api/edge/training-tally"),
     undoCaptureReview: (id) => call("DELETE", `/api/edge/events/${encodeURIComponent(id)}/review`),
+    videoPlan: (query) => call("GET", `/api/edge/video${queryString(query)}`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
     releases: () => call("GET", "/api/releases"),
