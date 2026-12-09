@@ -73,7 +73,7 @@ def test_the_same_plate_is_cut_from_a_file_and_from_a_decoded_frame(
     from_frame = cut_plate_from_image(
         Image.open(io.BytesIO(jpeg(640, 480))).convert("RGB"), plate_box
     )
-    assert list(from_frame.getdata()) == list(from_file.getdata())
+    assert from_frame.tobytes() == from_file.tobytes()
     with pytest.raises(DatasetError, match="too small"):
         cut_plate_from_image(Image.new("RGB", (640, 480)), Box(cx=0.5, cy=0.5, w=0.001, h=0.001))
 

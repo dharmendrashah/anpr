@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -10,6 +11,21 @@ from pathlib import Path
 import pytest
 from anpr_edge import __version__
 
+BASIC_TOOLS = (
+    "bash",
+    "sh",
+    "sed",
+    "cat",
+    "mkdir",
+    "chmod",
+    "chown",
+    "rm",
+    "mktemp",
+    "grep",
+    "cp",
+    "id",
+    "dirname",
+)
 SCRIPT = Path(__file__).parents[2] / "apps/web/public/install-edge.sh"
 
 DOCKER = """#!/bin/bash
@@ -53,6 +69,12 @@ def box(tmp_path: Path) -> dict[str, Path]:
         path = bin_dir / name
         path.write_text(text)
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    # Only these real tools are visible to the script, so the machine's own docker, curl or
+    # uname can never leak into a test (CI machines have a real Docker).
+    for tool in BASIC_TOOLS:
+        found = shutil.which(tool)
+        assert found is not None, f"{tool} is needed to run the installer tests"
+        (bin_dir / tool).symlink_to(found)
     (bin_dir / "uname").write_text('#!/bin/bash\necho "${FAKE_ARCH:-aarch64}"\n')
     (bin_dir / "uname").chmod(0o755)
     return {"bin": bin_dir, "state": state, "install": tmp_path / "install", "root": tmp_path}
@@ -84,7 +106,7 @@ def run(
     **fake: str,
 ) -> subprocess.CompletedProcess[str]:
     env = {
-        "PATH": path or f"{box['bin']}:/usr/bin:/bin",
+        "PATH": path or str(box["bin"]),
         "HOME": str(box["root"]),
         "ANPR_INSTALL_DIR": str(box["install"]),
         "ANPR_STATE_DIR": str(box["state"] / "var"),
@@ -102,7 +124,12 @@ def run(
         env["ANPR_TTY"] = str(tty)
     env.update({k: v for k, v in (answers if answers is not None else ANSWERS).items() if v})
     return subprocess.run(
-        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60, check=False
+        [str(box["bin"] / "bash"), str(SCRIPT)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
 
@@ -346,11 +373,15 @@ def test_without_a_terminal_and_without_the_non_interactive_switch_it_says_so(
 
 
 def test_it_refuses_to_run_without_root_unless_told_otherwise(box: dict[str, Path]) -> None:
-    env = {"PATH": f"{box['bin']}:/usr/bin:/bin", "ANPR_INSTALL_DIR": str(box["install"])}
+    env = {"PATH": str(box["bin"]), "ANPR_INSTALL_DIR": str(box["install"])}
     if os.getuid() == 0:
         pytest.skip("running as root")
     done = subprocess.run(
-        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, check=False
+        [str(box["bin"] / "bash"), str(SCRIPT)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode != 0
     assert "run this as root" in done.stderr
