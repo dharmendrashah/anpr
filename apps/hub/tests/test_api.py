@@ -703,6 +703,7 @@ def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
     assert body["champions"] == {
         "plate": {"id": "old", "map50_95": 0.60, "exact": None},
         "truck_front": None,
+        "plate_digits": None,
         "plate_ocr": None,
     }
 

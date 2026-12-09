@@ -11,6 +11,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const GOLDEN_TARGET = 200;
 
+/** The gates run plate_digits. plate_ocr (digits and letters, trained here) is still experimental. */
+const TASK_NAME: Record<string, string> = {
+  plate: "plate finder",
+  truck_front: "vehicle front finder",
+  plate_digits: "plate digit reader (used on the gates)",
+  plate_ocr: "digits + letters reader (experimental)",
+};
+
 export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const api = useApi();
   const [stats, setStats] = useState<Stats | null>(null);
@@ -154,11 +162,15 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
             {Object.entries(champions).map(([task, champion]) => (
               <div key={task} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium">{task === "plate_ocr" ? "plate reader (OCR)" : task.replace("_", " ")}</p>
+                  <p className="font-medium">{TASK_NAME[task] ?? task.replace("_", " ")}</p>
                   <p className="truncate font-mono text-xs text-muted-foreground">{champion ? champion.id : "none"}</p>
                 </div>
                 {champion === null ? (
-                  <Badge variant="destructive">no champion</Badge>
+                  task === "plate_ocr" ? (
+                    <Badge variant="outline">not trained yet</Badge>
+                  ) : (
+                    <Badge variant="destructive">no champion</Badge>
+                  )
                 ) : champion.exact !== null && champion.exact !== undefined ? (
                   <Badge>{Math.round(champion.exact * 100)}% of plates exact</Badge>
                 ) : champion.map50_95 === null ? (

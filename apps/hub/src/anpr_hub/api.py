@@ -24,7 +24,7 @@ from anpr_core.job_params import (
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
-from anpr_core.ocr import OCR_TASK
+from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
 from anpr_core.registry import champion_of, promote_if_better
@@ -522,14 +522,15 @@ class Hub:
                     map50_95=champion.metrics.map50_95 if champion.metrics else None,
                 )
             )
-        reader = champion_of(self._deps.models, OCR_TASK)
-        champions[OCR_TASK] = (
-            None
-            if reader is None
-            else ChampionSummary(
-                id=reader.id, map50_95=None, exact=reader.ocr.exact if reader.ocr else None
+        for reader_task in (DIGITS_TASK, OCR_TASK):
+            reader = champion_of(self._deps.models, reader_task)
+            champions[reader_task] = (
+                None
+                if reader is None
+                else ChampionSummary(
+                    id=reader.id, map50_95=None, exact=reader.ocr.exact if reader.ocr else None
+                )
             )
-        )
         stats = Stats(
             images=ImageCounts(
                 total=len(records),

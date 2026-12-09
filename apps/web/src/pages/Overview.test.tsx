@@ -8,7 +8,7 @@ import { Overview } from "./Overview";
 
 const stats = (over: Partial<Stats["images"]> = {}): Stats => ({
   images: { total: 2643, plates_typed: 0, plates_unreadable: 0, by_status: { auto_accepted: 1645, proposed: 998 }, golden: 0, audit_pending: 159, ...over },
-  champions: { plate: { id: "plate-1", map50_95: null, exact: null }, truck_front: null, plate_ocr: null },
+  champions: { plate: { id: "plate-1", map50_95: null, exact: null }, truck_front: null, plate_digits: { id: "plate_digits-1", map50_95: null, exact: 0.8 }, plate_ocr: null },
   jobs: [],
 });
 
@@ -49,6 +49,15 @@ describe("Overview", () => {
     show(stats({ by_status: { proposed: 10 } }));
     await screen.findByText("Champion models");
     expect(screen.queryByRole("button", { name: /Create golden set/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the digit reader the gates use, and calls the experimental reader not trained rather than missing", async () => {
+    show(stats());
+    expect(await screen.findByText("plate digit reader (used on the gates)")).toBeInTheDocument();
+    expect(screen.getByText("80% of plates exact")).toBeInTheDocument();
+    expect(screen.getByText("digits + letters reader (experimental)")).toBeInTheDocument();
+    expect(screen.getByText("not trained yet")).toBeInTheDocument();
+    expect(screen.queryByText("no champion")).toBeInTheDocument();
   });
 
   it("takes the person to the review screen", async () => {
