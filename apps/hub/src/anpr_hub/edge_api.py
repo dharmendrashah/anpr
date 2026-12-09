@@ -17,6 +17,7 @@ from datetime import timedelta, timezone
 from anpr_core.boxes import Box
 from anpr_core.edge import (
     ID_PATTERN,
+    MAX_LABELS,
     CaptureOutcome,
     CaptureReview,
     EdgeDecision,
@@ -25,6 +26,7 @@ from anpr_core.edge import (
     EventIn,
     HeartbeatIn,
     VerificationStatus,
+    VideoSource,
     hash_token,
     image_uri_for,
     look_reasons,
@@ -115,6 +117,7 @@ class DeviceUpdate(BaseModel):
 
     gate: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, max_length=120)
+    video: dict[str, VideoSource] | None = None  # the whole map: camera id -> its recordings
 
 
 class DeviceEnable(BaseModel):
@@ -140,6 +143,7 @@ class DeviceView(BaseModel):
     up_to_date: bool | None  # None when no release has been published yet
     queue_depth: int | None
     camera_status: dict[str, str]
+    video: dict[str, VideoSource]
 
 
 class DeviceCreated(BaseModel):
@@ -547,6 +551,7 @@ class EdgeService:
             up_to_date=self._up_to_date(device),
             queue_depth=device.queue_depth,
             camera_status=device.camera_status,
+            video=device.video,
         )
 
     def _up_to_date(self, device: EdgeDevice) -> bool | None:
@@ -590,9 +595,15 @@ class EdgeService:
 
     def _update_device(self, request: Request, device_id: str) -> Response:
         body = DeviceUpdate.model_validate(request.body)
-        changes = body.model_dump(exclude_none=True)
+        changes = {
+            name: getattr(body, name)
+            for name in body.model_fields_set
+            if getattr(body, name) is not None
+        }
         if not changes:
-            raise HttpError(422, "give a gate or a name to change")
+            raise HttpError(422, "give a gate, a name or a video folder to change")
+        if len(changes.get("video", {})) > MAX_LABELS:
+            raise HttpError(422, f"at most {MAX_LABELS} cameras")
         device = self._device_or_404(device_id).model_copy(update=changes)
         self.devices.save(device)
         return Response(200, self._view(device).model_dump(mode="json"))

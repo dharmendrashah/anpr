@@ -18,9 +18,11 @@ from anpr_hub.api import Hub, HubDeps
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.video_api import VideoService
 
 TOKEN = "t" * 24
 NOW = "2026-12-04T20:00:00Z"
+VIDEO_ROOT = "gs://tmsvideo/recordings/sohar"
 
 
 @dataclass
@@ -110,6 +112,13 @@ def build_hub(token: str = TOKEN) -> World:
         token=token,
         edge=edge,
         releases=release_service,
+        video=VideoService(
+            devices=devices,
+            store=store,
+            ranges=store,
+            signer=FakeUrlSigner(),
+            root=VIDEO_ROOT,
+        ),
     )
     created = World(
         Hub(deps),

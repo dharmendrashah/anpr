@@ -129,6 +129,18 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+VIDEO_FOLDER = r"^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$"
+
+
+class VideoSource(BaseModel):
+    """Where one camera's recordings are kept, and how far its recorder clock is off ours."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    folder: str = Field(pattern=VIDEO_FOLDER, max_length=120)  # for example "wb02/172.19.22.16"
+    nudge_seconds: int = Field(default=0, ge=-3600, le=3600)  # added to a capture's time
+
+
 class EdgeDevice(BaseModel):
     """One gate's device. `id` is what the device calls itself, `gate` is where it stands."""
 
@@ -147,6 +159,7 @@ class EdgeDevice(BaseModel):
     update_status: str | None = None  # how the last attempt to update the models went
     queue_depth: int | None = None  # events waiting on the device to be sent
     camera_status: dict[str, str] = Field(default_factory=dict)  # camera id -> "ok" or a problem
+    video: dict[str, VideoSource] = Field(default_factory=dict)  # camera id -> its recordings
 
     def is_online(self, now: str) -> bool:
         if self.last_seen_at is None:

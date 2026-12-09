@@ -11,7 +11,7 @@ vi.mock("sonner", () => ({ toast }));
 const device = (over: Partial<DeviceView> = {}): DeviceView => ({
   id: "gate-01", name: "", gate: "WB01 in", enabled: true, online: false, created_at: "t", last_seen_at: null,
   software_version: "1.0.0", release_version: "1.2.0", update_status: null, up_to_date: true,
-  models: { plate: "plate-bbb" }, queue_depth: 0, camera_status: {}, ...over,
+  models: { plate: "plate-bbb" }, queue_depth: 0, camera_status: {}, video: {}, ...over,
 });
 
 function watch(replies: (DeviceView[] | Error)[]) {

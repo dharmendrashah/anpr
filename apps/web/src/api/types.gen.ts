@@ -84,6 +84,7 @@ export interface ApiContract {
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
+  VideoPlan: VideoPlan;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -187,6 +188,19 @@ export interface DeviceView {
   software_version: string | null;
   up_to_date: boolean | null;
   update_status: string | null;
+  video: {
+    [k: string]: VideoSource;
+  };
+}
+/**
+ * Where one camera's recordings are kept, and how far its recorder clock is off ours.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VideoSource".
+ */
+export interface VideoSource {
+  folder: string;
+  nudge_seconds: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -211,6 +225,9 @@ export interface DevicePage {
 export interface DeviceUpdate {
   gate?: string | null;
   name?: string | null;
+  video?: {
+    [k: string]: VideoSource;
+  } | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -773,4 +790,25 @@ export interface TrainOcrParams {
 export interface TrainingTally {
   added_today: number;
   waiting: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VideoPlan".
+ */
+export interface VideoPlan {
+  files: VideoFileView[];
+  found: boolean;
+  moment: string;
+  nudge_seconds: number;
+  reason: string | null;
+  seek_seconds: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VideoFileView".
+ */
+export interface VideoFileView {
+  end: string;
+  start: string;
+  url: string;
 }

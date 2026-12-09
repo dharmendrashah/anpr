@@ -4,7 +4,7 @@ import { byAttention, fleetRows, summarise } from "./fleet";
 
 const device = (id: string, over: Partial<DeviceView> = {}): DeviceView => ({
   id, name: "", gate: id.toUpperCase(), enabled: true, online: true, created_at: "t", last_seen_at: "t", software_version: "1.0.1",
-  release_version: "1.2.0", update_status: null, up_to_date: true, models: {}, queue_depth: 0, camera_status: { c1: "ok" }, ...over,
+  release_version: "1.2.0", update_status: null, up_to_date: true, models: {}, queue_depth: 0, camera_status: { c1: "ok" }, video: {}, ...over,
 });
 const stat = (id: string, over: Partial<DeviceStats> = {}): DeviceStats => ({
   device_id: id, gate: id, online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9, shaky_reads: 0,

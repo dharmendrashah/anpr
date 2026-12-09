@@ -28,6 +28,21 @@ def test_every_call_has_a_timeout() -> None:
     assert client.timeouts == [TIMEOUT_SECONDS] * 3
 
 
+def test_a_part_of_a_file_can_be_read_and_one_past_the_end_is_empty() -> None:
+    client = FakeStorageClient()
+    store = GcsObjectStore(client)
+    store.write_bytes("gs://hub/v.mp4", b"0123456789")
+    assert store.read_range("gs://hub/v.mp4", 2, 5) == b"2345"
+    assert store.read_range("gs://hub/v.mp4", 8, 99) == b"89"
+    assert store.read_range("gs://hub/v.mp4", 10, 20) == b""
+    assert client.timeouts[1:] == [TIMEOUT_SECONDS] * 3
+
+
+def test_reading_a_part_of_a_missing_file_says_it_is_missing() -> None:
+    with pytest.raises(FileNotFoundError):
+        GcsObjectStore(FakeStorageClient()).read_range("gs://hub/none.mp4", 0, 9)
+
+
 def test_content_type_follows_the_file_extension() -> None:
     client = FakeStorageClient()
     store = GcsObjectStore(client)
@@ -48,3 +63,5 @@ def test_other_errors_are_not_hidden_as_missing_files() -> None:
     client.forbidden = True
     with pytest.raises(ForbiddenError):
         GcsObjectStore(client).read_bytes("gs://hub/a.jpg")
+    with pytest.raises(ForbiddenError):
+        GcsObjectStore(client).read_range("gs://hub/a.jpg", 0, 9)

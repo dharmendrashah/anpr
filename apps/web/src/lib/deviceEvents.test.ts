@@ -5,7 +5,7 @@ import { changesSince, onlineMessage, presenceOf } from "./deviceEvents";
 const device = (over: Partial<DeviceView> = {}): DeviceView => ({
   id: "gate-01", name: "", gate: "WB01 in", enabled: true, online: true, created_at: "t", last_seen_at: "t",
   software_version: "1.0.0", release_version: "1.2.0", update_status: null, up_to_date: true, models: { truck_front: "truck_front-aaa", plate: "plate-bbb", plate_digits: "plate_digits-ccc" },
-  queue_depth: 0, camera_status: {}, ...over,
+  queue_depth: 0, camera_status: {}, video: {}, ...over,
 });
 
 describe("device presence", () => {

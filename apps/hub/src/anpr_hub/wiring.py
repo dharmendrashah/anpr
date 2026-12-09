@@ -23,6 +23,7 @@ from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, wor
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.video_api import VideoService
 from anpr_hub.web import create_app, make_handler
 from flask import Request as FlaskRequest
 from flask import Response as FlaskResponse
@@ -97,6 +98,13 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
             releases=release_service,
+            video=VideoService(
+                devices=devices,
+                store=store,
+                ranges=store,
+                signer=signer,
+                root=os.environ.get("ANPR_VIDEO_ROOT", "gs://tmsvideo/recordings/sohar"),
+            ),
         )
     )
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))

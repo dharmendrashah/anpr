@@ -527,6 +527,20 @@
             }
           ],
           "default": null
+        },
+        "video": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/VideoSource"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "type": "object"
@@ -623,6 +637,12 @@
               "type": "null"
             }
           ]
+        },
+        "video": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VideoSource"
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -639,7 +659,8 @@
         "release_version",
         "software_version",
         "up_to_date",
-        "update_status"
+        "update_status",
+        "video"
       ],
       "type": "object"
     },
@@ -2531,6 +2552,88 @@
         "skipped"
       ],
       "type": "string"
+    },
+    "VideoFileView": {
+      "properties": {
+        "end": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "end",
+        "start",
+        "url"
+      ],
+      "type": "object"
+    },
+    "VideoPlan": {
+      "properties": {
+        "files": {
+          "items": {
+            "$ref": "#/$defs/VideoFileView"
+          },
+          "type": "array"
+        },
+        "found": {
+          "type": "boolean"
+        },
+        "moment": {
+          "type": "string"
+        },
+        "nudge_seconds": {
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seek_seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "files",
+        "found",
+        "moment",
+        "nudge_seconds",
+        "reason",
+        "seek_seconds"
+      ],
+      "type": "object"
+    },
+    "VideoSource": {
+      "additionalProperties": false,
+      "description": "Where one camera's recordings are kept, and how far its recorder clock is off ours.",
+      "properties": {
+        "folder": {
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,3}$",
+          "type": "string"
+        },
+        "nudge_seconds": {
+          "default": 0,
+          "maximum": 3600,
+          "minimum": -3600,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder",
+        "nudge_seconds"
+      ],
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -2639,6 +2742,9 @@
     },
     "TrainingTally": {
       "$ref": "#/$defs/TrainingTally"
+    },
+    "VideoPlan": {
+      "$ref": "#/$defs/VideoPlan"
     }
   },
   "required": [
@@ -2673,6 +2779,7 @@
     "BulkReviewBody",
     "BulkReviewResult",
     "TrainingTally",
+    "VideoPlan",
     "CaptureReviewBody",
     "ReleaseCreate",
     "ReleasePage",

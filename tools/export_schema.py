@@ -51,6 +51,7 @@ from anpr_hub.edge_api import (
     TrainingTally,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
+from anpr_hub.video_api import VideoPlan
 from pydantic import BaseModel
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
@@ -87,6 +88,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     BulkReviewBody,
     BulkReviewResult,
     TrainingTally,
+    VideoPlan,
     CaptureReviewBody,
     ReleaseCreate,
     ReleasePage,

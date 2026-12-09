@@ -25,6 +25,9 @@ class MemoryObjectStore:
     def list_uris(self, prefix: str) -> list[str]:
         return sorted(uri for uri in self.files if uri.startswith(prefix))
 
+    def read_range(self, uri: str, first: int, last: int) -> bytes:
+        return self.read_bytes(uri)[first : last + 1]
+
 
 class MemoryRecordRepository:
     def __init__(self) -> None:

@@ -35,6 +35,7 @@ from anpr_gcp.compute import LaunchError
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.video_api import VideoService
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
 logger = logging.getLogger(__name__)
@@ -184,6 +185,7 @@ class HubDeps:
     token: str
     edge: EdgeService | None = None
     releases: ReleaseService | None = None
+    video: VideoService | None = None
 
 
 Handler = Callable[..., Response]
@@ -222,6 +224,8 @@ class Hub:
             if deps.edge is None:
                 raise ValueError("releases are offered to devices, so the edge service is needed")
             self._routes += deps.releases.routes()
+        if deps.video is not None:
+            self._routes += deps.video.routes()
 
     def handle(self, request: Request) -> Response:
         try:

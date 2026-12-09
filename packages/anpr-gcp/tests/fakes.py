@@ -16,6 +16,10 @@ class ForbiddenError(Exception):
     code = 403
 
 
+class RangeNotSatisfiableError(Exception):
+    code = 416
+
+
 class FakeBlob:
     def __init__(self, bucket: FakeBucket, name: str) -> None:
         self._bucket = bucket
@@ -25,14 +29,21 @@ class FakeBlob:
     def name(self) -> str:
         return self._name
 
-    def download_as_bytes(self, *, timeout: float) -> bytes:
+    def download_as_bytes(
+        self, *, start: int | None = None, end: int | None = None, timeout: float
+    ) -> bytes:
         self._bucket.client.timeouts.append(timeout)
         if self._bucket.client.forbidden:
             raise ForbiddenError("no access")
         try:
-            return self._bucket.objects[self._name]
+            data = self._bucket.objects[self._name]
         except KeyError as error:
             raise NotFoundError(self._name) from error
+        if start is None:
+            return data
+        if start >= len(data):
+            raise RangeNotSatisfiableError(self._name)  # as the real service answers
+        return data[start : None if end is None else end + 1]
 
     def upload_from_string(self, data: bytes, *, content_type: str, timeout: float) -> None:
         self._bucket.client.timeouts.append(timeout)

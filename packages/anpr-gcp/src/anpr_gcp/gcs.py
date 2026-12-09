@@ -14,7 +14,9 @@ class _Blob(Protocol):
     @property
     def name(self) -> str: ...
 
-    def download_as_bytes(self, *, timeout: float) -> bytes: ...
+    def download_as_bytes(
+        self, *, start: int | None = None, end: int | None = None, timeout: float
+    ) -> bytes: ...
 
     def upload_from_string(self, data: bytes, *, content_type: str, timeout: float) -> None: ...
 
@@ -68,6 +70,18 @@ class GcsObjectStore:
         self._client.bucket(bucket).blob(name).upload_from_string(
             data, content_type=content_type, timeout=TIMEOUT_SECONDS
         )
+
+    def read_range(self, uri: str, first: int, last: int) -> bytes:
+        bucket, name = split_uri(uri)
+        try:
+            blob = self._client.bucket(bucket).blob(name)
+            return blob.download_as_bytes(start=first, end=last, timeout=TIMEOUT_SECONDS)
+        except Exception as error:  # a range past the end is answered with 416
+            if _is_not_found(error):
+                raise FileNotFoundError(uri) from error
+            if getattr(error, "code", None) == 416:
+                return b""
+            raise
 
     def list_uris(self, prefix: str) -> list[str]:
         bucket, name_prefix = split_uri(prefix)

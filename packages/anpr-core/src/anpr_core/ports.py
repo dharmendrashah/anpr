@@ -26,6 +26,14 @@ class ObjectStore(Protocol):
     def list_uris(self, prefix: str) -> list[str]: ...
 
 
+class RangeReader(Protocol):
+    """Part of a file, so a video's index can be read without fetching the whole video."""
+
+    def read_range(self, uri: str, first: int, last: int) -> bytes:
+        """Bytes first to last inclusive; fewer at the end of the file, none past it."""
+        ...
+
+
 class RecordRepository(Protocol):
     """Image records with their proposals and annotations."""
 
