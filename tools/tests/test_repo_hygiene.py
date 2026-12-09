@@ -49,3 +49,44 @@ def test_no_draft_leftovers_anywhere() -> None:
 @pytest.mark.parametrize("area", ["src"])
 def test_library_code_does_not_print(area: str) -> None:
     assert _hits(_python_files(area), SOURCE_ONLY) == []
+
+
+# --- secrets and device files must never be tracked (lesson L36) -------------------------------
+
+SECRET_PATHS = [
+    r"^\.creds/",
+    r"^\.configs/",  # device configs copied from gates: they hold camera passwords
+    r"^\.data/",
+    r"(^|/)\.env($|\.)",
+    r"(^|/)edge\.env$",
+    r"(^|/)install\.answers$",
+    r"\.(pem|key)$",
+    r"(^|/)config\.json$",  # a real device config; the example is config.example.json
+]
+ALLOWED_PATHS = {".env.example"}
+
+
+def _tracked_files() -> list[str]:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        pytest.skip("not a git checkout")
+    return done.stdout.splitlines()
+
+
+def test_no_secret_or_device_file_is_tracked_by_git() -> None:
+    tracked = [
+        path
+        for path in _tracked_files()
+        if path not in ALLOWED_PATHS and any(re.search(p, path) for p in SECRET_PATHS)
+    ]
+    assert tracked == [], f"these files hold secrets and must not be committed: {tracked}"
+
+
+def test_the_ignore_file_covers_the_secret_folders() -> None:
+    ignore = (ROOT / ".gitignore").read_text()
+    for folder in (".creds/", ".configs/", ".data/", "apps/edge/edge.env", "apps/edge/config.json"):
+        assert folder in ignore, f"{folder} is not in .gitignore"
