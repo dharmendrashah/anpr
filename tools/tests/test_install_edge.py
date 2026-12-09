@@ -531,3 +531,29 @@ def test_the_compose_file_keeps_the_desktop_settings_library_quiet(box: dict[str
     compose = (box["install"] / "compose.yml").read_text()
     assert "GSETTINGS_BACKEND: memory" in compose
     assert "env_file: ./edge.env" in compose
+
+
+def test_a_token_pasted_with_the_word_bearer_is_stored_without_it(box: dict[str, Path]) -> None:
+    """The gate adds "Bearer " itself: keeping it would send "Bearer Bearer <token>"."""
+    order = [
+        "",
+        "gate-new",
+        "Bearer " + "t" * 30,
+        "cam-9",
+        "rtsp://c/1",
+        "",
+        "",
+        "y",
+        "",
+        "WB01",
+        "bearer " + "b" * 30,
+        "",
+        "me",
+        "tok" * 8,
+    ]
+    done = run(box, {}, noninteractive=False, tty_text="\n".join(order) + "\n")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (box["install"] / "edge.env").read_text().splitlines() == [
+        f"ANPR_EDGE_TOKEN={'t' * 30}",
+        f"ANPR_BACKEND_TOKEN={'b' * 30}",
+    ]

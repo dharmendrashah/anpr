@@ -64,6 +64,7 @@ ask() {
     answer="${answer//$'\r'/}" # a pasted line can end in a carriage return
     answer="${answer#"${answer%%[![:space:]]*}"}" # trim leading spaces
     answer="${answer%"${answer##*[![:space:]]}"}" # trim trailing spaces
+    if [ -n "$secret" ]; then answer="${answer#[Bb]earer }"; fi # a pasted "Bearer <token>" header value
     answer="${answer:-$current}"
     if [ -n "$answer" ]; then printf -v "$var" '%s' "$answer"; return; fi
     echo "  This is needed." >&2
