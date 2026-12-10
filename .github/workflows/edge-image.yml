@@ -21,6 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Free disk space (PyTorch layers are large)
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force
+          df -h /
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Build the CPU image
@@ -30,8 +36,6 @@ jobs:
           file: apps/edge/Dockerfile.cpu
           load: true
           tags: anpr-edge:smoke
-          cache-from: type=gha,scope=edge-cpu
-          cache-to: type=gha,scope=edge-cpu,mode=max
       - name: The libraries the gate needs can be loaded
         run: docker run --rm --entrypoint python anpr-edge:smoke -c "import anpr_edge.wiring, ultralytics, torch, cv2; print('imports ok')"
       - name: The gate accepts the example configuration
@@ -96,8 +100,6 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=edge-jetson
-          cache-to: type=gha,scope=edge-jetson,mode=max
       - name: Publish the CPU image (x86-64)
         uses: docker/build-push-action@v6
         with:
@@ -110,7 +112,6 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=edge-cpu
       - name: Make a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
