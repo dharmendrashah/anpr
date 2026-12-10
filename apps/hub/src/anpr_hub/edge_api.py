@@ -29,6 +29,7 @@ from anpr_core.edge import (
     PlateProposal,
     VerificationStatus,
     VideoSource,
+    backend_confirms_digits,
     hash_token,
     image_uri_for,
     look_reasons,
@@ -458,6 +459,7 @@ class EdgeService:
                 "admin",
             ),
             ("POST", re.compile(r"/api/edge/proposals"), self._propose_batch, "admin"),
+            ("POST", re.compile(r"/api/edge/backend-reads"), self._keep_backend_reads, "admin"),
             ("GET", re.compile(r"/api/edge/training-tally"), self._training_tally, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/analytics"), self._analytics, "admin"),
@@ -545,6 +547,7 @@ class EdgeService:
                 raise HttpError(409, "the picture has not arrived yet")
             event = event.model_copy(update={"image_uploaded": True})
             self.events.save(event)
+            self._keep_backend_read(event)
         return Response(200, self._accepted(event).model_dump(mode="json"))
 
     # --- dashboard calls ----------------------------------------------------------------
@@ -694,6 +697,37 @@ class EdgeService:
         saved = fresh.model_copy(update={"proposal": proposal})
         self.events.save(saved)
         return saved
+
+    def _keep_backend_read(self, event: EdgeEvent) -> bool:
+        """Remember digits the backend confirmed, with the plate box, as a training example.
+
+        Skipped when the picture or plate box is missing, or a person already typed the plate.
+        """
+        box = self._plate_box(event)
+        if (
+            self.records is None
+            or box is None
+            or not event.image_uploaded
+            or not backend_confirms_digits(event)
+        ):
+            return False
+        try:
+            record = self._image_for(event, self.records)
+        except HttpError:
+            return False
+        if record.plate_text is not None or record.backend_digits is not None:
+            return False
+        record.backend_digits = event.digits
+        record.backend_plate = box
+        self.records.save(record)
+        return True
+
+    def _keep_backend_reads(self, request: Request) -> Response:
+        """Do the same for captures that arrived before this existed."""
+        since = parse_time(self.clock()) - PROPOSAL_LOOKBACK
+        events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
+        kept = sum(self._keep_backend_read(e) for e in events if e.review is None)
+        return Response(200, {"kept": kept})
 
     def _propose(self, request: Request, event_id: str) -> Response:
         event = self.events.get(event_id)

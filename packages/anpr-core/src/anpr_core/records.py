@@ -6,6 +6,7 @@ import hashlib
 import re
 from enum import Enum
 
+from anpr_core.boxes import Box
 from anpr_core.labels import Annotation
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -73,6 +74,10 @@ class ImageRecord(BaseModel):
     # A person said this is not the front of a vehicle (a rear or a side). Kept for training as an
     # example of what to ignore: reviewed, with no boxes, and never golden.
     background: bool = False
+    # The digits the backend confirmed for this capture (a full-digit match), and where the plate
+    # is. Kept apart from `plate_text`: a person's typed text always wins and decides the test set.
+    backend_digits: str | None = Field(default=None, pattern=r"^[0-9]{3,6}$")
+    backend_plate: Box | None = None
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.

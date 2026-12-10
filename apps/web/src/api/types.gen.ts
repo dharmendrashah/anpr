@@ -882,6 +882,8 @@ export interface ImagePage {
 export interface ImageView {
   annotations: Annotation[];
   audit_pending: boolean;
+  backend_digits: string | null;
+  backend_plate: Box | null;
   background: boolean;
   device: string;
   golden: boolean;

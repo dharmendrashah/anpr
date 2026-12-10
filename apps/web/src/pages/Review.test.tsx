@@ -10,6 +10,8 @@ const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   id,
   uri: `gs://b/${id}.jpg`,
   background: false,
+  backend_digits: null,
+  backend_plate: null,
   url: `https://x/${id}.jpg`,
   width: 100,
   height: 50,

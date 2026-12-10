@@ -107,7 +107,7 @@ def train_ocr_handler(job: JobRecord, services: Services) -> dict[str, JsonValue
         manifest.of_split("val"),
         train_params,
         report,
-        weak=manifest.of_split("weak"),
+        weak=[*manifest.of_split("verified"), *manifest.of_split("weak")],
     )
 
     metrics: OcrMetrics | None = None

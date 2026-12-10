@@ -91,6 +91,8 @@ def cut_plate_from_image(frame: Image.Image, box: Box) -> Image.Image:
     return frame.crop(area).resize((PLATE_WIDTH, PLATE_HEIGHT), Image.Resampling.LANCZOS)
 
 
+VERIFIED = "verified"  # digits the backend confirmed: clean, but digits only and not typed
+MAX_VERIFIED_PER_PLATE = 3  # one truck passes many times; it should not dominate
 WEAK = "weak"  # plates labelled only with the digits the old reader saw: noisy, for pretraining
 
 
@@ -115,6 +117,33 @@ def weak_samples(
         digits = split_plate(suggestion)[0] if suggestion else ""
         if 3 <= len(digits) <= 6 and digits not in golden_digits:
             chosen.append(record.id)
+    return chosen
+
+
+def verified_samples(
+    records: Sequence[ImageRecord], typed_ids: set[str], held_out_digits: set[str]
+) -> list[str]:
+    """Ids of photos the backend confirmed and nobody typed, at most a few per plate number.
+
+    Plates that look like a golden or validation plate are left out: they must stay unseen.
+    """
+    taken: dict[str, int] = {}
+    chosen = []
+    for record in sorted(records, key=lambda r: r.id):
+        digits = record.backend_digits
+        if (
+            digits is None
+            or record.backend_plate is None
+            or record.id in typed_ids
+            or record.golden
+            or record.plate_text is not None
+            or record.plate_unreadable
+            or digits in held_out_digits
+            or taken.get(digits, 0) >= MAX_VERIFIED_PER_PLATE
+        ):
+            continue
+        taken[digits] = taken.get(digits, 0) + 1
+        chosen.append(record.id)
     return chosen
 
 
@@ -154,6 +183,30 @@ def export_ocr_dataset(
     typed_ids = set(splits)
     golden_digits = {split_plate(i.text)[0] for i in items if i.split == "golden"}
     all_records = {r.id: r for r in records}
+    held_out = {split_plate(i.text)[0] for i in items if i.split in ("golden", "val")}
+    for record_id in verified_samples(records, typed_ids, held_out):
+        record = all_records[record_id]
+        assert record.backend_plate is not None
+        assert record.backend_digits is not None
+        try:
+            plate = cut_plate_from_image(
+                Image.open(io.BytesIO(store.read_bytes(record.uri))).convert("RGB"),
+                record.backend_plate,
+            )
+        except (DatasetError, FileNotFoundError):
+            continue  # a missing picture or a box too small to cut is not worth stopping for
+        relative = f"{VERIFIED}/{record_id}.png"
+        (out_dir / VERIFIED).mkdir(parents=True, exist_ok=True)
+        plate.save(out_dir / relative)
+        items.append(
+            OcrItem(
+                id=record_id,
+                split=VERIFIED,
+                text=record.backend_digits,
+                file=relative,
+                edge_strength=edge_strength(plate),
+            )
+        )
     for record_id in weak_samples(records, typed_ids, golden_digits):
         record = all_records[record_id]
         suggestion = suggest_plate(record.uri) or ""
@@ -174,7 +227,8 @@ def export_ocr_dataset(
             )
         )
     counts = {
-        name: sum(i.split == name for i in items) for name in ("train", "val", "golden", WEAK)
+        name: sum(i.split == name for i in items)
+        for name in ("train", "val", "golden", VERIFIED, WEAK)
     }
     if counts["train"] == 0:
         raise DatasetError(

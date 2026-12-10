@@ -173,6 +173,40 @@ def test_photos_with_a_device_read_become_weak_pretraining_plates(
     assert all((tmp_path / "ocr" / item.file).is_file() for item in manifest.of_split("weak"))
 
 
+def _backend_read(name: str, digits: str, **changes: object) -> ImageRecord:
+    return _plate_record(name, None).model_copy(
+        update={
+            "status": ReviewStatus.NEW,
+            "annotations": [],
+            "backend_digits": digits,
+            "backend_plate": Box(cx=0.5, cy=0.6, w=0.2, h=0.08),
+            **changes,
+        }
+    )
+
+
+def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_golden_or_typed(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    golden = _plate_record("g", "1871WA", golden=True)
+    records = [
+        *_typed(30),
+        golden,
+        *[_backend_read(f"same{k}", "3344") for k in range(5)],  # one truck passing again
+        _backend_read("other", "5566"),
+        _backend_read("like-golden", "1871"),
+        _backend_read("blurred", "7788", plate_unreadable=True),
+        _backend_read("typed-later", "9900", plate_text="9900AK"),
+    ]
+    _add(services, jpeg, records)
+    manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
+    kept = {item.id: item.text for item in manifest.of_split("verified")}
+    assert kept == {"same0": "3344", "same1": "3344", "same2": "3344", "other": "5566"}
+    assert manifest.counts["verified"] == 4
+    assert all((tmp_path / "ocr" / item.file).is_file() for item in manifest.of_split("verified"))
+
+
 def test_a_photo_that_reads_like_a_golden_plate_is_kept_out_of_pretraining(
     tmp_path: Path, jpeg: Callable[[int, int], bytes]
 ) -> None:
