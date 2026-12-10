@@ -71,3 +71,6 @@ The hub wrote shutter 500 and then 1000 and gain 25 then 10, and the camera read
 
 ## L45: "not set" on one side of a comparison must not hide a real change
 After L44 the hub skipped any setting that was unset on either side. Versions made before 1.5.0 have the new settings unset, so a save of "slowest shutter 100" was compared with an unset value, found no difference, and was refused as "Nothing changed" (422) on 10 Dec. My test used a camera whose first version already had the values, so it passed. When a new optional field is added, test a save on a camera whose old versions do not have it. The save check now fills unset fields from the last read of the camera.
+
+## L46: the "frames disagree" flag counted the smeared first frames as votes
+A truck drives in from far away, so the first half of a pass is small and blurred and reads wrongly, then the plate is sharp and every frame reads the same. On 10 Dec capture 1871 had 15 sharp frames all reading 1871 at 99%, and 15 smeared frames reading 14 different numbers, so 16 of 31 agreed and it was flagged. The flag now judges only the sharpest half of the frames when the pass has per-frame sharpness (gates from 1.4.0), and all frames otherwise. The same flag over all frames fired on half of the passes.

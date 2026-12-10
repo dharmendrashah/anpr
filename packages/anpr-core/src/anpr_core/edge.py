@@ -102,12 +102,27 @@ def look_reasons(event: EdgeEvent) -> list[str]:
         reasons.append("backend_not_found")
     if event.vehicle_area is not None and event.vehicle_area < SMALL_VEHICLE_AREA:
         reasons.append("small_vehicle")
-    if (
-        event.frames_seen >= MIN_FRAMES_TO_JUDGE
-        and event.agreeing_frames < event.frames_seen * FRAMES_AGREE_SHARE
-    ):
+    if _frames_disagree(event):
         reasons.append("frames_disagree")
     return reasons
+
+
+def _frames_disagree(event: EdgeEvent) -> bool:
+    """A far, smeared first half of the pass reads wrongly even when the sharp half is certain,
+    so with per-frame sharpness only the sharpest half is judged; without it, all frames."""
+    sharp = sorted(
+        (f for f in event.frames if f.sharpness is not None),
+        key=lambda f: f.sharpness or 0.0,
+        reverse=True,
+    )
+    if len(sharp) >= MIN_FRAMES_TO_JUDGE:
+        best = sharp[: max(MIN_FRAMES_TO_JUDGE, len(sharp) // 2)]
+        agreeing = sum(1 for f in best if f.digits == event.digits)
+        return agreeing < len(best) * FRAMES_AGREE_SHARE
+    return (
+        event.frames_seen >= MIN_FRAMES_TO_JUDGE
+        and event.agreeing_frames < event.frames_seen * FRAMES_AGREE_SHARE
+    )
 
 
 class FrameRead(BaseModel):

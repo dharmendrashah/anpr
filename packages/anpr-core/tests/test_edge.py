@@ -179,6 +179,21 @@ def test_the_frame_vote_is_only_judged_when_there_are_enough_frames() -> None:
     assert "frames_disagree" in _look(frames_seen=3, agreeing_frames=1)
 
 
+def test_a_smeared_start_of_the_pass_does_not_make_a_sharp_certain_read_disagree() -> None:
+    from anpr_core.edge import FrameRead
+
+    smeared = [
+        FrameRead(t_ms=i, digits=d, sharpness=0.3) for i, d in enumerate(["3811", "8133", "371"])
+    ]
+    sharp = [FrameRead(t_ms=10 + i, digits="1871", sharpness=2.0) for i in range(4)]
+    assert _look(frames_seen=7, agreeing_frames=4, frames=[*smeared, *sharp]) == []
+    wobbly = [
+        FrameRead(t_ms=i, digits=d, sharpness=2.0)
+        for i, d in enumerate(["1871", "1873", "3811", "1871"])
+    ]
+    assert "frames_disagree" in _look(frames_seen=4, agreeing_frames=2, frames=wobbly)
+
+
 @pytest.mark.parametrize("outcome", ["right", "corrected", "not_front", "unreadable"])
 def test_a_checked_capture_needs_nobody_whatever_it_showed(outcome: str) -> None:
     from anpr_core.edge import CaptureReview
