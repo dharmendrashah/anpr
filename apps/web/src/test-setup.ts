@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import { afterEach } from "vitest";
+import { clearCaches } from "./lib/cache";
+
+afterEach(clearCaches);
 
 // jsdom has no matchMedia, which the sidebar uses to tell phones from laptops.
 if (!window.matchMedia) {

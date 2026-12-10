@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { EventDetail } from "../api/types.gen";
@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CAPTURE_DEFAULTS, MIN_PLATE_PX, DECISIONS, BACKENDS, SORTS, VIEWS, WINDOWS, OUTCOME_LABEL, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
 import { formatMs, vehicleSteps, type Tone } from "../lib/edge";
 import { clock } from "../lib/time";
+import { details, preload, stableLink } from "../lib/cache";
 import { oneOf, useQueryState } from "../lib/urlState";
 import { cn } from "@/lib/utils";
 
@@ -48,28 +49,63 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
     sort: oneOf(raw.sort, SORTS, "newest"),
     hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
   };
-  const [event, setEvent] = useState<EventDetail | null | undefined>(undefined);
+  const query = toEventQuery(values);
+  const key = (id: string) => `${id}|${JSON.stringify(query)}`;
+  const fetchOne = useCallback(
+    async (id: string): Promise<EventDetail> => {
+      const found = await api.edgeEvent(id, query);
+      const kept = { ...found, image_url: stableLink(found.id, found.image_url) };
+      details.set(key(id), kept);
+      return kept;
+    },
+    // the query stands for every filter in the address
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, JSON.stringify(query)],
+  );
+  const cached = details.get(key(eventId)) as EventDetail | undefined;
+  // while the next capture loads, the one on screen stays, so the popup does not jump
+  const [event, setEvent] = useState<EventDetail | null | undefined>(cached);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
-  const filters = JSON.stringify(values);
   useEffect(() => {
-    setEvent(undefined);
-    api.edgeEvent(eventId, toEventQuery(values)).then(
+    const hit = details.get(key(eventId)) as EventDetail | undefined;
+    if (hit !== undefined) {
+      setEvent(hit);
+      setError(null);
+      return;
+    }
+    let current = true;
+    fetchOne(eventId).then(
       (found) => {
+        if (!current) return;
         setEvent(found);
         setError(null);
       },
       (e: unknown) => {
+        if (!current) return;
         setEvent(null);
         setError(e instanceof Error ? e.message : "something went wrong");
       },
     );
-    // `filters` stands for every filter in the address
+    return () => {
+      current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, eventId, filters]);
+  }, [eventId, fetchOne]);
 
-  const go = (id: string | null) => id && onOpen(id);
+  // the neighbours are fetched, and their pictures downloaded, while this one is looked at
+  useEffect(() => {
+    if (event == null || event.id !== eventId) return;
+    for (const id of [event.next_id, event.previous_id]) {
+      if (id === null || details.get(key(id)) !== undefined) continue;
+      void fetchOne(id).then((found) => preload(found.image_url), () => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event, eventId, fetchOne]);
+
+  const settled = event != null && event.id === eventId;
+  const go = (id: string | null) => id && settled && onOpen(id);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -80,12 +116,12 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event, onOpen]);
+  }, [event, onOpen, settled]);
 
   const checked = (saved: boolean) => {
+    details.clear(); // a check changes the lists the neighbours were found in
     if (!saved) {
-      setEvent(undefined);
-      api.edgeEvent(eventId, toEventQuery(values)).then(setEvent, () => setEvent(null));
+      fetchOne(eventId).then(setEvent, () => setEvent(null));
     } else if (event?.next_id) go(event.next_id);
     else onClose();
   };
@@ -106,7 +142,7 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
   const plate = plateOf(event);
   const steps = vehicleSteps(event);
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", !settled && "opacity-60")} aria-busy={!settled}>
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           {event.position !== null && <span className="tabular-nums">{event.position} of {event.of}</span>}

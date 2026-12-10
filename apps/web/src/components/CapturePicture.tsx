@@ -9,6 +9,7 @@ export function CapturePicture({ url, detections, alt }: { url: string | null; d
     return <div className="flex aspect-video items-center justify-center rounded-md bg-muted text-sm text-muted-foreground">Picture not received yet</div>;
   }
   return (
+    <div className="self-start">
     <div className="relative overflow-hidden rounded-md bg-muted">
       <img src={url} alt={alt} className="block w-full" />
       {detections.map((d, index) => (
@@ -26,6 +27,7 @@ export function CapturePicture({ url, detections, alt }: { url: string | null; d
           <span className="absolute -top-5 left-0 rounded bg-black/70 px-1 text-[10px] leading-4 text-white">{HUB_CLASSES[d.class_id] ?? "?"}</span>
         </div>
       ))}
+    </div>
     </div>
   );
 }

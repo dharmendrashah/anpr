@@ -192,5 +192,21 @@ describe("the same truck seen by two cameras", () => {
     expect(lastQuery(api)).toMatchObject({ dedupe: "1" });
     expect(screen.getByLabelText("Same truck")).toHaveValue("hide");
   });
+
+  it("keeps the same picture links when the list refreshes, so the browser does not download them again", async () => {
+    let n = 0;
+    const edgeEvents = vi.fn(async () => ({ items: [{ ...capture(), image_url: `https://signed.example/x.jpg?sig=${++n}` }], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0 } }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderAt("/captures", fakeApi({ edgeEvents }));
+      await vi.waitFor(() => expect(document.querySelector("img")).not.toBeNull());
+      const first = document.querySelector("img")?.getAttribute("src");
+      await vi.advanceTimersByTimeAsync(31000);
+      expect(edgeEvents).toHaveBeenCalledTimes(2);
+      expect(document.querySelector("img")?.getAttribute("src")).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 

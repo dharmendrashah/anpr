@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { BulkReviewResult, DeviceView, EventCounts, EventView, TrainingTally } from "../api/types.gen";
+import type { Api } from "../api/client";
 import { useApi } from "../ApiContext";
 import { CaptureDialog } from "./CaptureView";
 import { Filter } from "../components/Filter";
@@ -29,6 +30,7 @@ import {
   reasonText,
   toEventQuery,
 } from "../lib/captures";
+import { pages, stableLink } from "../lib/cache";
 import { ago, clock } from "../lib/time";
 import { oneOf, toQueryString, useQueryState, wholeNumber } from "../lib/urlState";
 
@@ -37,6 +39,9 @@ const REFRESH_MS = 30000;
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
+
+type Loaded = Awaited<ReturnType<Api["edgeEvents"]>>;
+const REVALIDATE_MS = 30000; // a page seen this recently is shown as it is, not fetched again
 
 const EMPTY_COUNTS: EventCounts = { all: 0, needs_look: 0, checked: 0, wrong: 0 };
 
@@ -77,9 +82,18 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const queryKey = JSON.stringify([values, page, fixedDevice]);
   const load = useCallback(
     async (quiet: boolean) => {
-      if (!quiet) setLoading(true);
+      const seen = pages.get(queryKey) as Loaded | undefined;
+      if (seen !== undefined && !quiet) {
+        setItems(seen.items);
+        setTotal(seen.total);
+        setCounts(seen.counts);
+        setLoading(false);
+        if ((pages.age(queryKey) ?? Infinity) < REVALIDATE_MS) return;
+      } else if (!quiet) setLoading(true);
       try {
-        const result = await api.edgeEvents({ ...toEventQuery(values, fixedDevice), limit: PAGE_SIZE, offset: page * PAGE_SIZE });
+        const fetched = await api.edgeEvents({ ...toEventQuery(values, fixedDevice), limit: PAGE_SIZE, offset: page * PAGE_SIZE });
+        const result = { ...fetched, items: fetched.items.map((e) => ({ ...e, image_url: stableLink(e.id, e.image_url) })) };
+        pages.set(queryKey, result);
         setItems(result.items);
         setTotal(result.total);
         setCounts(result.counts);
@@ -129,6 +143,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
     try {
       setOutcome(await api.bulkReview({ ids: [first, ...rest], action }));
       setPicked(new Set());
+      pages.clear();
       await load(true);
     } catch (e) {
       setError(message(e));
@@ -149,6 +164,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   );
   const closePopup = useCallback(() => {
     setOpen("");
+    pages.clear();
     void load(true);
   }, [setOpen, load]);
 

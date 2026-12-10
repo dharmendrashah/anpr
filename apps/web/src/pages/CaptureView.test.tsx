@@ -97,6 +97,51 @@ describe("capture popup", () => {
   });
 });
 
+describe("moving between captures", () => {
+  const order = ["evt-1", "evt-2", "evt-3"];
+  const edgeEvent = () =>
+    vi.fn(async (id: string) => {
+      const at = order.indexOf(id);
+      return detail(id, { previous_id: order[at - 1] ?? null, next_id: order[at + 1] ?? null, position: at + 1 });
+    });
+
+  it("fetches the neighbours ahead, so next and back do not ask the hub again", async () => {
+    const api = fakeApi({ edgeEvent: edgeEvent() });
+    renderAt("/captures?open=evt-2", api);
+    await screen.findByText("2 of 3");
+    await vi.waitFor(() => expect(api.edgeEvent).toHaveBeenCalledTimes(3));
+    await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
+    await screen.findByText("3 of 3");
+    await userEvent.click(screen.getByRole("button", { name: "Previous capture" }));
+    await screen.findByText("2 of 3");
+    expect(api.edgeEvent).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the picture on screen while the next one loads", async () => {
+    let release: () => void = () => undefined;
+    const slow = vi.fn(async (id: string) => {
+      if (id === "evt-3") await new Promise<void>((resolve) => (release = resolve));
+      const at = order.indexOf(id);
+      return detail(id, { previous_id: order[at - 1] ?? null, next_id: order[at + 1] ?? null, position: at + 1 });
+    });
+    renderAt("/captures?open=evt-2", fakeApi({ edgeEvent: slow }));
+    await screen.findByText("2 of 3");
+    await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    release();
+    await screen.findByText("3 of 3");
+  });
+
+  it("draws the boxes on the picture itself, not on the space around it", async () => {
+    renderAt("/captures?open=evt-1");
+    const popup = within(await screen.findByRole("dialog"));
+    await popup.findByText("56880");
+    const picture = popup.getByRole("img", { name: "Vehicle at WB01 in" });
+    for (const box of popup.getAllByTestId("detection-box")) expect(box.parentElement).toBe(picture.parentElement);
+    expect(picture.parentElement?.parentElement).toHaveClass("self-start");
+  });
+});
+
 describe("checking a capture", () => {
   const open = async (api = fakeApi({ reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) }), url = "/captures?open=evt-1") => {
     const view = renderAt(url, api);
