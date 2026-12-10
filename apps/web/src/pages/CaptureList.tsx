@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link } from "react-router";
 import type { BulkReviewResult, DeviceView, EventCounts, EventView, TrainingTally } from "../api/types.gen";
 import { useApi } from "../ApiContext";
+import { CaptureDialog } from "./CaptureView";
 import { Filter } from "../components/Filter";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -41,8 +42,6 @@ const EMPTY_COUNTS: EventCounts = { all: 0, needs_look: 0, checked: 0, wrong: 0 
 
 export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const api = useApi();
-  const navigate = useNavigate();
-  const { search } = useLocation();
   const [raw, setQuery] = useQueryState(CAPTURE_DEFAULTS, { resetsPage: "page" });
   const values = {
     ...raw,
@@ -139,10 +138,19 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   };
 
   const cameras = [...new Set(devices.filter((d) => !device || d.id === device).flatMap((d) => Object.keys(d.camera_status)))].sort();
-  const linkSearch = toQueryString({ ...values, gate: device, page: String(page) }, CAPTURE_DEFAULTS);
+  const searchFor = (id: string) => toQueryString({ ...values, gate: device, page: String(page), open: id }, CAPTURE_DEFAULTS);
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const last = Math.min(total, page * PAGE_SIZE + items.length);
-  const open = (id: string) => navigate(`/captures/${encodeURIComponent(id)}${linkSearch}`);
+  // the popup keeps the page of the list that is behind it, and moving inside it replaces history
+  const openId = raw.open;
+  const setOpen = useCallback(
+    (id: string) => setQuery({ open: id, page: raw.page }, { replace: openId !== "" && id !== "" }),
+    [setQuery, raw.page, openId],
+  );
+  const closePopup = useCallback(() => {
+    setOpen("");
+    void load(true);
+  }, [setOpen, load]);
 
   return (
     <div className="space-y-4">
@@ -242,7 +250,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
                     </TableCell>
                   </TableRow>
                 ))
-              : items.map((event) => <Row key={event.id} event={event} onOpen={open} linkSearch={linkSearch} picked={picked.has(event.id)} onToggle={toggle} />)}
+              : items.map((event) => <Row key={event.id} event={event} onOpen={setOpen} searchFor={searchFor} picked={picked.has(event.id)} onToggle={toggle} />)}
             {!loading && items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
@@ -265,6 +273,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           </Button>
         </div>
       </div>
+      <CaptureDialog openId={openId} onOpen={setOpen} onClose={closePopup} />
     </div>
   );
 }
@@ -276,7 +285,7 @@ function Empty({ view }: { view: string }) {
   return <>No captures match. Widen the time, or check that the gates are online.</>;
 }
 
-function Row({ event, onOpen, linkSearch, picked, onToggle }: { event: EventView; onOpen: (id: string) => void; linkSearch: string; picked: boolean; onToggle: (id: string) => void }) {
+function Row({ event, onOpen, searchFor, picked, onToggle }: { event: EventView; onOpen: (id: string) => void; searchFor: (id: string) => string; picked: boolean; onToggle: (id: string) => void }) {
   const plate = plateOf(event);
   return (
     <TableRow className="cursor-pointer" onClick={() => onOpen(event.id)}>
@@ -291,7 +300,7 @@ function Row({ event, onOpen, linkSearch, picked, onToggle }: { event: EventView
         )}
       </TableCell>
       <TableCell>
-        <Link to={`/captures/${encodeURIComponent(event.id)}${linkSearch}`} onClick={(e) => e.stopPropagation()} className="font-mono text-base font-semibold hover:underline focus-visible:outline-2">
+        <Link to={searchFor(event.id) || "?"} onClick={(e) => e.stopPropagation()} className="font-mono text-base font-semibold hover:underline focus-visible:outline-2">
           {plate ?? "No plate"}
         </Link>
         {event.ocr_confidence !== null && <span className="ml-2 text-xs text-muted-foreground">{percent(event.ocr_confidence)} sure</span>}

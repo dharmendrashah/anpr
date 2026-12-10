@@ -99,7 +99,7 @@ export function CaptureVideo() {
   }, [api, event?.device_id, reload]);
 
   const { plan, error: planError } = usePlan(event?.device_id ?? "", event?.camera_id ?? "", event?.captured_at ?? "", values.nudge);
-  const back = `/captures/${encodeURIComponent(eventId)}`;
+  const back = `/captures?open=${encodeURIComponent(eventId)}`;
 
   if (event === undefined) return <Skeleton className="h-96 w-full" />;
   if (event === null) {

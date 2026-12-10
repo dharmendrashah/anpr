@@ -28,6 +28,7 @@ export const CAPTURE_DEFAULTS = {
   sort: "newest",
   twins: "",
   page: "0",
+  open: "", // the capture shown in the popup
 };
 export type CaptureQuery = typeof CAPTURE_DEFAULTS;
 

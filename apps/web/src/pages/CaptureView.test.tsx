@@ -3,19 +3,22 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { detail, fakeApi, renderAt } from "../test-utils";
 
-describe("capture page", () => {
+const plateIn = async () => within(await screen.findByRole("dialog")).findByText("56880");
+
+describe("capture popup", () => {
   it("shows the picture with its boxes, the read and why it is here", async () => {
-    renderAt("/captures/evt-1");
-    expect(await screen.findByText("56880")).toBeInTheDocument();
+    renderAt("/captures?open=evt-1");
+    expect(await plateIn()).toBeInTheDocument();
     expect(screen.getAllByTestId("detection-box")).toHaveLength(2);
-    expect(screen.getByText("Unsure read")).toBeInTheDocument();
-    expect(screen.getByText("Frames disagree")).toBeInTheDocument();
+    const popup = within(screen.getByRole("dialog"));
+    expect(popup.getByText("Unsure read")).toBeInTheDocument();
+    expect(popup.getByText("Frames disagree")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Vehicle at WB01 in" })).toHaveAttribute("src", "https://signed.example/x.jpg");
   });
 
   it("lists each step in a table with what it found and how long it took", async () => {
-    renderAt("/captures/evt-1");
-    await screen.findByText("56880");
+    renderAt("/captures?open=evt-1");
+    await plateIn();
     expect(within(screen.getByTestId("step-vehicle")).getByText("72 ms")).toBeInTheDocument();
     expect(within(screen.getByTestId("step-ocr")).getByText(/56880 · 43% sure · 2 of 16 frames agree · held for review/)).toBeInTheDocument();
     expect(within(screen.getByTestId("step-backend")).getByText("not asked: the read was held")).toBeInTheDocument();
@@ -23,23 +26,23 @@ describe("capture page", () => {
   });
 
   it("says which camera settings version took the picture and how wide the plate was", async () => {
-    renderAt("/captures/evt-1");
+    renderAt("/captures?open=evt-1");
     expect(await screen.findByText(/Camera settings v1\. The plate was 112 px wide\./)).toBeInTheDocument();
   });
 
   it("asks the hub for this capture with the filters from the address, so it can find its neighbours", async () => {
-    const { api } = renderAt("/captures/evt-1?view=all&gate=gate-01&sort=oldest");
-    await screen.findByText("56880");
+    const { api } = renderAt("/captures?open=evt-1&view=all&gate=gate-01&sort=oldest");
+    await plateIn();
     expect(api.edgeEvent).toHaveBeenCalledWith("evt-1", expect.objectContaining({ view: "all", device: "gate-01", sort: "oldest" }));
   });
 
   it("moves to the next capture and keeps the filters in the address", async () => {
-    renderAt("/captures/evt-1?view=all&camera=cam-1");
-    await screen.findByText("56880");
+    renderAt("/captures?open=evt-1&view=all&camera=cam-1");
+    await plateIn();
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous capture" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-2?view=all&camera=cam-1");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-2&view=all&camera=cam-1");
   });
 
   it("moves with the arrow keys", async () => {
@@ -48,54 +51,56 @@ describe("capture page", () => {
       const at = order.indexOf(id);
       return detail(id, { previous_id: order[at - 1] ?? null, next_id: order[at + 1] ?? null, position: at + 1 });
     });
-    renderAt("/captures/evt-2", fakeApi({ edgeEvent }));
+    renderAt("/captures?open=evt-2", fakeApi({ edgeEvent }));
     await screen.findByText("2 of 3");
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-3");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-3");
     await screen.findByText("3 of 3");
     await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-3"); // the last one: nowhere to go
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-3"); // the last one: nowhere to go
     await userEvent.keyboard("{ArrowLeft}");
     await screen.findByText("2 of 3");
     await userEvent.keyboard("{ArrowLeft}");
     await screen.findByText("1 of 3");
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-1");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-1");
   });
 
-  it("goes back to the list with the same filters", async () => {
-    renderAt("/captures/evt-1?view=all&camera=cam-1");
-    await screen.findByText("56880");
-    await userEvent.click(screen.getByRole("link", { name: /Captures/ }));
+  it("closes back to the list with the same filters", async () => {
+    renderAt("/captures?open=evt-1&view=all&camera=cam-1");
+    await plateIn();
+    await userEvent.keyboard("{Escape}");
     expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all&camera=cam-1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("opens a capture that is not in the list, without a place in it", async () => {
-    renderAt("/captures/evt-9", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-9", { position: null, previous_id: null, next_id: null })) }));
-    expect(await screen.findByText("56880")).toBeInTheDocument();
+    renderAt("/captures?open=evt-9", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-9", { position: null, previous_id: null, next_id: null })) }));
+    expect(await plateIn()).toBeInTheDocument();
     expect(screen.queryByText(/ of 3/)).not.toBeInTheDocument();
   });
 
   it("says plainly when the capture does not exist, and links back", async () => {
-    renderAt("/captures/ghost", fakeApi({ edgeEvent: vi.fn(async () => Promise.reject(new Error("unknown capture 'ghost'"))) }));
+    renderAt("/captures?open=ghost", fakeApi({ edgeEvent: vi.fn(async () => Promise.reject(new Error("unknown capture 'ghost'"))) }));
     expect(await screen.findByText("unknown capture 'ghost'")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to the captures" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the captures" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows what a person decided when the capture was already checked", async () => {
-    renderAt("/captures/evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, image_id: null } })) }));
+    renderAt("/captures?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, image_id: null } })) }));
     expect(await screen.findByText("Not a front")).toBeInTheDocument();
   });
 
   it("says the picture has not arrived when it has not", async () => {
-    renderAt("/captures/evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { image_url: null })) }));
+    renderAt("/captures?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { image_url: null })) }));
     expect(await screen.findByText("Picture not received yet")).toBeInTheDocument();
   });
 });
 
 describe("checking a capture", () => {
-  const open = async (api = fakeApi({ reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) }), url = "/captures/evt-1") => {
+  const open = async (api = fakeApi({ reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) }), url = "/captures?open=evt-1") => {
     const view = renderAt(url, api);
-    await screen.findByText("56880");
+    await plateIn();
     await userEvent.click(screen.getByRole("button", { name: "Check this capture" }));
     return view;
   };
@@ -112,9 +117,9 @@ describe("checking a capture", () => {
   });
 
   it("goes to the next capture, keeping the filters, after saving", async () => {
-    await open(undefined, "/captures/evt-1?view=all");
+    await open(undefined, "/captures?open=evt-1&view=all");
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
-    await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-2?view=all"));
+    await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-2&view=all"));
   });
 
   it("sends the typed plate, tidied", async () => {
@@ -158,7 +163,7 @@ describe("checking a capture", () => {
     await open(fakeApi({ reviewCapture: vi.fn(async () => { throw new Error("the picture has not arrived yet"); }) }));
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
     expect(await screen.findByText("the picture has not arrived yet")).toBeInTheDocument();
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-1");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-1");
     expect(screen.getByRole("button", { name: /Save and next/ })).toBeEnabled();
   });
 

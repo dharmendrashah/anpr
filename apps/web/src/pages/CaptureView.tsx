@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link } from "react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { EventDetail } from "../api/types.gen";
 import { useApi } from "../ApiContext";
@@ -8,6 +8,7 @@ import { CapturePicture } from "../components/CapturePicture";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CAPTURE_DEFAULTS, MIN_PLATE_PX, DECISIONS, BACKENDS, SORTS, VIEWS, WINDOWS, OUTCOME_LABEL, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
@@ -23,11 +24,21 @@ const TONE_TEXT: Record<Tone, string> = {
   none: "text-muted-foreground",
 };
 
-export function CaptureView() {
+/** The popup over the capture list. Its address is `?open=<capture id>` plus the list's filters. */
+export function CaptureDialog({ openId, onOpen, onClose }: { openId: string; onOpen: (id: string) => void; onClose: () => void }) {
+  return (
+    <Dialog open={openId !== ""} onOpenChange={(now) => !now && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">Capture</DialogTitle>
+        <DialogDescription className="sr-only">The picture, what the gate found, and the check.</DialogDescription>
+        {openId !== "" && <CaptureDetail eventId={openId} onOpen={onOpen} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: (id: string) => void; onClose: () => void }) {
   const api = useApi();
-  const navigate = useNavigate();
-  const { search } = useLocation();
-  const { eventId = "" } = useParams();
   const [raw] = useQueryState(CAPTURE_DEFAULTS);
   const values = {
     ...raw,
@@ -58,7 +69,7 @@ export function CaptureView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, eventId, filters]);
 
-  const go = (id: string | null) => id && navigate(`/captures/${encodeURIComponent(id)}${search}`);
+  const go = (id: string | null) => id && onOpen(id);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -69,15 +80,14 @@ export function CaptureView() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event, search]);
+  }, [event, onOpen]);
 
-  const back = `/captures${search}`;
   const checked = (saved: boolean) => {
     if (!saved) {
       setEvent(undefined);
       api.edgeEvent(eventId, toEventQuery(values)).then(setEvent, () => setEvent(null));
     } else if (event?.next_id) go(event.next_id);
-    else navigate(back);
+    else onClose();
   };
   if (event === undefined) return <Skeleton className="h-96 w-full" />;
   if (event === null) {
@@ -86,9 +96,9 @@ export function CaptureView() {
         <Alert variant="destructive">
           <AlertDescription>{error ?? "This capture was not found."}</AlertDescription>
         </Alert>
-        <Link to={back} className="text-sm underline">
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Back to the captures
-        </Link>
+        </Button>
       </div>
     );
   }
@@ -98,14 +108,10 @@ export function CaptureView() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="ghost" size="sm">
-          <Link to={back}>
-            <ArrowLeft />
-            Captures
-          </Link>
-        </Button>
-        <div className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           {event.position !== null && <span className="tabular-nums">{event.position} of {event.of}</span>}
+        </div>
+        <div className="ml-auto mr-8 flex items-center gap-2 text-sm text-muted-foreground">
           <Button type="button" size="sm" variant="outline" disabled={!event.previous_id} onClick={() => go(event.previous_id)} aria-label="Previous capture">
             <ArrowLeft />
           </Button>

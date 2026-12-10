@@ -67,9 +67,15 @@ describe("App", () => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Not found");
     });
 
-    it("opens a deep link straight on the capture, with its filters", async () => {
+    it("opens a link to a capture as a popup over the list, keeping its filters", async () => {
+      at("/captures?open=evt-1&view=all");
+      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Captures");
+      expect(await screen.findByText("unknown capture 'evt-1'")).toBeInTheDocument();
+    });
+
+    it("sends an old capture link to the popup", async () => {
       at("/captures/evt-1?view=all");
-      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Capture");
+      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Captures");
       expect(await screen.findByText("unknown capture 'evt-1'")).toBeInTheDocument();
     });
   });

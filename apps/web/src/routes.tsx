@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { Camera, ClipboardCheck, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, type LucideIcon } from "lucide-react";
-import { matchPath, useNavigate } from "react-router";
+import { Navigate, matchPath, useLocation, useNavigate, useParams } from "react-router";
 import { CameraPage } from "./pages/CameraPage";
 import { Cameras } from "./pages/Cameras";
 import { CaptureList } from "./pages/CaptureList";
-import { CaptureView } from "./pages/CaptureView";
 import { Fleet } from "./pages/Fleet";
 import { GateDetail } from "./pages/GateDetail";
 import { NewGate } from "./pages/NewGate";
@@ -34,10 +33,19 @@ function OverviewPage() {
   return <Overview onGoToReview={() => navigate("/review")} />;
 }
 
+/** Old links to one capture open the popup over the list. */
+function CaptureLink() {
+  const { eventId = "" } = useParams();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set("open", eventId);
+  return <Navigate to={`/captures?${params}`} replace />;
+}
+
 export const ROUTES: AppRoute[] = [
   { path: "/overview", title: "Overview", element: <OverviewPage />, nav: { label: "Overview", to: "/overview", icon: LayoutDashboard, group: "Work" } },
   { path: "/captures", title: "Captures", element: <CaptureList />, nav: { label: "Captures", to: "/captures", icon: Images, group: "Work" } },
-  { path: "/captures/:eventId", title: "Capture", element: <CaptureView /> },
+  { path: "/captures/:eventId", title: "Capture", element: <CaptureLink /> },
   { path: "/captures/:eventId/video", title: "Capture video", element: <CaptureVideo /> },
   { path: "/watch/:gate/:camera", title: "Watch video", element: <Watch /> },
   { path: "/gates", title: "Gates", element: <Fleet />, nav: { label: "Gates", to: "/gates", icon: RadioTower, group: "Work" } },

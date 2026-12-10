@@ -68,7 +68,7 @@ describe("capture table", () => {
   it("opens a capture with the filters carried along, so next and previous follow this list", async () => {
     renderAt("/captures?view=all&camera=cam-1");
     await userEvent.click(await screen.findByRole("link", { name: "56880" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/captures/evt-1?view=all&camera=cam-1");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all&camera=cam-1&open=evt-1");
   });
 
   it("pages through the list and says where it is", async () => {
