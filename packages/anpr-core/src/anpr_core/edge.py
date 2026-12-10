@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from anpr_core.labels import Annotation
+from anpr_core.site import Site
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # Anchored: a pydantic `pattern` matches anywhere in the text, so without ^ and $ "../x" would pass.
@@ -160,6 +161,7 @@ class EdgeDevice(BaseModel):
     queue_depth: int | None = None  # events waiting on the device to be sent
     camera_status: dict[str, str] = Field(default_factory=dict)  # camera id -> "ok" or a problem
     video: dict[str, VideoSource] = Field(default_factory=dict)  # camera id -> its recordings
+    site: Site | None = None  # the gate's time zone and place
 
     def is_online(self, now: str) -> bool:
         if self.last_seen_at is None:

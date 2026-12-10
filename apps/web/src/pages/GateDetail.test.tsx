@@ -85,6 +85,32 @@ describe("gate page", () => {
       expect(updateDevice).toHaveBeenCalledWith("gate-01", { video: { "cam-1": { folder: "wb02/172.19.22.16", nudge_seconds: 12 } } });
     });
 
+    it("saves the time zone and place, and shows today's sun times", async () => {
+      const updateDevice = vi.fn(async () => device());
+      const withSite = device("gate-01", {
+        site: { timezone: "Asia/Muscat", latitude: 24.35, longitude: 56.71 },
+        site_today: { now: "14:03", sunrise: "06:42", sunset: "17:25" },
+      });
+      renderAt("/gates/gate-01/settings", fakeApi({ updateDevice, edgeDevices: vi.fn(async () => ({ items: [withSite] })) }));
+      expect(await screen.findByText("Sunrise 06:42, sunset 17:25, gate time now 14:03")).toBeInTheDocument();
+      const latitude = screen.getByLabelText("Latitude");
+      await userEvent.clear(latitude);
+      await userEvent.type(latitude, "24.4");
+      await userEvent.click(screen.getByRole("button", { name: "Save time zone and place" }));
+      expect(updateDevice).toHaveBeenCalledWith("gate-01", { site: { timezone: "Asia/Muscat", latitude: 24.4, longitude: 56.71 } });
+    });
+
+    it("sends the zone with no place when none is given, and shows the hub's reason when it refuses", async () => {
+      const updateDevice = vi.fn(async () => {
+        throw new Error("'Mars/Olympus' is not a time zone name");
+      });
+      renderAt("/gates/gate-01/settings", fakeApi({ updateDevice }));
+      await userEvent.type(await screen.findByLabelText("Time zone"), "Mars/Olympus");
+      await userEvent.click(screen.getByRole("button", { name: "Save time zone and place" }));
+      expect(updateDevice).toHaveBeenCalledWith("gate-01", { site: { timezone: "Mars/Olympus", latitude: null, longitude: null } });
+      expect(await screen.findByText(/is not a time zone name/)).toBeInTheDocument();
+    });
+
     it("renames the gate", async () => {
       const updateDevice = vi.fn(async () => device());
       renderAt("/gates/gate-01/settings", fakeApi({ updateDevice }));

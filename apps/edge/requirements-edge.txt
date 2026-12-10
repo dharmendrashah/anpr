@@ -6,6 +6,7 @@ pillow>=10.3.0
 pydantic>=2.7,<3
 pyyaml>=6.0
 requests>=2.31.0
+tzdata>=2024.1
 
 # ultralytics runtime dependencies, listed because ultralytics is installed with --no-deps.
 psutil>=5.8.0

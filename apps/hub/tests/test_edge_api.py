@@ -694,3 +694,41 @@ def test_a_capture_outside_the_list_has_no_place_in_it_but_still_opens(world: Wo
 def test_a_bad_filter_on_one_capture_is_refused_like_on_the_list(world: World) -> None:
     _mix(world)
     assert world.call("GET", "/api/edge/events/ok", query={"view": "nonsense"}).status == 422
+
+
+def test_a_gate_keeps_its_time_zone_and_place_and_shows_today_s_sun_times(world: World) -> None:
+    _register(world)
+    site = {"timezone": "Asia/Muscat", "latitude": 24.35, "longitude": 56.71}
+    put = world.call("PUT", "/api/edge/devices/gate-01", {"site": site})
+    assert put.status == 200, put.body
+    shown: Any = put.body
+    assert shown["site"] == site
+    today = shown["site_today"]
+    assert today["sunrise"]
+    assert today["sunset"]
+    assert today["now"]
+    listing: Any = world.call("GET", "/api/edge/devices").body
+    assert listing["items"][0]["site"] == site
+
+
+def test_a_gate_with_only_a_zone_shows_its_time_and_no_sun_times(world: World) -> None:
+    _register(world)
+    put = world.call("PUT", "/api/edge/devices/gate-01", {"site": {"timezone": "Asia/Muscat"}})
+    assert put.status == 200
+    shown: Any = put.body
+    assert shown["site_today"]["sunrise"] is None
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        {"timezone": "Mars/Olympus"},
+        {"timezone": "Asia/Muscat", "latitude": 24.0},
+        {"timezone": "Asia/Muscat", "latitude": 99.0, "longitude": 0.0},
+    ],
+)
+def test_a_bad_site_is_refused_and_nothing_changes(world: World, site: dict[str, Any]) -> None:
+    _register(world)
+    assert world.call("PUT", "/api/edge/devices/gate-01", {"site": site}).status == 422
+    listing: Any = world.call("GET", "/api/edge/devices").body
+    assert listing["items"][0]["site"] is None

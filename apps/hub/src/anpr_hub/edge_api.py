@@ -49,6 +49,7 @@ from anpr_core.ports import (
 )
 from anpr_core.records import ImageRecord, ReviewStatus, group_key, image_id_for, normalize_plate
 from anpr_core.releases import current_release
+from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -118,6 +119,7 @@ class DeviceUpdate(BaseModel):
     gate: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, max_length=120)
     video: dict[str, VideoSource] | None = None  # the whole map: camera id -> its recordings
+    site: Site | None = None
 
 
 class DeviceEnable(BaseModel):
@@ -144,6 +146,8 @@ class DeviceView(BaseModel):
     queue_depth: int | None
     camera_status: dict[str, str]
     video: dict[str, VideoSource]
+    site: Site | None
+    site_today: SiteToday | None  # lets a person check the zone and place
 
 
 class DeviceCreated(BaseModel):
@@ -552,6 +556,10 @@ class EdgeService:
             queue_depth=device.queue_depth,
             camera_status=device.camera_status,
             video=device.video,
+            site=device.site,
+            site_today=None
+            if device.site is None
+            else site_today(device.site, parse_time(self.clock())),
         )
 
     def _up_to_date(self, device: EdgeDevice) -> bool | None:
@@ -601,7 +609,7 @@ class EdgeService:
             if getattr(body, name) is not None
         }
         if not changes:
-            raise HttpError(422, "give a gate, a name or a video folder to change")
+            raise HttpError(422, "give a gate, a name, a video folder or a site to change")
         if len(changes.get("video", {})) > MAX_LABELS:
             raise HttpError(422, f"at most {MAX_LABELS} cameras")
         device = self._device_or_404(device_id).model_copy(update=changes)

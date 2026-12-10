@@ -185,12 +185,36 @@ export interface DeviceView {
   online: boolean;
   queue_depth: number | null;
   release_version: string | null;
+  site: Site | null;
+  site_today: SiteToday | null;
   software_version: string | null;
   up_to_date: boolean | null;
   update_status: string | null;
   video: {
     [k: string]: VideoSource;
   };
+}
+/**
+ * A gate's time zone and, when sun times are needed, its place.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Site".
+ */
+export interface Site {
+  latitude: number | null;
+  longitude: number | null;
+  timezone: string;
+}
+/**
+ * What the settings page shows so a person can check the zone and the place.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "SiteToday".
+ */
+export interface SiteToday {
+  now: string;
+  sunrise: string | null;
+  sunset: string | null;
 }
 /**
  * Where one camera's recordings are kept, and how far its recorder clock is off ours.
@@ -225,6 +249,7 @@ export interface DevicePage {
 export interface DeviceUpdate {
   gate?: string | null;
   name?: string | null;
+  site?: Site | null;
   video?: {
     [k: string]: VideoSource;
   } | null;

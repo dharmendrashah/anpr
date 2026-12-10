@@ -3,7 +3,7 @@ name = "anpr-core"
 version = "0.1.0"
 description = "Pure domain rules for the ANPR training hub: labels, splits, triage, promotion gate."
 requires-python = ">=3.10"
-dependencies = ["pydantic>=2.7,<3"]
+dependencies = ["pydantic>=2.7,<3", "tzdata>=2024.1"]
 
 [build-system]
 requires = ["hatchling>=1.25"]

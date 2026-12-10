@@ -528,6 +528,17 @@
           ],
           "default": null
         },
+        "site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Site"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "video": {
           "anyOf": [
             {
@@ -608,6 +619,26 @@
             }
           ]
         },
+        "site": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Site"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "site_today": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SiteToday"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "software_version": {
           "anyOf": [
             {
@@ -657,6 +688,8 @@
         "online",
         "queue_depth",
         "release_version",
+        "site",
+        "site_today",
         "software_version",
         "up_to_date",
         "update_status",
@@ -2198,6 +2231,83 @@
         "unusable"
       ],
       "type": "string"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "description": "A gate's time zone and, when sun times are needed, its place.",
+      "properties": {
+        "latitude": {
+          "anyOf": [
+            {
+              "maximum": 90.0,
+              "minimum": -90.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "longitude": {
+          "anyOf": [
+            {
+              "maximum": 180.0,
+              "minimum": -180.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timezone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude",
+        "timezone"
+      ],
+      "type": "object"
+    },
+    "SiteToday": {
+      "description": "What the settings page shows so a person can check the zone and the place.",
+      "properties": {
+        "now": {
+          "type": "string"
+        },
+        "sunrise": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sunset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "now",
+        "sunrise",
+        "sunset"
+      ],
+      "type": "object"
     },
     "Skipped": {
       "properties": {

@@ -9,7 +9,7 @@ import { ROUTES } from "./routes";
 export const device = (id = "gate-01", over: Partial<DeviceView> = {}): DeviceView => ({
   id, name: "", gate: "WB01 in", enabled: true, online: true, created_at: "2026-12-01T00:00:00Z", last_seen_at: "2026-12-09T10:00:00Z",
   software_version: "1.0.1", release_version: "1.2.0", update_status: null, up_to_date: true,
-  models: { plate: "plate-3fe877059f" }, queue_depth: 0, camera_status: { "cam-1": "ok" }, video: {}, ...over,
+  models: { plate: "plate-3fe877059f" }, queue_depth: 0, camera_status: { "cam-1": "ok" }, video: {}, site: null, site_today: null, ...over,
 });
 
 export const stats = (id = "gate-01", over: Partial<DeviceStats> = {}): DeviceStats => ({
