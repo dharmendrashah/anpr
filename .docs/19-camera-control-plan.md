@@ -255,3 +255,12 @@ Still open: nothing.
 - The gate polls every 5 seconds (plain poll, no long poll). A save reaches the camera in about 5 seconds; there is one small request per 5 seconds per gate. A long poll can be added later if the load matters.
 - Settings versions, schedules (clock, sunrise, sunset with offset, pause, 60 s retries for 10 minutes), the Cameras and camera pages, the version on every capture, `plate_width_px` and the Performance by-version table are built (gate software 1.2.0).
 - `anpr-camera probe --from-config` reads the cameras of a gate with the logins already in its configuration (no password typed). It is read-only and prints the raw IR, light mode, scene, white balance and defog answers, to decide whether those settings join the tool.
+
+## IR lamp and defog (read on wb1-right, 10 Dec; not written yet)
+
+- `GET /LAPI/V1.0/Channels/0/Image/LampCtrl` (no trailing slash) returns `Enabled` 1, `Type` 2, `Mode` 0, `NearLevel`, `MiddleLevel`, `FarLevel`, `SuperFarLevel` all 0, `LaserAngle` 50. With a trailing slash it answers "Common Error". The LAPI guide says the levels count only in the manual control modes. `Mode` 0 is probably "Global Mode" (the camera page lists Global, Overexposure Restrain, Road, Park, Custom Level, Custom Level Always On); the other numbers are not known yet.
+- `GET /LAPI/V1.0/Channels/0/Image/Illumination` returns `{"Value": 40}`: the scene brightness, read only. Could be logged with each capture.
+- `GET /LAPI/V1.0/Channel/0/Image/Defog` (and `Channels/0`) returns `Mode` 0, `Level` 5. The Uniview SDK documents defog mode as 0 On, 1 Off; the camera page offers Automatic, On, Off. Levels 6 to 9 are optical defog (black and white in fog), so 5 is the top of the normal range.
+- wb1-right already has Day/Night Mode 0 (automatic). wb2-left showed Day on its page.
+- To decode the numbers, set the option on the camera page, then run `anpr-camera probe --from-config --path <path>`, one option at a time.
+
