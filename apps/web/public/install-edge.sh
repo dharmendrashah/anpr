@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # Stamped by the release process; a test keeps it equal to the software version.
-DEFAULT_VERSION="1.1.0"
+DEFAULT_VERSION="1.2.0"
 DEFAULT_HUB_URL="https://anpr-hub-fjpq6txaga-el.a.run.app"
 IMAGE_REPO="ghcr.io/dharmendrashah/anpr-edge"
 

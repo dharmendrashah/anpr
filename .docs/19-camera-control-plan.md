@@ -249,3 +249,8 @@ Decided by the user:
 
 Still open: nothing.
 
+
+## Built differently from the plan
+- The gate polls every 5 seconds (plain poll, no long poll). A save reaches the camera in about 5 seconds; there is one small request per 5 seconds per gate. A long poll can be added later if the load matters.
+- Settings versions, schedules (clock, sunrise, sunset with offset, pause, 60 s retries for 10 minutes), the Cameras and camera pages, the version on every capture, `plate_width_px` and the Performance by-version table are built (gate software 1.2.0).
+- `anpr-camera probe --from-config` reads the cameras of a gate with the logins already in its configuration (no password typed). It is read-only and prints the raw IR, light mode, scene, white balance and defog answers, to decide whether those settings join the tool.

@@ -34,6 +34,16 @@ TIMEOUT_SECONDS = 10.0
 EXPOSURE = "/LAPI/V1.0/Channels/0/Image/Advanced/Exposure"
 ENHANCE = "/LAPI/V1.0/Channels/0/Image/Enhance"
 VIDEO = "/LAPI/V1.0/Channel/0/Media/VideoEncode"
+# Read-only look at settings that may join the tool later: infrared lamp, light mode, scenes.
+PROBE = (
+    "/LAPI/V1.0/Channels/0/Image/ExternalLamp",
+    "/LAPI/V1.0/Channel/0/Image/LightMode",
+    "/LAPI/V1.0/Channel/0/Image/Scene",
+    "/LAPI/V1.0/Channel/0/Image/WhiteBalance",
+    "/LAPI/V1.0/Channel/0/Image/Defog/",
+    "/LAPI/V1.0/Channels/0/Image/Advanced/Exposure",
+    "/LAPI/V1.0/Channels/0/Image/Enhance",
+)
 MODES = {"automatic": 0, "manual": 1}  # mode 2 is refused by this firmware
 
 
@@ -139,6 +149,16 @@ class Camera:
             raise CameraError(f"{self.host}: {resource}: {reply.get('ResponseString')}")
         return reply.get("Data")
 
+    def probe(self) -> dict[str, object]:
+        """The raw answer of each read-only resource in PROBE; a refusal is reported, not raised."""
+        found: dict[str, object] = {}
+        for resource in PROBE:
+            try:
+                found[resource] = self._read(resource)
+            except CameraError as error:
+                found[resource] = f"not available: {error}"
+        return found
+
     def current(self, names: Sequence[str] = SETTINGS) -> dict[str, object]:
         resources: dict[str, Any] = {}
         found: dict[str, object] = {}
@@ -219,20 +239,33 @@ def make_session(user: str, password: str) -> Session:
 
 def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anpr-camera", description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=["show", "diff", "apply", "undo"])
-    parser.add_argument("--camera", action="append", required=True, help="address, repeatable")
+    parser.add_argument("command", choices=["show", "diff", "apply", "undo", "probe"])
+    parser.add_argument("--camera", action="append", help="address, repeatable")
+    parser.add_argument(
+        "--from-config",
+        nargs="?",
+        const=Path("/etc/anpr-edge/config.json"),
+        type=Path,
+        help="read-only commands: use the gate's own cameras and the logins in its configuration",
+    )
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--only", choices=SETTINGS, help="change just this setting")
     parser.add_argument("--all", action="store_true", help="apply every difference")
     parser.add_argument("--file", type=Path, help="the undo file to put back")
     parser.add_argument("--undo-dir", type=Path, default=Path("camera-undo"))
     args = parser.parse_args(argv)
+    if args.from_config is not None and args.command not in ("show", "probe"):
+        parser.error("--from-config is only for show and probe")
+    if (args.from_config is None) == (not args.camera):
+        parser.error("give --camera, or --from-config, not both and not neither")
     if args.command in ("diff", "apply") and args.profile is None:
         parser.error("--profile is needed")
     if args.command == "apply" and not (args.only or args.all):
         parser.error("name one setting with --only, or give --all")
     if args.command == "undo" and (args.file is None or len(args.camera) != 1):
         parser.error("undo needs --file and exactly one --camera")
+    if args.from_config is not None:
+        return _from_config(args, session)
     if session is None:
         user, password = os.environ.get("ANPR_CAMERA_USER"), os.environ.get("ANPR_CAMERA_PASSWORD")
         if not user or not password:
@@ -251,8 +284,36 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
     return 1 if failed else 0
 
 
+def _from_config(args: argparse.Namespace, session: Session | None) -> int:
+    from anpr_edge.camera_control import login_from
+    from anpr_edge.config import ConfigError, load_config
+
+    try:
+        config = load_config(args.from_config)
+    except ConfigError as error:
+        _say(str(error), sys.stderr)
+        return 2
+    failed = False
+    for entry in config.cameras:
+        login = login_from(entry.source) if entry.kind == "rtsp" else None
+        if login is None:
+            _say(f"{entry.id}: not a camera with a login in its stream address, skipped")
+            continue
+        camera = Camera(login.host, session or make_session(login.user, login.password))
+        _say(f"--- {entry.id}")
+        try:
+            _run(camera, args)
+        except CameraError as error:
+            _say(str(error), sys.stderr)
+            failed = True
+    return 1 if failed else 0
+
+
 def _run(camera: Camera, args: argparse.Namespace) -> None:
-    if args.command == "show":
+    if args.command == "probe":
+        for resource, data in camera.probe().items():
+            _say(f"{camera.host}  {resource}\n{json.dumps(data, indent=1)}")
+    elif args.command == "show":
         for name, value in camera.current().items():
             _say(f"{camera.host}  {name:14} {value}")
     elif args.command == "undo":

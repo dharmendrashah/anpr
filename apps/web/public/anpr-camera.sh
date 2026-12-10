@@ -4,6 +4,7 @@
 #   anpr-camera show  --camera 172.19.22.2 --camera 172.19.22.5
 #   anpr-camera diff  --camera 172.19.22.2 --profile night.json
 #   anpr-camera apply --camera 172.19.22.2 --profile night.json --only shutter
+#   anpr-camera probe --from-config      (read-only, every camera of this gate, no password needed)
 #   anpr-camera undo  --camera 172.19.22.2 --file /camera-undo/<saved file>.json
 #
 # It runs the tool that is inside the gate software image, so it always matches the gate's version.
@@ -27,6 +28,7 @@ command -v docker >/dev/null 2>&1 || fail "Docker is not installed on this machi
 [ "$#" -gt 0 ] || set -- --help
 
 export ANPR_CAMERA_USER="${ANPR_CAMERA_USER:-admin}"
+case " $* " in *" --from-config "*) ANPR_CAMERA_PASSWORD="${ANPR_CAMERA_PASSWORD:-unused}" ;; esac
 if [ -z "${ANPR_CAMERA_PASSWORD:-}" ]; then
   TTY="${ANPR_TTY:-/dev/tty}"
   [ -r "$TTY" ] || fail "set ANPR_CAMERA_PASSWORD (there is no terminal to ask on)"

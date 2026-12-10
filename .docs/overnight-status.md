@@ -149,3 +149,9 @@ Training from scratch does not work with this little text (all four OCR candidat
 - `anpr-camera show|diff|apply|undo` (apps/edge/src/anpr_edge/camera_settings.py) reads and changes the Uniview cameras' exposure, noise, sharpness and main-stream bitrate over LAPI. Login from `ANPR_CAMERA_USER` and `ANPR_CAMERA_PASSWORD`. Example profile: `apps/edge/camera-profile.night.example.json`.
 - Verified on one real camera (172.19.22.2 through a tunnel): `show` and `diff` read correctly; a manual-mode write with shutter 250 and gain 40 was accepted, read back and restored exactly. `apply` and `undo` of the new tool itself were tested on a fake camera only.
 - Not done: IR level (`/LAPI/V1.1/Channels/0/Image/LampCtrl`), camera clock (NTP path not supported on this firmware). Camera password was shared in chat and must be rotated.
+
+## Camera control (hub-managed)
+- Done and pushed: site settings (time zone and place per gate), camera setting versions on the hub, gate controller (reads every 300 s, applies with read-back and puts the old values back on failure), schedules, Cameras and camera pages (save, reset to v0, copy to other cameras, day and night templates), settings version and plate width on every capture, performance by version.
+- Gate software 1.1.0 (changes) is publishing; 1.2.0 (schedules, version on captures, probe) is next. Gates need the installer re-run to update.
+- Not verified on a real camera through the hub yet: apply, drift, schedules. The tool itself was verified on one camera earlier.
+- Not built: zoom and focus, IR level, WDR, metering (waiting for the probe), factory image reset.

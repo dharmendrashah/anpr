@@ -107,3 +107,9 @@ def test_without_an_installed_gate_it_says_so(box: Path) -> None:
 def test_no_arguments_shows_the_help(box: Path) -> None:
     run(box)
     assert "edge --help" in (box / "log").read_text()
+
+
+def test_reading_from_the_gate_configuration_never_asks_for_a_password(box: Path) -> None:
+    result = run(box, "probe", "--from-config", password=None)
+    assert result.returncode == 0, result.stderr
+    assert "edge probe --from-config" in (box / "log").read_text()

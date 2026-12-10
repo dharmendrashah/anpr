@@ -240,6 +240,17 @@ def test_show_prints_each_setting(fake: FakeCamera, capsys: pytest.CaptureFixtur
     assert "shutter" in capsys.readouterr().out
 
 
+def test_probe_prints_what_the_camera_says_and_what_it_does_not_have(
+    fake: FakeCamera, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.data["/LAPI/V1.0/Channels/0/Image/ExternalLamp"] = {"Mode": 2}
+    assert main(["probe", "--camera", "cam"], session=fake) == 0
+    out = capsys.readouterr().out
+    assert '"Mode": 2' in out
+    assert "not available" in out
+    assert all(line.startswith("GET ") for line in fake.log)
+
+
 def test_diff_changes_nothing(
     fake: FakeCamera, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -308,3 +319,48 @@ def test_without_a_login_it_stops_and_never_prints_a_password(
     monkeypatch.delenv("ANPR_CAMERA_PASSWORD", raising=False)
     assert main(["show", "--camera", "cam"]) == 2
     assert "ANPR_CAMERA_PASSWORD" in capsys.readouterr().err
+
+
+def _config(tmp_path: Path, *sources: tuple[str, str]) -> Path:
+    cameras = [
+        {"id": f"c{i}", "kind": kind, "source": src} for i, (kind, src) in enumerate(sources)
+    ]
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "hub_url": "https://hub.example",
+                "device_id": "gate-01",
+                "cameras": cameras,
+            }
+        )
+    )
+    return path
+
+
+def test_from_config_uses_the_gates_cameras_and_their_own_logins(
+    fake: FakeCamera, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        ("rtsp", "rtsp://admin:pw@cam:554/s"),
+        ("directory", "/some/folder"),
+    )
+    assert main(["probe", "--from-config", str(config)], session=fake) == 0
+    out = capsys.readouterr().out
+    assert "--- c0" in out
+    assert "c1: not a camera with a login" in out
+
+
+def test_from_config_cannot_change_anything(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["apply", "--from-config", str(tmp_path / "x.json"), "--all", "--profile", "p"])
+    with pytest.raises(SystemExit):
+        main(["show", "--camera", "cam", "--from-config", str(tmp_path / "x.json")])
+
+
+def test_from_config_says_when_the_configuration_is_unreadable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["probe", "--from-config", str(tmp_path / "missing.json")]) == 2
+    assert "cannot read" in capsys.readouterr().err
