@@ -143,8 +143,9 @@ Plain and short. Errors say what happened and what is still true: "The camera re
 ## Schedules (in the first release)
 
 A camera can follow a daily schedule, for example "v1 from 06:00, v3 from 18:00".
-- A schedule is a short list of rows: start time (HH:MM) and one of that camera's own versions. At any moment the row with the latest start time that has passed applies; the last row carries over midnight. Fixed clock times only. Sunrise and sunset times are not built (YAGNI); the rows are edited when the seasons change.
-- The time zone is the gate's site zone, set once per gate in Settings (Asia/Muscat for Sohar). A schedule never uses the browser's zone.
+- A schedule is a short list of rows. Each row starts at a **clock time** (HH:MM), at **sunrise** or at **sunset**, with an optional offset in minutes (for example "sunset minus 30"), and applies one of that camera's own versions. Each day the gate works out today's start time of every row, sorts them, and the row with the latest start time that has passed applies. The last row carries over midnight. A row whose sun time does not exist that day (polar regions) is skipped.
+- The **site settings** of a gate are a time zone, a latitude and a longitude, set once per gate in its Settings tab (Sohar: Asia/Muscat, about 24.35 N, 56.71 E). A schedule never uses the browser's zone. Sun times are worked out from the location and the zone, on the gate and on the hub with the same function, so the hub preview matches what the gate does.
+- Without a time zone the schedule tab says "Set this gate's time zone first". Sun rows also need the location. Clock rows need only the zone.
 - The gate holds the schedule and applies each change itself, so it keeps working when the hub or the link is down. The hub sends the schedule down with the other work, and the gate reports each change it makes (applied or failed) through the same report as a manual save.
 - A scheduled change is not a new version. It re-applies an existing one. The history shows it as "Scheduled: v3" with the time.
 - A manual save or Apply again still takes effect at once. It holds until the next schedule row, and the camera page says so: "Schedule on. Next: v1 at 06:00." There is a **Pause schedule** switch for work that needs a setting to stay.
@@ -152,9 +153,11 @@ A camera can follow a daily schedule, for example "v1 from 06:00, v3 from 18:00"
 - A version used in a schedule can't be deleted (versions are never deleted anyway). Copying a version to another camera can copy its schedule rows too, as a separate checkbox.
 - Safety: one schedule change per camera at a time, the same ranges and read-back checks, and no change while a manual save is pending.
 
-UI: a **Schedule** tab on the camera page. A table with Start, Version (a dropdown of that camera's versions, showing the key values), and a remove button. Below it the site zone, the current row, the next change and a Pause switch. Save applies the schedule at once: the gate switches to the row that is due now. The Cameras table gets a Schedule column (On, Paused, none, with the next change).
+Site settings UI (gate Settings tab, a table): Time zone (a searchable list of IANA names, validated on save), Latitude, Longitude, and a read-only line "Today: sunrise 06:12, sunset 17:41 (Asia/Muscat), gate time now 14:03". Saving with a bad zone or location shows the reason next to the field. The video player's clock zone can later default from this zone (today wb01 is assumed +5:30 and the camera's own zone is +4).
 
-Data: `CameraSchedule {device_id, camera_id, rows: [{start, version}], paused, saved_at}` and `site_zone` on the device. The gate reports `schedule_row` in its heartbeat so the hub can show what it is following.
+UI: a **Schedule** tab on the camera page. A table with Start (a choice of Clock time, Sunrise or Sunset, then the time or the offset in minutes, and a "Today at" column that shows the resolved time), Version (a dropdown of that camera's versions, showing the key values), and a remove button. Below it the site zone, the current row, the next change and a Pause switch. Save applies the schedule at once: the gate switches to the row that is due now. The Cameras table gets a Schedule column (On, Paused, none, with the next change).
+
+Data: `CameraSchedule {device_id, camera_id, rows: [{at: clock|sunrise|sunset, time (for clock), offset_minutes, version}], paused, saved_at}` and `site {timezone, latitude, longitude}` on the device (stored like the `video` settings). The gate reports `schedule_row` in its heartbeat so the hub can show what it is following.
 
 Build order: after step 3 (manual versions) and before step 4, as step 3b.
 
@@ -185,6 +188,7 @@ Build order: after step 3 (manual versions) and before step 4, as step 3b.
 
 ## Build order
 
+0. **Site settings first** (time zone, latitude, longitude, sun times in `anpr-core`, hub field and the Settings tab table). It stands alone and the schedules need it.
 1. Core models and hub (versions, state, API, long poll), with tests.
 2. Gate controller and the heartbeat/event stamping, with fake-camera tests. Release 1.1.0.
 3. Cameras page and camera page (settings, versions, copy, reset).
@@ -200,9 +204,10 @@ Decided by the user:
 1. Plain `v1, v2, v3` per camera; v0 is "as found".
 2. No users yet: "by" shows the admin only. Add users later.
 3. Twin cameras are suggested (ticked) in the copy dialog, never copied automatically.
-4. Schedules are in the first release (fixed clock times).
+4. Schedules are in the first release, with clock times, sunrise and sunset (with an offset).
+5. Reset to default is "back to v0, as found"; a factory image reset button comes later.
+6. Old captures stay without a version.
+7. Each gate has a time zone and a location setting.
 
-Still open:
-- **Reset meaning**: "as found" (v0) first, factory image reset later. Agree?
-- **Old events** stay without a version. Agree?
-- **Schedule times**: fixed clock times are enough, or do you need sunrise and sunset?
+Still open: nothing.
+
