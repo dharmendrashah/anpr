@@ -4,7 +4,7 @@ import { backendResult, barShares, formatMs, vehicleSteps } from "./edge";
 
 const event = (over: Partial<EventView> = {}): EventView => ({
   id: "e1", device_id: "g", gate: "WB01 in", camera_id: "c", captured_at: "2026-12-09T10:00:00Z", received_at: null,
-  decision: "read", digits: "1871", letters: null, ocr_confidence: 0.93, vehicle_area: 0.16, plate_sharpness: 1.8,
+  decision: "read", digits: "1871", letters: null, ocr_confidence: 0.93, vehicle_area: 0.16, plate_sharpness: 1.8, plate_width_px: null, settings_version: null,
   frames_seen: 6, agreeing_frames: 5, other_vehicles: 0, latency_ms: 300, models: {}, software_version: "0.1.0", release_version: "1.0.0",
   detections: [
     { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.4 }, confidence: 0.96, origin: "ai" },

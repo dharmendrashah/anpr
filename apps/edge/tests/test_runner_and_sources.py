@@ -218,3 +218,15 @@ def test_a_stream_stops_cleanly_when_asked_to() -> None:
         stop["flag"] = taken >= 3
     assert taken == 3
     assert capture.released is True
+
+
+def test_each_event_carries_the_settings_version_the_camera_had(tmp_path: Path) -> None:
+    gate, spool, _ = runner(
+        tmp_path,
+        FakeDetector(NEAR_TRUCK),
+        settings_version=lambda camera: 4 if camera == "cam-1" else None,
+    )
+    gate.process(frame(0))
+    gate.flush(at(5))
+    event, _ = spool.load("evt-0")
+    assert event.settings_version == 4

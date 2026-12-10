@@ -1,5 +1,8 @@
 import type { EdgeDecision, EventView, Verification } from "../api/types.gen";
 
+/** Under this many pixels across, plate letters are hard to read. */
+export const MIN_PLATE_PX = 100;
+
 export const VIEWS = ["needs-look", "all", "checked", "wrong"] as const;
 export const DECISIONS = ["", "read", "held", "no_plate"] as const;
 export const BACKENDS = ["", "found", "not_found", "problem", "skipped", "none"] as const;

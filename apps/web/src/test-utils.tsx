@@ -13,14 +13,14 @@ export const device = (id = "gate-01", over: Partial<DeviceView> = {}): DeviceVi
 });
 
 export const stats = (id = "gate-01", over: Partial<DeviceStats> = {}): DeviceStats => ({
-  device_id: id, gate: "WB01 in", online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9,
+  device_id: id, median_plate_width_px: 112, by_version: [{ camera_id: "cam-1", settings_version: 1, events: 6, mean_ocr_confidence: 0.9, median_plate_width_px: 112, checked: 2, right: 1 }], gate: "WB01 in", online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9,
   shaky_reads: 1, mean_latency_ms: 200, needs_look: 3, checked: 1, last_event_at: "2026-12-09T09:59:00Z", mean_vehicle_ms: 80, mean_plate_ms: 50,
   mean_ocr_ms: 60, mean_backend_ms: 300, mean_total_ms: 490, slowest_total_ms: 1200, verified: 5, not_found: 2, backend_problems: 1, unsent_pictures: 0, right: 0, ...over,
 });
 
 export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView => ({
   id, device_id: "gate-01", gate: "WB01 in", camera_id: "cam-1", captured_at: "2026-12-09T09:59:30Z", received_at: null, decision: "held",
-  digits: "56880", letters: null, ocr_confidence: 0.43, vehicle_area: 0.36, plate_sharpness: 1.4, frames_seen: 16, agreeing_frames: 2, other_vehicles: 0,
+  digits: "56880", letters: null, ocr_confidence: 0.43, vehicle_area: 0.36, plate_sharpness: 1.4, plate_width_px: 112, settings_version: 1, frames_seen: 16, agreeing_frames: 2, other_vehicles: 0,
   latency_ms: 211, models: { plate: "plate-3fe877059f" }, software_version: "1.0.1", release_version: "1.2.0",
   detections: [
     { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.5 }, confidence: 0.91, origin: "ai" },

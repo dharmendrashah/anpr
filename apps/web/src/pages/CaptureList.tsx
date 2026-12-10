@@ -295,6 +295,7 @@ function Row({ event, onOpen, linkSearch, picked, onToggle }: { event: EventView
           {plate ?? "No plate"}
         </Link>
         {event.ocr_confidence !== null && <span className="ml-2 text-xs text-muted-foreground">{percent(event.ocr_confidence)} sure</span>}
+        {event.settings_version !== null && <span className="ml-2 text-xs text-muted-foreground">camera v{event.settings_version}</span>}
       </TableCell>
       <TableCell>
         <Why event={event} />

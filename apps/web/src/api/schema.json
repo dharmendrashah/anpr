@@ -737,6 +737,12 @@
         "backend_problems": {
           "type": "integer"
         },
+        "by_version": {
+          "items": {
+            "$ref": "#/$defs/VersionStats"
+          },
+          "type": "array"
+        },
         "checked": {
           "type": "integer"
         },
@@ -842,6 +848,16 @@
             }
           ]
         },
+        "median_plate_width_px": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "needs_look": {
           "type": "integer"
         },
@@ -882,6 +898,7 @@
       },
       "required": [
         "backend_problems",
+        "by_version",
         "checked",
         "device_id",
         "events",
@@ -896,6 +913,7 @@
         "mean_plate_ms",
         "mean_total_ms",
         "mean_vehicle_ms",
+        "median_plate_width_px",
         "needs_look",
         "no_plate",
         "not_found",
@@ -1321,6 +1339,19 @@
           ],
           "default": null
         },
+        "plate_width_px": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "position": {
           "anyOf": [
             {
@@ -1367,6 +1398,18 @@
           "anyOf": [
             {
               "$ref": "#/$defs/CaptureReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -1448,12 +1491,14 @@
         "of",
         "other_vehicles",
         "plate_sharpness",
+        "plate_width_px",
         "position",
         "previous_id",
         "reasons",
         "received_at",
         "release_version",
         "review",
+        "settings_version",
         "software_version",
         "timings",
         "twin_of",
@@ -1617,6 +1662,19 @@
           ],
           "default": null
         },
+        "plate_width_px": {
+          "anyOf": [
+            {
+              "maximum": 20000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "reasons": {
           "items": {
             "type": "string"
@@ -1643,6 +1701,18 @@
           "anyOf": [
             {
               "$ref": "#/$defs/CaptureReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -1722,10 +1792,12 @@
         "ocr_confidence",
         "other_vehicles",
         "plate_sharpness",
+        "plate_width_px",
         "reasons",
         "received_at",
         "release_version",
         "review",
+        "settings_version",
         "software_version",
         "timings",
         "twin_of",
@@ -3192,6 +3264,62 @@
         "failed"
       ],
       "type": "string"
+    },
+    "VersionStats": {
+      "properties": {
+        "camera_id": {
+          "type": "string"
+        },
+        "checked": {
+          "type": "integer"
+        },
+        "events": {
+          "type": "integer"
+        },
+        "mean_ocr_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "median_plate_width_px": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "right": {
+          "type": "integer"
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "camera_id",
+        "checked",
+        "events",
+        "mean_ocr_confidence",
+        "median_plate_width_px",
+        "right",
+        "settings_version"
+      ],
+      "type": "object"
     },
     "VideoFileView": {
       "properties": {

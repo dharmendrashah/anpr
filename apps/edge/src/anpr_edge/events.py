@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 from anpr_core.edge import EventIn, Timings
+from anpr_core.front_rules import PLATE
 
 from anpr_edge.types import Judgement
 from anpr_edge.verification import VerifyResult
@@ -23,6 +24,7 @@ def build_event(
     software_version: str,
     jpeg_quality: int,
     verified: VerifyResult | None = None,
+    settings_version: int | None = None,
 ) -> tuple[EventIn, bytes]:
     event = EventIn(
         id=event_id,
@@ -35,6 +37,8 @@ def build_event(
         letters=judgement.letters,
         ocr_confidence=judgement.ocr_confidence,
         plate_sharpness=judgement.plate_sharpness,
+        plate_width_px=_plate_width(judgement),
+        settings_version=settings_version,
         frames_seen=judgement.frames_seen,
         agreeing_frames=judgement.agreeing_frames,
         other_vehicles=judgement.other_vehicles,
@@ -46,6 +50,11 @@ def build_event(
         software_version=software_version,
     )
     return event, encode_picture(judgement, jpeg_quality)
+
+
+def _plate_width(judgement: Judgement) -> int | None:
+    plate = next((a for a in judgement.detections if a.class_id == PLATE), None)
+    return None if plate is None else round(plate.box.w * judgement.image.width)
 
 
 def _timings(judgement: Judgement, verified: VerifyResult | None) -> Timings:

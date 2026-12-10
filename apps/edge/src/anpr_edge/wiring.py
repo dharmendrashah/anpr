@@ -169,6 +169,12 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
             bounds={c.id: c.bound for c in config.cameras},
             timeout_seconds=config.verification.timeout_seconds,
         )
+    controller = CameraController(
+        cameras=config.cameras,
+        client=client,
+        clock=time.monotonic,
+        undo_dir=config.models_dir.parent / "camera-undo",
+    )
     runner = GateRunner(
         pipeline=first[0],
         spool=spool,
@@ -179,14 +185,9 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         new_id=lambda: uuid.uuid4().hex,
         clock=time.monotonic,
         verifier=verifier,
+        settings_version=controller.version_of,
     )
     runner_holder.append(runner)
-    controller = CameraController(
-        cameras=config.cameras,
-        client=client,
-        clock=time.monotonic,
-        undo_dir=config.models_dir.parent / "camera-undo",
-    )
     return Service(
         runner=runner,
         sources=[_source(c, stop) for c in config.cameras],

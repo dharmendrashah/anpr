@@ -17,6 +17,7 @@ describe("capture table", () => {
     const row = within(await screen.findByRole("table")).getAllByRole("row")[1]!;
     expect(within(row).getByRole("link", { name: "56880" })).toBeInTheDocument();
     expect(within(row).getByText("43% sure")).toBeInTheDocument();
+    expect(within(row).getByText("camera v1")).toBeInTheDocument();
     expect(within(row).getByText("Unsure read")).toBeInTheDocument();
     expect(within(row).getByText("Frames disagree")).toBeInTheDocument();
     expect(within(row).getByText("WB01 in")).toBeInTheDocument();

@@ -187,6 +187,8 @@ class EdgeEvent(BaseModel):
     letters: str | None = None
     ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     plate_sharpness: float | None = None  # edge strength of the plate crop; low means blurred
+    plate_width_px: int | None = Field(default=None, ge=0, le=20_000)  # the plate box in pixels
+    settings_version: int | None = Field(default=None, ge=0)  # the camera settings version in force
     frames_seen: int = Field(default=1, ge=1)  # frames of this pass the device looked at
     agreeing_frames: int = Field(default=1, ge=0)  # of those, how many read the same digits
     other_vehicles: int = Field(default=0, ge=0)  # vehicles in view that were not the nearest
@@ -260,6 +262,8 @@ class EventIn(BaseModel):
     letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
     ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     plate_sharpness: float | None = Field(default=None, ge=0.0, le=50.0)
+    plate_width_px: int | None = Field(default=None, ge=0, le=20_000)
+    settings_version: int | None = Field(default=None, ge=0)
     frames_seen: int = Field(default=1, ge=1, le=10_000)
     agreeing_frames: int = Field(default=1, ge=0, le=10_000)
     other_vehicles: int = Field(default=0, ge=0, le=100)

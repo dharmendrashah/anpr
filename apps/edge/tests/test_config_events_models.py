@@ -112,6 +112,16 @@ def test_a_judgement_becomes_the_event_the_hub_validates() -> None:
     assert jpeg.startswith(b"\xff\xd8")
 
 
+def test_the_event_carries_the_plate_width_in_pixels_and_the_camera_version() -> None:
+    event, _ = build_event(
+        _judgement(), software_version="0.1.0", event_id="e", jpeg_quality=80, settings_version=3
+    )
+    assert event.plate_width_px == 77  # 0.12 of a 640 px frame
+    assert event.settings_version == 3
+    unknown, _ = build_event(_judgement(), software_version="0.1.0", event_id="e", jpeg_quality=80)
+    assert unknown.settings_version is None
+
+
 def test_a_vehicle_filling_the_frame_does_not_break_the_area_limit() -> None:
     event, _ = build_event(
         _judgement(vehicle_area=1.0000001),

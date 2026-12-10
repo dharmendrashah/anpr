@@ -48,6 +48,18 @@ describe("gate page", () => {
       expect(within(backend).getByText("No vehicle found").nextSibling).toHaveTextContent("2");
     });
 
+    it("compares the camera settings versions and warns about narrow plates", async () => {
+      const narrow = stats("gate-01", { median_plate_width_px: 74, by_version: [
+        { camera_id: "cam-1", settings_version: 0, events: 5, mean_ocr_confidence: 0.4, median_plate_width_px: 74, checked: 0, right: 0 },
+        { camera_id: "cam-1", settings_version: null, events: 1, mean_ocr_confidence: null, median_plate_width_px: null, checked: 0, right: 0 },
+      ] });
+      renderAt("/gates/gate-01/performance", fakeApi({ edgeStats: vi.fn(async () => ({ hours: 24, events: 6, by_decision: {}, releases: [], devices: [narrow] })) }));
+      expect(await screen.findByText("By camera settings version")).toBeInTheDocument();
+      expect(screen.getByText("v0")).toBeInTheDocument();
+      expect(screen.getByText("Not known")).toBeInTheDocument();
+      expect(screen.getByText(/The middle plate is 74 px wide/)).toBeInTheDocument();
+    });
+
     it("asks for the time window in the address", async () => {
       const { api } = renderAt("/gates/gate-01/performance?hours=168");
       await screen.findByText("Where the time goes");

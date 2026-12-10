@@ -22,6 +22,11 @@ describe("capture page", () => {
     expect(within(screen.getByTestId("step-total")).getByText("211 ms")).toBeInTheDocument();
   });
 
+  it("says which camera settings version took the picture and how wide the plate was", async () => {
+    renderAt("/captures/evt-1");
+    expect(await screen.findByText(/Camera settings v1\. The plate was 112 px wide\./)).toBeInTheDocument();
+  });
+
   it("asks the hub for this capture with the filters from the address, so it can find its neighbours", async () => {
     const { api } = renderAt("/captures/evt-1?view=all&gate=gate-01&sort=oldest");
     await screen.findByText("56880");

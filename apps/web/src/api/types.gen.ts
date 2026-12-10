@@ -490,6 +490,7 @@ export interface EdgeStats {
  */
 export interface DeviceStats {
   backend_problems: number;
+  by_version: VersionStats[];
   checked: number;
   device_id: string;
   events: number;
@@ -504,6 +505,7 @@ export interface DeviceStats {
   mean_plate_ms: number | null;
   mean_total_ms: number | null;
   mean_vehicle_ms: number | null;
+  median_plate_width_px: number | null;
   needs_look: number;
   no_plate: number;
   not_found: number;
@@ -514,6 +516,19 @@ export interface DeviceStats {
   slowest_total_ms: number | null;
   unsent_pictures: number;
   verified: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VersionStats".
+ */
+export interface VersionStats {
+  camera_id: string;
+  checked: number;
+  events: number;
+  mean_ocr_confidence: number | null;
+  median_plate_width_px: number | null;
+  right: number;
+  settings_version: number | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -565,12 +580,14 @@ export interface EventDetail {
   of: number;
   other_vehicles: number;
   plate_sharpness: number | null;
+  plate_width_px: number | null;
   position: number | null;
   previous_id: string | null;
   reasons: string[];
   received_at: string | null;
   release_version: string;
   review: CaptureReview | null;
+  settings_version: number | null;
   software_version: string;
   timings: Timings | null;
   twin_of: string | null;
@@ -667,10 +684,12 @@ export interface EventView {
   ocr_confidence: number | null;
   other_vehicles: number;
   plate_sharpness: number | null;
+  plate_width_px: number | null;
   reasons: string[];
   received_at: string | null;
   release_version: string;
   review: CaptureReview | null;
+  settings_version: number | null;
   software_version: string;
   timings: Timings | null;
   twin_of: string | null;

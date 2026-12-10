@@ -228,6 +228,16 @@ class ReleaseAccuracy(BaseModel):
     right: int  # checked, and the device had it right
 
 
+class VersionStats(BaseModel):
+    camera_id: str
+    settings_version: int | None  # None: no version was known (not read yet, or changed by hand)
+    events: int
+    mean_ocr_confidence: float | None
+    median_plate_width_px: int | None
+    checked: int
+    right: int
+
+
 class DeviceStats(BaseModel):
     device_id: str
     gate: str
@@ -254,6 +264,8 @@ class DeviceStats(BaseModel):
     not_found: int  # backend answered but knows no such vehicle
     backend_problems: int  # backend refused the request or gave no usable answer
     unsent_pictures: int
+    median_plate_width_px: int | None
+    by_version: list[VersionStats]
 
 
 class EdgeStats(BaseModel):
@@ -405,6 +417,34 @@ def _by_release(events: Iterable[EdgeEvent]) -> list[ReleaseAccuracy]:
         )
         for version, mine in sorted(grouped.items(), reverse=True)
     ]
+
+
+def _median(values: Iterable[int | None]) -> int | None:
+    found = sorted(v for v in values if v is not None)
+    return found[len(found) // 2] if found else None
+
+
+def _by_version(events: list[EdgeEvent]) -> list[VersionStats]:
+    grouped: dict[tuple[str, int | None], list[EdgeEvent]] = {}
+    for event in events:
+        grouped.setdefault((event.camera_id, event.settings_version), []).append(event)
+    rows = []
+    for (camera, version), mine in grouped.items():
+        confidences = [e.ocr_confidence for e in mine if e.ocr_confidence is not None]
+        rows.append(
+            VersionStats(
+                camera_id=camera,
+                settings_version=version,
+                events=len(mine),
+                mean_ocr_confidence=sum(confidences) / len(confidences) if confidences else None,
+                median_plate_width_px=_median(e.plate_width_px for e in mine),
+                checked=sum(e.review is not None for e in mine),
+                right=_right(mine),
+            )
+        )
+    return sorted(
+        rows, key=lambda r: (r.camera_id, -1 if r.settings_version is None else r.settings_version)
+    )
 
 
 def _mean(values: Iterable[int | None]) -> float | None:
@@ -904,6 +944,8 @@ class EdgeService:
                         outcomes[VerificationStatus.ERROR] + outcomes[VerificationStatus.REJECTED]
                     ),
                     unsent_pictures=sum(not e.image_uploaded for e in mine),
+                    median_plate_width_px=_median(e.plate_width_px for e in mine),
+                    by_version=_by_version(mine),
                 )
             )
         totals = Counter(e.decision.value for e in events)

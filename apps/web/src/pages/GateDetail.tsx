@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CaptureList } from "./CaptureList";
 import { formatMs } from "../lib/edge";
-import { percent } from "../lib/captures";
+import { MIN_PLATE_PX, percent } from "../lib/captures";
 import { ago, clock } from "../lib/time";
 import { oneOf, useQueryState } from "../lib/urlState";
 
@@ -128,6 +128,7 @@ function Performance({ deviceId }: { deviceId: string }) {
         ["Checked by a person", String(row.checked)],
         ["Right, of those checked", row.checked === 0 ? "none checked" : `${row.right} of ${row.checked}`],
         ["Pictures not received", String(row.unsent_pictures)],
+        ["Plate width, middle", row.median_plate_width_px === null ? "unknown" : `${row.median_plate_width_px} px`],
       ]
     : [];
   const timing: [string, string][] = row
@@ -157,6 +158,42 @@ function Performance({ deviceId }: { deviceId: string }) {
           <FigureTable title="Vehicles" rows={rows} />
           <FigureTable title="Where the time goes" rows={timing} note="Per vehicle, on the best frame. It leaves out the wait for the vehicle to drive through." />
           <FigureTable title="What the backend said" rows={backend} />
+        </div>
+      )}
+      {row && row.median_plate_width_px !== null && row.median_plate_width_px < MIN_PLATE_PX && (
+        <Alert>
+          <AlertDescription>The middle plate is {row.median_plate_width_px} px wide. Under {MIN_PLATE_PX} px the letters are hard to read, whatever the picture settings.</AlertDescription>
+        </Alert>
+      )}
+      {row && row.by_version.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">By camera settings version</h3>
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Camera</TableHead>
+                  <TableHead>Version</TableHead>
+                  <TableHead className="text-right">Vehicles</TableHead>
+                  <TableHead className="text-right">Average sureness</TableHead>
+                  <TableHead className="text-right">Plate width, middle</TableHead>
+                  <TableHead className="text-right">Right, of those checked</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {row.by_version.map((v) => (
+                  <TableRow key={`${v.camera_id}/${v.settings_version}`}>
+                    <TableCell>{v.camera_id}</TableCell>
+                    <TableCell>{v.settings_version === null ? "Not known" : `v${v.settings_version}`}</TableCell>
+                    <TableCell className="text-right tabular-nums">{v.events}</TableCell>
+                    <TableCell className="text-right tabular-nums">{percent(v.mean_ocr_confidence)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{v.median_plate_width_px === null ? "unknown" : `${v.median_plate_width_px} px`}</TableCell>
+                    <TableCell className="text-right tabular-nums">{v.checked === 0 ? "none checked" : `${v.right} of ${v.checked}`}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
       )}
     </div>

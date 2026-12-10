@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CAPTURE_DEFAULTS, DECISIONS, BACKENDS, SORTS, VIEWS, WINDOWS, OUTCOME_LABEL, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
+import { CAPTURE_DEFAULTS, MIN_PLATE_PX, DECISIONS, BACKENDS, SORTS, VIEWS, WINDOWS, OUTCOME_LABEL, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
 import { formatMs, vehicleSteps, type Tone } from "../lib/edge";
 import { clock } from "../lib/time";
 import { oneOf, useQueryState } from "../lib/urlState";
@@ -179,6 +179,10 @@ export function CaptureView() {
           <p className="text-xs text-muted-foreground">
             Total is the work on the best frame plus the backend check. It leaves out the time the vehicle took to drive through.
             {event.ocr_confidence !== null && ` The reader was ${percent(event.ocr_confidence)} sure.`}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {event.settings_version === null ? "Camera settings version not known for this capture." : `Camera settings v${event.settings_version}.`}
+            {event.plate_width_px !== null && ` The plate was ${event.plate_width_px} px wide${event.plate_width_px < MIN_PLATE_PX ? ", which is narrow for reading letters" : ""}.`}
           </p>
           {Object.keys(event.models).length > 0 && (
             <p className="break-all text-xs text-muted-foreground">

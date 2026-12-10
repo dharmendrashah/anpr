@@ -34,7 +34,9 @@ class GateRunner:
         new_id: Callable[[], str],
         clock: Callable[[], float],
         verifier: Verifier | None = None,
+        settings_version: Callable[[str], int | None] = lambda camera_id: None,
     ) -> None:
+        self._settings_version = settings_version
         self._pipeline = pipeline
         self._spool = spool
         self._version = software_version
@@ -123,6 +125,7 @@ class GateRunner:
             software_version=self._version,
             jpeg_quality=self._quality,
             verified=verified,
+            settings_version=self._settings_version(judgement.camera_id),
         )
         with self._spool_lock:
             self._spool.add(event, jpeg)

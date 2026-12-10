@@ -262,3 +262,19 @@ def test_stats_say_how_many_checked_captures_the_device_had_right_per_gate_and_r
         {"release_version": "1.2.0", "events": 2, "checked": 2, "right": 1},
         {"release_version": "1.1.0", "events": 1, "checked": 0, "right": 0},
     ]
+
+
+def test_stats_group_events_by_camera_version_with_the_median_plate_width(world: World) -> None:
+    token = _gate(world, "gate-v")
+    _send(world, token, "a", settings_version=0, plate_width_px=80, at="2026-12-04T19:50:00Z")
+    _send(world, token, "b", settings_version=1, plate_width_px=120, at="2026-12-04T19:51:00Z")
+    _send(world, token, "c", settings_version=1, plate_width_px=140, at="2026-12-04T19:52:00Z")
+    _send(world, token, "d", at="2026-12-04T19:53:00Z")
+    _bulk(world, ["b"])
+    gate = call(world, "GET", "/api/edge/stats").body["devices"][0]
+    rows = [
+        (r["settings_version"], r["events"], r["median_plate_width_px"], r["checked"], r["right"])
+        for r in gate["by_version"]
+    ]
+    assert rows == [(None, 1, None, 0, 0), (0, 1, 80, 0, 0), (1, 2, 140, 1, 1)]
+    assert gate["median_plate_width_px"] == 120
