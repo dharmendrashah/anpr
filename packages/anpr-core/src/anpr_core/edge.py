@@ -102,9 +102,21 @@ def look_reasons(event: EdgeEvent) -> list[str]:
         reasons.append("backend_not_found")
     if event.vehicle_area is not None and event.vehicle_area < SMALL_VEHICLE_AREA:
         reasons.append("small_vehicle")
-    if _frames_disagree(event):
+    if not backend_confirms_digits(event) and _frames_disagree(event):
         reasons.append("frames_disagree")
     return reasons
+
+
+def backend_confirms_digits(event: EdgeEvent) -> bool:
+    """The backend found a vehicle for exactly these digits, so the read is right to act on."""
+    check = event.verification
+    return (
+        check is not None
+        and check.status is VerificationStatus.VERIFIED
+        and check.match_type == "ALL_DIGITS"
+        and event.digits is not None
+        and check.matched_value == event.digits
+    )
 
 
 def _frames_disagree(event: EdgeEvent) -> bool:

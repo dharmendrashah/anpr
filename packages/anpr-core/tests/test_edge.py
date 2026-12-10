@@ -194,6 +194,23 @@ def test_a_smeared_start_of_the_pass_does_not_make_a_sharp_certain_read_disagree
     assert "frames_disagree" in _look(frames_seen=4, agreeing_frames=2, frames=wobbly)
 
 
+def test_a_read_the_backend_confirmed_on_all_digits_is_not_flagged_for_frames() -> None:
+    from anpr_core.edge import Verification, VerificationStatus
+
+    def checked(match_type: str, matched: str) -> Verification:
+        return Verification(
+            status=VerificationStatus.VERIFIED,
+            queried="1871",
+            match_type=match_type,
+            matched_value=matched,
+        )
+
+    split = {"frames_seen": 10, "agreeing_frames": 5, "digits": "1871"}
+    assert _look(**split, verification=checked("ALL_DIGITS", "1871")) == []
+    assert "frames_disagree" in _look(**split, verification=checked("LAST_3_DIGITS", "871"))
+    assert "frames_disagree" in _look(**split, verification=checked("ALL_DIGITS", "1873"))
+
+
 @pytest.mark.parametrize("outcome", ["right", "corrected", "not_front", "unreadable"])
 def test_a_checked_capture_needs_nobody_whatever_it_showed(outcome: str) -> None:
     from anpr_core.edge import CaptureReview
