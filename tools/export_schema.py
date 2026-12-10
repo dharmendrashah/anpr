@@ -35,6 +35,7 @@ from anpr_hub.api import (
     ReviewBody,
     Stats,
 )
+from anpr_hub.camera_api import CameraCopy, CameraDetail, CameraPage, CameraReset, CameraSave
 from anpr_hub.edge_api import (
     BulkReviewBody,
     BulkReviewResult,
@@ -57,6 +58,11 @@ from pydantic import BaseModel
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
 
 CONTRACT: tuple[type[BaseModel], ...] = (
+    CameraSave,
+    CameraReset,
+    CameraCopy,
+    CameraPage,
+    CameraDetail,
     ImageView,
     ImagePage,
     ReviewBody,

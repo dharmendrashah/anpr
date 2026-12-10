@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
@@ -68,6 +69,16 @@ class EdgeDeviceRepository(Protocol):
     def list(self) -> list[EdgeDevice]: ...
 
     def save(self, device: EdgeDevice) -> None: ...
+
+
+class CameraControlRepository(Protocol):
+    def get(self, device_id: str, camera_id: str) -> CameraControl | None: ...
+
+    def list_for_device(self, device_id: str) -> list[CameraControl]: ...
+
+    def list(self) -> list[CameraControl]: ...
+
+    def save(self, control: CameraControl) -> None: ...
 
 
 class EdgeEventRepository(Protocol):

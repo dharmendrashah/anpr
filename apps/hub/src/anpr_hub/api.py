@@ -32,6 +32,7 @@ from anpr_core.splits import choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
+from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
@@ -186,6 +187,7 @@ class HubDeps:
     edge: EdgeService | None = None
     releases: ReleaseService | None = None
     video: VideoService | None = None
+    cameras: CameraService | None = None
 
 
 Handler = Callable[..., Response]
@@ -226,6 +228,10 @@ class Hub:
             self._routes += deps.releases.routes()
         if deps.video is not None:
             self._routes += deps.video.routes()
+        if deps.cameras is not None:
+            if deps.edge is None:
+                raise ValueError("cameras are changed by gates, so the edge service is needed")
+            self._routes += deps.cameras.routes()
 
     def handle(self, request: Request) -> Response:
         try:

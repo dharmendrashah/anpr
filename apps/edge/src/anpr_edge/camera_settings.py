@@ -23,9 +23,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal, Protocol, TextIO
+from typing import Any, Protocol, TextIO
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from anpr_core.camera_control import CameraProfile
+from pydantic import ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -55,18 +56,7 @@ class Session(Protocol):
     def put(self, url: str, *, json: object, timeout: float) -> Response: ...
 
 
-class Profile(BaseModel):
-    """The settings wanted. Anything left out is not touched."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    exposure_mode: Literal["automatic", "manual"] | None = None
-    shutter: int | None = Field(default=None, ge=30, le=100000)  # 250 means 1/250 s
-    gain: int | None = Field(default=None, ge=0, le=100)
-    noise_2d: int | None = Field(default=None, ge=0, le=255)
-    noise_3d: int | None = Field(default=None, ge=0, le=255)
-    sharpness: int | None = Field(default=None, ge=0, le=255)
-    bitrate: int | None = Field(default=None, ge=256, le=16384)  # main stream, Kbps
+Profile = CameraProfile  # the settings wanted; anything left out is not touched
 
 
 @dataclass(frozen=True)

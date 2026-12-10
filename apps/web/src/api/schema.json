@@ -140,6 +140,380 @@
       ],
       "type": "object"
     },
+    "CameraCopy": {
+      "additionalProperties": false,
+      "properties": {
+        "from_camera": {
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+          "type": "string"
+        },
+        "from_device": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "from_version": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "note": {
+          "default": "",
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "from_camera",
+        "from_device",
+        "from_version",
+        "note"
+      ],
+      "type": "object"
+    },
+    "CameraDetail": {
+      "properties": {
+        "active": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameraValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "camera": {
+          "$ref": "#/$defs/CameraRow"
+        },
+        "last_read": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameraValues"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limits": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Limit"
+          },
+          "type": "object"
+        },
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/CameraVersion"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "active",
+        "camera",
+        "last_read",
+        "limits",
+        "versions"
+      ],
+      "type": "object"
+    },
+    "CameraPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CameraRow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "CameraReset": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "default": "",
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "note"
+      ],
+      "type": "object"
+    },
+    "CameraRow": {
+      "properties": {
+        "active_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "camera_id": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "drift": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "last_change_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_change_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_change_note": {
+          "type": "string"
+        },
+        "last_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reachable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "active_version",
+        "camera_id",
+        "device_id",
+        "drift",
+        "gate",
+        "last_change_at",
+        "last_change_by",
+        "last_change_note",
+        "last_error",
+        "pending_version",
+        "reachable",
+        "status"
+      ],
+      "type": "object"
+    },
+    "CameraSave": {
+      "additionalProperties": false,
+      "properties": {
+        "base_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "default": "",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "values": {
+          "$ref": "#/$defs/CameraValues"
+        }
+      },
+      "required": [
+        "base_version",
+        "note",
+        "values"
+      ],
+      "type": "object"
+    },
+    "CameraValues": {
+      "additionalProperties": false,
+      "description": "The whole set of settings this tool manages. A version is always a whole set.",
+      "properties": {
+        "bitrate": {
+          "maximum": 16384,
+          "minimum": 256,
+          "type": "integer"
+        },
+        "exposure_mode": {
+          "enum": [
+            "automatic",
+            "manual"
+          ],
+          "type": "string"
+        },
+        "gain": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "noise_2d": {
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "noise_3d": {
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sharpness": {
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shutter": {
+          "maximum": 100000,
+          "minimum": 30,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bitrate",
+        "exposure_mode",
+        "gain",
+        "noise_2d",
+        "noise_3d",
+        "sharpness",
+        "shutter"
+      ],
+      "type": "object"
+    },
+    "CameraVersion": {
+      "additionalProperties": false,
+      "properties": {
+        "applied_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "copied_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VersionRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "created_by": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "note": {
+          "default": "",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/VersionState"
+        },
+        "values": {
+          "$ref": "#/$defs/CameraValues"
+        },
+        "version": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied_at",
+        "copied_from",
+        "created_at",
+        "created_by",
+        "error",
+        "expires_at",
+        "note",
+        "state",
+        "values",
+        "version"
+      ],
+      "type": "object"
+    },
     "CaptureOutcome": {
       "description": "What a person decided about a capture.",
       "enum": [
@@ -1750,6 +2124,21 @@
       "type": "string"
     },
     "JsonValue": {},
+    "Limit": {
+      "properties": {
+        "max": {
+          "type": "integer"
+        },
+        "min": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max",
+        "min"
+      ],
+      "type": "object"
+    },
     "Metrics": {
       "description": "Detection quality of one model on one golden test set.",
       "properties": {
@@ -2663,6 +3052,35 @@
       ],
       "type": "string"
     },
+    "VersionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "camera_id": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "version": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "camera_id",
+        "device_id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "VersionState": {
+      "enum": [
+        "pending",
+        "applied",
+        "failed"
+      ],
+      "type": "string"
+    },
     "VideoFileView": {
       "properties": {
         "end": {
@@ -2753,6 +3171,21 @@
     },
     "BulkReviewResult": {
       "$ref": "#/$defs/BulkReviewResult"
+    },
+    "CameraCopy": {
+      "$ref": "#/$defs/CameraCopy"
+    },
+    "CameraDetail": {
+      "$ref": "#/$defs/CameraDetail"
+    },
+    "CameraPage": {
+      "$ref": "#/$defs/CameraPage"
+    },
+    "CameraReset": {
+      "$ref": "#/$defs/CameraReset"
+    },
+    "CameraSave": {
+      "$ref": "#/$defs/CameraSave"
     },
     "CaptureReviewBody": {
       "$ref": "#/$defs/CaptureReviewBody"
@@ -2858,6 +3291,11 @@
     }
   },
   "required": [
+    "CameraSave",
+    "CameraReset",
+    "CameraCopy",
+    "CameraPage",
+    "CameraDetail",
     "ImageView",
     "ImagePage",
     "ReviewBody",

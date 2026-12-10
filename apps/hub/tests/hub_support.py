@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from anpr_core.fakes import (
     FakeUploadSigner,
     FakeUrlSigner,
+    MemoryCameraControlRepository,
     MemoryEdgeDeviceRepository,
     MemoryEdgeEventRepository,
     MemoryJobRepository,
@@ -15,6 +16,7 @@ from anpr_core.fakes import (
 )
 from anpr_core.jobs import JobRecord
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 from anpr_hub.releases_api import ReleaseService
@@ -38,6 +40,7 @@ class World:
     events: MemoryEdgeEventRepository = field(default_factory=MemoryEdgeEventRepository)
     store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
     releases: MemoryReleaseRepository = field(default_factory=MemoryReleaseRepository)
+    controls: MemoryCameraControlRepository = field(default_factory=MemoryCameraControlRepository)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
 
@@ -81,6 +84,7 @@ def build_hub(token: str = TOKEN) -> World:
     events = MemoryEdgeEventRepository()
     store = MemoryObjectStore()
     releases = MemoryReleaseRepository()
+    controls = MemoryCameraControlRepository()
     edge = EdgeService(
         devices=devices,
         events=events,
@@ -112,6 +116,7 @@ def build_hub(token: str = TOKEN) -> World:
         token=token,
         edge=edge,
         releases=release_service,
+        cameras=CameraService(devices=devices, controls=controls, clock=lambda: holder["w"].now),
         video=VideoService(
             devices=devices,
             store=store,
@@ -129,6 +134,7 @@ def build_hub(token: str = TOKEN) -> World:
         events=events,
         store=store,
         releases=releases,
+        controls=controls,
     )
     holder["w"] = created
     return created

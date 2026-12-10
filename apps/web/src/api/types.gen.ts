@@ -2,6 +2,11 @@
 
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VersionState".
+ */
+export type VersionState = "pending" | "applied" | "failed";
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "EdgeDecision".
  */
 export type EdgeDecision = "read" | "held" | "no_plate";
@@ -51,6 +56,11 @@ export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "
 export interface ApiContract {
   BulkReviewBody: BulkReviewBody;
   BulkReviewResult: BulkReviewResult;
+  CameraCopy: CameraCopy;
+  CameraDetail: CameraDetail;
+  CameraPage: CameraPage;
+  CameraReset: CameraReset;
+  CameraSave: CameraSave;
   CaptureReviewBody: CaptureReviewBody;
   DeviceCreate: DeviceCreate;
   DeviceCreated: DeviceCreated;
@@ -113,6 +123,118 @@ export interface BulkReviewResult {
 export interface Skipped {
   id: string;
   reason: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraCopy".
+ */
+export interface CameraCopy {
+  from_camera: string;
+  from_device: string;
+  from_version: number;
+  note: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraDetail".
+ */
+export interface CameraDetail {
+  active: CameraValues | null;
+  camera: CameraRow;
+  last_read: CameraValues | null;
+  limits: {
+    [k: string]: Limit;
+  };
+  versions: CameraVersion[];
+}
+/**
+ * The whole set of settings this tool manages. A version is always a whole set.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraValues".
+ */
+export interface CameraValues {
+  bitrate: number;
+  exposure_mode: "automatic" | "manual";
+  gain: number;
+  noise_2d: number;
+  noise_3d: number;
+  sharpness: number;
+  shutter: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraRow".
+ */
+export interface CameraRow {
+  active_version: number | null;
+  camera_id: string;
+  device_id: string;
+  drift: string[];
+  gate: string;
+  last_change_at: string | null;
+  last_change_by: string | null;
+  last_change_note: string;
+  last_error: string | null;
+  pending_version: number | null;
+  reachable: boolean | null;
+  status: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Limit".
+ */
+export interface Limit {
+  max: number;
+  min: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraVersion".
+ */
+export interface CameraVersion {
+  applied_at: string | null;
+  copied_from: VersionRef | null;
+  created_at: string;
+  created_by: string;
+  error: string | null;
+  expires_at: string | null;
+  note: string;
+  state: VersionState;
+  values: CameraValues;
+  version: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VersionRef".
+ */
+export interface VersionRef {
+  camera_id: string;
+  device_id: string;
+  version: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraPage".
+ */
+export interface CameraPage {
+  items: CameraRow[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraReset".
+ */
+export interface CameraReset {
+  note: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraSave".
+ */
+export interface CameraSave {
+  base_version: number | null;
+  note: string;
+  values: CameraValues;
 }
 /**
  * A person's decision on one capture: what the picture shows and what the plate says.

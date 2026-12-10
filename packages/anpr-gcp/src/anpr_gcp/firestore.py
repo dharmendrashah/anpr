@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Generic, Protocol, TypeVar
 
+from anpr_core.camera_control import CameraControl, control_id
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
@@ -173,6 +174,29 @@ class FirestoreEdgeDeviceRepository:
 
     def save(self, device: EdgeDevice) -> None:
         self._docs.save(device.id, device)
+
+
+class FirestoreCameraControlRepository:
+    def __init__(
+        self,
+        client: FirestoreClient,
+        field_filter: FieldFilterFactory,
+        name: str = "camera_control",
+    ) -> None:
+        self._docs = _Documents(client, name, CameraControl, field_filter)
+
+    def get(self, device_id: str, camera_id: str) -> CameraControl | None:
+        return self._docs.get(control_id(device_id, camera_id))
+
+    def list_for_device(self, device_id: str) -> list[CameraControl]:
+        found = self._docs.stream("device_id", device_id)
+        return sorted(found, key=lambda control: control.id)
+
+    def list(self) -> list[CameraControl]:
+        return sorted(self._docs.stream(), key=lambda control: control.id)
+
+    def save(self, control: CameraControl) -> None:
+        self._docs.save(control.id, control)
 
 
 class FirestoreEdgeEventRepository:

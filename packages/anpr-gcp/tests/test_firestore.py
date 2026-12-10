@@ -1,5 +1,6 @@
 import pytest
 from anpr_core.contracts import (
+    check_camera_control_repository,
     check_edge_device_repository,
     check_edge_event_repository,
     check_job_repository,
@@ -10,6 +11,7 @@ from anpr_core.contracts import (
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.firestore import (
     TIMEOUT_SECONDS,
+    FirestoreCameraControlRepository,
     FirestoreEdgeDeviceRepository,
     FirestoreEdgeEventRepository,
     FirestoreJobRepository,
@@ -75,6 +77,12 @@ def test_a_corrupt_document_fails_loudly_instead_of_being_ignored() -> None:
 
 def test_edge_device_repository_meets_the_contract() -> None:
     check_edge_device_repository(FirestoreEdgeDeviceRepository(FakeFirestoreClient(), tuple_filter))
+
+
+def test_camera_control_repository_meets_the_contract() -> None:
+    check_camera_control_repository(
+        FirestoreCameraControlRepository(FakeFirestoreClient(), tuple_filter)
+    )
 
 
 def test_edge_event_repository_meets_the_contract() -> None:

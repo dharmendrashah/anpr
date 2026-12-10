@@ -1,0 +1,337 @@
+"""Change the picture settings of the gate cameras from the dashboard.
+
+The hub keeps each camera's settings as numbered versions (see `anpr_core.camera_control`). A save
+makes a pending version; the gate, which can reach the camera, polls for it, applies it, reads the
+camera back and reports. The camera login never comes here: the gate has it already.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from anpr_core.camera_control import (
+    LIMITS,
+    CameraControl,
+    CameraValues,
+    CameraVersion,
+    Conflict,
+    VersionRef,
+    VersionState,
+    supports_control,
+)
+from anpr_core.edge import EdgeDevice
+from anpr_core.ports import CameraControlRepository, EdgeDeviceRepository
+from anpr_hub.http import HttpError, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+_Route = tuple[str, re.Pattern[str], Callable[..., Response], str]
+
+CAMERA_ID = r"[A-Za-z0-9_.-]{1,64}"
+ADMIN = "admin"  # the hub has one login today, so every change is by the admin
+
+
+class Limit(BaseModel):
+    min: int
+    max: int
+
+
+class CameraSave(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    values: CameraValues
+    note: str = Field(default="", max_length=200)
+    base_version: int | None = Field(default=None, ge=0)  # the version the person started from
+
+
+class CameraReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=200)
+
+
+class CameraCopy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    from_device: str = Field(min_length=1, max_length=64)
+    from_camera: str = Field(pattern=f"^{CAMERA_ID}$")
+    from_version: int = Field(ge=0)
+    note: str = Field(default="", max_length=200)
+
+
+class PendingChange(BaseModel):
+    version: int
+    values: CameraValues
+    expires_at: str
+
+
+class CameraWorkItem(BaseModel):
+    """What the gate needs to know about one camera: the active version, and any change to make."""
+
+    camera_id: str
+    active_version: int | None
+    drift: list[str]
+    pending: PendingChange | None
+
+
+class CameraWork(BaseModel):
+    cameras: list[CameraWorkItem]
+
+
+class Applied(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=0)
+    ok: bool
+    error: str | None = Field(default=None, max_length=300)
+
+
+class CameraReport(BaseModel):
+    """What a gate saw on one camera, and the outcome of a change it was asked to make."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    camera_id: str = Field(pattern=f"^{CAMERA_ID}$")
+    reachable: bool
+    controllable: bool = True
+    error: str | None = Field(default=None, max_length=300)
+    observed: CameraValues | None = None
+    applied: Applied | None = None
+
+
+class CameraRow(BaseModel):
+    device_id: str
+    gate: str
+    camera_id: str
+    status: str  # see `_status`
+    active_version: int | None
+    pending_version: int | None
+    drift: list[str]
+    reachable: bool | None
+    last_error: str | None
+    last_change_at: str | None
+    last_change_by: str | None
+    last_change_note: str
+
+
+class CameraPage(BaseModel):
+    items: list[CameraRow]
+
+
+class CameraDetail(BaseModel):
+    camera: CameraRow
+    active: CameraValues | None
+    last_read: CameraValues | None
+    versions: list[CameraVersion]  # newest first
+    limits: dict[str, Limit]
+
+
+def _status(control: CameraControl | None, device: EdgeDevice) -> str:
+    if not supports_control(device.software_version):
+        return "update_gate"
+    if control is None or control.active() is None:
+        return "waiting"
+    if not control.controllable:
+        return "no_control"
+    if control.pending() is not None:
+        return "applying"
+    if control.reachable is False:
+        return "unreachable"
+    if control.drift:
+        return "drift"
+    if max(control.versions, key=lambda v: v.version).state is VersionState.FAILED:
+        return "failed"
+    return "applied"
+
+
+@dataclass
+class CameraService:
+    devices: EdgeDeviceRepository
+    controls: CameraControlRepository
+    clock: Callable[[], str]
+
+    def routes(self) -> list[_Route]:
+        device = r"(?P<device_id>[A-Za-z0-9_-]{1,64})"
+        camera = rf"(?P<camera_id>{CAMERA_ID})"
+        base = rf"/api/edge/devices/{device}/cameras/{camera}/settings"
+        return [
+            ("GET", re.compile(r"/api/edge/camera-work"), self._work, "device"),
+            ("POST", re.compile(r"/api/edge/camera-report"), self._report, "device"),
+            ("GET", re.compile(r"/api/edge/cameras"), self._list, "admin"),
+            ("GET", re.compile(base), self._detail, "admin"),
+            ("POST", re.compile(base), self._save, "admin"),
+            ("POST", re.compile(base + r"/reset"), self._reset, "admin"),
+            ("POST", re.compile(base + r"/copy"), self._copy, "admin"),
+        ]
+
+    # --- the gate's calls ---------------------------------------------------------------
+
+    def _work(self, request: Request, device: EdgeDevice) -> Response:
+        now = self.clock()
+        items = []
+        for stored in self.controls.list_for_device(device.id):
+            control = self._expired(stored, now)
+            items.append(self._item(control))
+        return Response(200, CameraWork(cameras=items).model_dump(mode="json"))
+
+    def _report(self, request: Request, device: EdgeDevice) -> Response:
+        body = CameraReport.model_validate(request.body)
+        now = self.clock()
+        stored = self.controls.get(device.id, body.camera_id)
+        control = stored or CameraControl(device_id=device.id, camera_id=body.camera_id)
+        control = self._expired(control, now)
+        if body.applied is not None:
+            control = control.report(
+                body.applied.version, ok=body.applied.ok, error=body.applied.error, now=now
+            )
+        control = control.observe(
+            body.observed,
+            reachable=body.reachable,
+            error=body.error,
+            controllable=body.controllable,
+            now=now,
+        )
+        self.controls.save(control)
+        return Response(200, self._item(control).model_dump(mode="json"))
+
+    def _expired(self, control: CameraControl, now: str) -> CameraControl:
+        checked = control.expire(now)
+        if checked != control:
+            self.controls.save(checked)
+        return checked
+
+    @staticmethod
+    def _item(control: CameraControl) -> CameraWorkItem:
+        waiting = control.pending()
+        return CameraWorkItem(
+            camera_id=control.camera_id,
+            active_version=control.active_version,
+            drift=control.drift,
+            pending=None
+            if waiting is None or waiting.expires_at is None
+            else PendingChange(
+                version=waiting.version, values=waiting.values, expires_at=waiting.expires_at
+            ),
+        )
+
+    # --- the dashboard's calls ----------------------------------------------------------
+
+    def _device(self, device_id: str) -> EdgeDevice:
+        device = self.devices.get(device_id)
+        if device is None:
+            raise HttpError(404, f"unknown gate {device_id!r}")
+        return device
+
+    def _control(self, device_id: str, camera_id: str) -> CameraControl:
+        control = self.controls.get(device_id, camera_id)
+        if control is None:
+            raise HttpError(404, "the gate has not read this camera yet")
+        return self._expired(control, self.clock())
+
+    def _row(self, device: EdgeDevice, camera_id: str, control: CameraControl | None) -> CameraRow:
+        shown = None if control is None else control.active()
+        waiting = None if control is None else control.pending()
+        return CameraRow(
+            device_id=device.id,
+            gate=device.gate,
+            camera_id=camera_id,
+            status=_status(control, device),
+            active_version=None if control is None else control.active_version,
+            pending_version=None if waiting is None else waiting.version,
+            drift=[] if control is None else control.drift,
+            reachable=None if control is None else control.reachable,
+            last_error=None if control is None else control.last_error,
+            last_change_at=None if shown is None else (shown.applied_at or shown.created_at),
+            last_change_by=None if shown is None else shown.created_by,
+            last_change_note="" if shown is None else shown.note,
+        )
+
+    def _list(self, request: Request) -> Response:
+        now = self.clock()
+        stored = {c.id: self._expired(c, now) for c in self.controls.list()}
+        rows: list[CameraRow] = []
+        for device in self.devices.list():
+            names = {
+                *device.camera_status,
+                *(c.camera_id for c in stored.values() if c.device_id == device.id),
+            }
+            for camera_id in sorted(names):
+                control = stored.get(f"{device.id}__{camera_id}")
+                rows.append(self._row(device, camera_id, control))
+        return Response(200, CameraPage(items=rows).model_dump(mode="json"))
+
+    def _detail_of(self, device_id: str, camera_id: str, control: CameraControl) -> Response:
+        device = self._device(device_id)
+        active = control.active()
+        detail = CameraDetail(
+            camera=self._row(device, camera_id, control),
+            active=None if active is None else active.values,
+            last_read=control.last_values,
+            versions=sorted(control.versions, key=lambda v: v.version, reverse=True),
+            limits={name: Limit(min=low, max=high) for name, (low, high) in LIMITS.items()},
+        )
+        return Response(200, detail.model_dump(mode="json"))
+
+    def _detail(self, request: Request, device_id: str, camera_id: str) -> Response:
+        self._device(device_id)
+        return self._detail_of(device_id, camera_id, self._control(device_id, camera_id))
+
+    def _change(
+        self,
+        device_id: str,
+        camera_id: str,
+        values: CameraValues,
+        *,
+        note: str,
+        base_version: int | None = None,
+        copied_from: VersionRef | None = None,
+    ) -> Response:
+        device = self._device(device_id)
+        if not supports_control(device.software_version):
+            raise HttpError(409, "Update the gate software to change camera settings")
+        control = self._control(device_id, camera_id)
+        try:
+            changed = control.propose(
+                values,
+                note=note,
+                by=ADMIN,
+                now=self.clock(),
+                base_version=base_version,
+                copied_from=copied_from,
+            )
+        except Conflict as error:
+            raise HttpError(409, str(error)) from error
+        except ValueError as error:
+            raise HttpError(422, str(error)) from error
+        self.controls.save(changed)
+        response = self._detail_of(device_id, camera_id, changed)
+        return Response(202, response.body)
+
+    def _save(self, request: Request, device_id: str, camera_id: str) -> Response:
+        body = CameraSave.model_validate(request.body)
+        return self._change(
+            device_id, camera_id, body.values, note=body.note, base_version=body.base_version
+        )
+
+    def _reset(self, request: Request, device_id: str, camera_id: str) -> Response:
+        body = CameraReset.model_validate(request.body or {})
+        self._device(device_id)
+        first = self._control(device_id, camera_id).get(0)
+        if first is None:
+            raise HttpError(404, "the gate has not read this camera yet")
+        return self._change(device_id, camera_id, first.values, note=body.note or "Reset to v0")
+
+    def _copy(self, request: Request, device_id: str, camera_id: str) -> Response:
+        body = CameraCopy.model_validate(request.body)
+        source = self.controls.get(body.from_device, body.from_camera)
+        found = None if source is None else source.get(body.from_version)
+        if found is None:
+            raise HttpError(404, "that version does not exist")
+        if found.state is not VersionState.APPLIED:
+            raise HttpError(422, "only a version that was applied can be copied")
+        ref = VersionRef(
+            device_id=body.from_device, camera_id=body.from_camera, version=body.from_version
+        )
+        note = body.note or f"Copied from {body.from_camera} v{body.from_version}"
+        return self._change(device_id, camera_id, found.values, note=note, copied_from=ref)

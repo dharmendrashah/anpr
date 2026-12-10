@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from anpr_gcp.firestore import (
     FieldFilterFactory,
+    FirestoreCameraControlRepository,
     FirestoreEdgeDeviceRepository,
     FirestoreEdgeEventRepository,
     FirestoreJobRepository,
@@ -59,6 +60,14 @@ def create_release_repository(
     firestore = importlib.import_module("google.cloud.firestore")
     client = firestore.Client(project=project, database=database, credentials=credentials)
     return FirestoreReleaseRepository(client, _field_filter())
+
+
+def create_camera_control_repository(
+    project: str, database: str, credentials: object | None = None
+) -> FirestoreCameraControlRepository:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    return FirestoreCameraControlRepository(client, _field_filter())
 
 
 def create_edge_repositories(

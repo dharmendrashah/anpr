@@ -12,6 +12,7 @@ from pathlib import Path
 
 from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import (
+    create_camera_control_repository,
     create_edge_repositories,
     create_object_store,
     create_release_repository,
@@ -21,6 +22,7 @@ from anpr_gcp.clients import (
 from anpr_gcp.compute import VmLauncher, vm_exists
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.video_api import VideoService
@@ -69,6 +71,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     devices, events = create_edge_repositories(project, database)
     releases = create_release_repository(project, database)
     store = create_object_store(project)
+    controls = create_camera_control_repository(project, database)
     clock = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     edge = EdgeService(
         devices=devices,
@@ -98,6 +101,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
             releases=release_service,
+            cameras=CameraService(devices=devices, controls=controls, clock=clock),
             video=VideoService(
                 devices=devices,
                 store=store,

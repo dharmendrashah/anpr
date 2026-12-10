@@ -6,10 +6,12 @@ logic be tested with fakes and still trust it in the cloud.
 
 from __future__ import annotations
 
+from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import (
+    CameraControlRepository,
     EdgeDeviceRepository,
     EdgeEventRepository,
     JobRepository,
@@ -134,6 +136,24 @@ def check_edge_device_repository(repo: EdgeDeviceRepository) -> None:
     assert updated is not None
     assert (updated.last_seen_at, updated.queue_depth) == ("2026-12-09T10:00:00Z", 3)
     assert len(repo.list()) == 2  # saving again replaces
+
+
+def check_camera_control_repository(repo: CameraControlRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("gate", "missing") is None
+    assert repo.list() == []
+    for device, camera in (("gate-b", "left"), ("gate-a", "right"), ("gate-a", "left")):
+        repo.save(CameraControl(device_id=device, camera_id=camera))
+    assert [c.id for c in repo.list()] == ["gate-a__left", "gate-a__right", "gate-b__left"]
+    assert [c.camera_id for c in repo.list_for_device("gate-a")] == ["left", "right"]
+    assert repo.list_for_device("nobody") == []
+    stored = repo.get("gate-a", "left")
+    assert stored is not None
+    repo.save(stored.model_copy(update={"reachable": False, "last_error": "no answer"}))
+    again = repo.get("gate-a", "left")
+    assert again is not None
+    assert again.last_error == "no answer"
+    assert len(repo.list()) == 3  # saving again replaces
 
 
 def _event(event_id: str, captured_at: str) -> EdgeEvent:

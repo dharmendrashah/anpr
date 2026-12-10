@@ -1,0 +1,170 @@
+from typing import Any
+
+import pytest
+from hub_support import TOKEN, World, build_hub
+
+FOUND = {
+    "exposure_mode": "automatic",
+    "shutter": 100,
+    "gain": 0,
+    "noise_2d": 128,
+    "noise_3d": 128,
+    "sharpness": 128,
+    "bitrate": 4352,
+}
+NIGHT = {**FOUND, "exposure_mode": "manual", "shutter": 250, "gain": 40}
+BASE = "/api/edge/devices/gate-01/cameras/left/settings"
+
+
+@pytest.fixture
+def world() -> World:
+    return build_hub()
+
+
+def _gate(world: World, software: str = "1.1.0") -> str:
+    made: Any = world.call("POST", "/api/edge/devices", {"id": "gate-01", "gate": "WB01"}).body
+    token = str(made["token"])
+    beat = {"camera_status": {}, "software_version": software}
+    world.call("POST", "/api/edge/heartbeat", beat, token=token)
+    return token
+
+
+def _report(world: World, token: str, **fields: Any) -> Any:
+    body = {"camera_id": "left", "reachable": True, "observed": FOUND, **fields}
+    return world.call("POST", "/api/edge/camera-report", body, token=token)
+
+
+def _ready(world: World) -> str:
+    token = _gate(world)
+    assert _report(world, token).status == 200
+    return token
+
+
+def test_the_first_report_makes_version_0_and_the_camera_is_listed(world: World) -> None:
+    _ready(world)
+    rows: Any = world.call("GET", "/api/edge/cameras").body
+    assert [(r["camera_id"], r["status"], r["active_version"]) for r in rows["items"]] == [
+        ("left", "applied", 0)
+    ]
+
+
+def test_a_save_waits_for_the_gate_which_picks_it_up_and_reports(world: World) -> None:
+    token = _ready(world)
+    saved = world.call("POST", BASE, {"values": NIGHT, "note": "night", "base_version": 0})
+    assert saved.status == 202
+    work: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    pending = work["cameras"][0]["pending"]
+    assert (pending["version"], pending["values"]["shutter"]) == (1, 250)
+    done = _report(world, token, observed=NIGHT, applied={"version": 1, "ok": True, "error": None})
+    assert done.body["active_version"] == 1
+    again: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    assert again["cameras"][0]["pending"] is None
+    detail: Any = world.call("GET", BASE).body
+    assert [v["version"] for v in detail["versions"]] == [1, 0]
+    assert detail["versions"][0]["created_by"] == "admin"
+
+
+def test_a_failed_change_shows_its_error_on_the_hub(world: World) -> None:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, applied={"version": 1, "ok": False, "error": "gain stayed 0"})
+    detail: Any = world.call("GET", BASE).body
+    assert detail["camera"]["status"] == "failed"
+    assert detail["versions"][0]["error"] == "gain stayed 0"
+    assert detail["camera"]["active_version"] == 0
+
+
+def test_a_change_nobody_picks_up_fails_after_a_minute(world: World) -> None:
+    _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    world.now = "2026-12-04T20:02:00Z"
+    detail: Any = world.call("GET", BASE).body
+    assert "did not answer" in detail["versions"][0]["error"]
+
+
+def test_a_second_save_while_one_waits_is_a_conflict(world: World) -> None:
+    _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    assert world.call("POST", BASE, {"values": {**NIGHT, "gain": 50}}).status == 409
+
+
+def test_saving_from_an_old_version_is_a_conflict(world: World) -> None:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, observed=NIGHT, applied={"version": 1, "ok": True})
+    response = world.call("POST", BASE, {"values": FOUND, "base_version": 0})
+    assert response.status == 409
+    assert "changed to v1" in response.body["error"]  # type: ignore[index]
+
+
+def test_nothing_changed_and_out_of_range_values_are_refused(world: World) -> None:
+    _ready(world)
+    assert world.call("POST", BASE, {"values": FOUND}).status == 422
+    assert world.call("POST", BASE, {"values": {**NIGHT, "gain": 999}}).status in (400, 422)
+
+
+def test_reset_makes_a_new_version_copied_from_v0(world: World) -> None:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, observed=NIGHT, applied={"version": 1, "ok": True})
+    assert world.call("POST", BASE + "/reset", {}).status == 202
+    detail: Any = world.call("GET", BASE).body
+    newest = detail["versions"][0]
+    assert (newest["version"], newest["values"], newest["note"]) == (2, FOUND, "Reset to v0")
+
+
+def test_a_version_can_be_copied_to_another_camera(world: World) -> None:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, observed=NIGHT, applied={"version": 1, "ok": True})
+    _report(world, token, camera_id="right")
+    target = "/api/edge/devices/gate-01/cameras/right/settings/copy"
+    body = {"from_device": "gate-01", "from_camera": "left", "from_version": 1}
+    assert world.call("POST", target, body).status == 202
+    detail: Any = world.call("GET", target.removesuffix("/copy")).body
+    copied = detail["versions"][0]
+    assert copied["values"] == NIGHT
+    assert copied["copied_from"]["camera_id"] == "left"
+
+
+def test_only_a_version_that_was_applied_can_be_copied(world: World) -> None:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, applied={"version": 1, "ok": False, "error": "no"})
+    _report(world, token, camera_id="right")
+    target = "/api/edge/devices/gate-01/cameras/right/settings/copy"
+    body = {"from_device": "gate-01", "from_camera": "left", "from_version": 1}
+    assert world.call("POST", target, body).status == 422
+
+
+def test_an_old_gate_is_told_to_update(world: World) -> None:
+    token = _gate(world, software="1.0.2")
+    _report(world, token)
+    response = world.call("POST", BASE, {"values": NIGHT})
+    assert response.status == 409
+    assert "Update the gate" in response.body["error"]  # type: ignore[index]
+    rows: Any = world.call("GET", "/api/edge/cameras").body
+    assert rows["items"][0]["status"] == "update_gate"
+
+
+def test_an_unknown_camera_or_gate_is_not_found(world: World) -> None:
+    _gate(world)
+    assert world.call("GET", BASE).status == 404
+    assert world.call("GET", "/api/edge/devices/nobody/cameras/x/settings").status == 404
+
+
+def test_the_camera_calls_need_the_right_login(world: World) -> None:
+    _ready(world)
+    assert world.call("GET", "/api/edge/camera-work", token=TOKEN).status == 401
+    assert world.call("GET", "/api/edge/cameras", token="x" * 24).status == 401
+    assert world.call("GET", "/api/edge/cameras", token=None).status == 401
+
+
+def test_a_camera_that_stops_answering_is_shown_unreachable(world: World) -> None:
+    token = _ready(world)
+    _report(world, token, reachable=False, observed=None, error="no answer")
+    rows: Any = world.call("GET", "/api/edge/cameras").body
+    assert (rows["items"][0]["status"], rows["items"][0]["last_error"]) == (
+        "unreachable",
+        "no answer",
+    )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
@@ -89,6 +90,23 @@ class MemoryEdgeDeviceRepository:
 
     def save(self, device: EdgeDevice) -> None:
         self._devices[device.id] = device
+
+
+class MemoryCameraControlRepository:
+    def __init__(self) -> None:
+        self._controls: dict[str, CameraControl] = {}
+
+    def get(self, device_id: str, camera_id: str) -> CameraControl | None:
+        return self._controls.get(f"{device_id}__{camera_id}")
+
+    def list_for_device(self, device_id: str) -> list[CameraControl]:
+        return [c for c in self.list() if c.device_id == device_id]
+
+    def list(self) -> list[CameraControl]:
+        return sorted(self._controls.values(), key=lambda c: c.id)
+
+    def save(self, control: CameraControl) -> None:
+        self._controls[control.id] = control
 
 
 class MemoryEdgeEventRepository:
