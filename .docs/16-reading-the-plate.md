@@ -104,6 +104,29 @@ How to read this:
 
 What would raise the unseen-plate score most, in order: more typed plates with **different** plate numbers (not repeat trucks), a smaller golden set that does not use up the distinct plates, and capturing sharper frames. Then letters.
 
+## A vision model as a second reader (2026-12-10)
+
+Question: could a vision-language model (VLM) propose plate text, so people confirm instead of typing? Vertex AI was enabled in `lh-jss` for this. `experiments/vlm_read/` sends each of the 150 golden typed plates to a Gemini model and scores it against what a person typed. The prompt asks for digits, Latin letters, "readable" and a confidence. Same plate pictures the gate reader sees.
+
+| Exactly right | Old digit reader | Fine-tuned digit reader | Gemini 3.1 Pro | Gemini 3 Flash |
+|---|---|---|---|---|
+| Digits, all 150 | 71% | 80% | **93%** | 91% |
+| Digits, sharp (123) | 81% | 88% | 98% | 96% |
+| Digits, medium blur (20) | 25% | 50% | 90% | 90% |
+| Digits, blurry (7) | 14% | 29% | 14% | 14% |
+| Letters, all 150 | about 23% (device) | not read | 81% | 79% |
+| Letters, the 129 plates where a person typed letters | | | **89%** (115) | |
+| Whole plate, sharp | | | 87% | 86% |
+
+What this means:
+- **The VLM reads better than every reader we have**, including the letters, which are our biggest gap (23% to about 89%). On medium blur the digits go from 50% to 90%.
+- **Blurry plates are still not readable** (7 plates, 0 right). The VLM said "unreadable" on 2 of them. That is the right answer for a smeared plate.
+- **Confidence is usable**: of 133 reads the VLM was at least 90% sure of, 117 were whole-plate right (88%). Not good enough to skip a person.
+- **Two mismatch kinds are not all the VLM's fault.** On 21 golden plates the person typed no letters, and the VLM added letters on 14: either the plate has letters nobody typed, or the VLM invents them. This needs a person to look at those 14. In 2 cases the VLM gave the letters in reverse order (`BY` for `YB`).
+- **Only 150 plates and one prompt.** Treat the numbers as encouraging, not proven. The golden set is the same one our readers are marked on, and no golden plate was used to tune the prompt.
+
+Decision (owner, 2026-12-10): a VLM may **propose** text in the review screen and a person confirms; only typed text becomes a label. It never writes a label by itself.
+
 ## Plan
 
 1. **Collect text labels (built 2026-12-06).** The review screen has a "Plate number" field to the review screen, prefilled from the device reads where the digits agree with the backend, with an "unreadable" option. A person confirms or corrects, so each plate takes seconds, not a full typing job. Also gives us the blur label: unreadable or not.
