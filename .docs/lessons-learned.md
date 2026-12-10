@@ -59,3 +59,9 @@ The sunrise equation counted days from the wrong origin, so `sun_times` for 10 D
 ## L41: boxes drawn on the stretched wrapper, not the picture
 In the capture popup the picture sat in a grid cell taller than the image, and the detection boxes were positioned in percent of that cell, so they landed below the plate. Rule: an overlay in percent needs a wrapper that is exactly the image (put `self-start` on the wrapper inside a grid). Regression test: `draws the boxes on the picture itself, not on the space around it`.
 Same change: the hub signs a new picture link on every request, so the browser re-downloaded every picture on each refresh or next. The first link seen for a capture is now kept for 20 minutes (`lib/cache.ts`) and the neighbours of an open capture are fetched ahead.
+
+## L42: a test that spelled out a month broke on another Node
+`toLocaleDateString("en-GB")` gives "Sept" on newer ICU data and "Sep" on older, so a label test written for one failed on the other. Rule: a test of a formatted date uses a month whose short name is the same everywhere, or checks the parts rather than the string. Regression test: `say the days when a week or month is cut short by the range`.
+
+## L43: chart fills that point at another element must exist once, on the page
+The stacked bars, the legend squares and the group bars all use patterns by `url(#id)`. Defined inside one chart's svg, they vanish when that chart is not drawn (an empty range) and the legend goes blank. They are now rendered once by `PatternDefs` at the top of the page. A `display: none` svg does not work for this in Chrome, so the defs sit in a zero-size svg.

@@ -181,7 +181,7 @@ export function CaptureAnalytics() {
   const empty = !loading && !error && data !== null && data.totals.seen === 0;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
       <PatternDefs />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/captures" className="text-sm underline underline-offset-2 focus-visible:outline-2">

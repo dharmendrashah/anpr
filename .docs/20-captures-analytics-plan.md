@@ -1,6 +1,6 @@
 # 20. Captures analytics: plan (revision 17)
 
-Status: approved, in build. Phases 1 (plumbing), 2 (aggregation and route), 3 (page) and 4 (split, weeks, months) done.
+Status: approved, in build. All five phases built. The page is at `/captures/analytics`. Not yet looked at on a real phone or with live data by a person.
 
 Built differently from the text below, on purpose: `buckets` are never split (a split gives `groups`, ranked totals over the range, each with a `filter` map the page uses to open the list); each bucket has an `end` day and no `group`; a week or month cut short by the range starts or ends on the range's day and is marked partial; the 90-day limit is gone, and the grain is day up to 90 days between first and last, week up to 730, then month. A split table by day and group is parked.
 
@@ -224,3 +224,12 @@ Parked until asked: computed notes, a quiet-camera verdict, a change-against-pre
 | Code readiness reviewer | 5 | 7 | 7 | 7 | 7 | 8 | 8 | 8 | 8 |
 
 Revision 15 cut the Notes block, the quiet-camera verdict and the change-against-before figure. They are parked. R9 persona scores assume the stale text was removed, which revision 16 did.
+
+## Using the page
+
+- Open Captures, then Analytics, or a gate's Captures tab, then "See analytics for this gate".
+- Pick days (7, 30, 90, all time, or two dates). Over 90 days the bars become weeks, over two years months.
+- "Plates read" is every capture where a plate was read. "Confirmed by backend" is the part of it the backend knew. The rate shows from 20 reads.
+- Every number, bar and row opens the capture list for exactly those captures. The list shows the first camera of a truck only, as the chart does.
+- "Split by" breaks the range down by gate, camera, camera settings version or model release, so Night and Day versions can be compared.
+- A read of more than 200,000 captures is refused with "choose fewer days": pick one gate or fewer days.
