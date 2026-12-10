@@ -251,6 +251,18 @@ def test_probe_prints_what_the_camera_says_and_what_it_does_not_have(
     assert all(line.startswith("GET ") for line in fake.log)
 
 
+def test_probe_reads_only_the_paths_it_is_given(
+    fake: FakeCamera, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.data["/LAPI/V1.0/Channel/0/Image/Defog"] = {"Mode": 0, "Level": 5}
+    path = "/LAPI/V1.0/Channel/0/Image/Defog"
+    assert main(["probe", "--camera", "cam", "--path", path], session=fake) == 0
+    assert '"Level": 5' in capsys.readouterr().out
+    assert fake.log == ["GET " + BASE + path]
+    with pytest.raises(SystemExit):
+        main(["show", "--camera", "cam", "--path", path], session=fake)
+
+
 def test_diff_changes_nothing(
     fake: FakeCamera, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

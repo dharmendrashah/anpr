@@ -162,10 +162,10 @@ class Camera:
             raise CameraError(f"{self.host}: {resource}: {reply.get('ResponseString')}")
         return reply.get("Data")
 
-    def probe(self) -> dict[str, object]:
-        """The raw answer of each read-only resource in PROBE; a refusal is reported, not raised."""
+    def probe(self, resources: Sequence[str] = PROBE) -> dict[str, object]:
+        """The raw answer of each resource (GET only); a refusal is reported, not raised."""
         found: dict[str, object] = {}
-        for resource in PROBE:
+        for resource in resources:
             try:
                 found[resource] = self._read(resource)
             except CameraError as error:
@@ -266,6 +266,7 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
         type=Path,
         help="read-only commands: use the gate's own cameras and the logins in its configuration",
     )
+    parser.add_argument("--path", action="append", help="probe: read this path only, repeatable")
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--only", choices=SETTINGS, help="change just this setting")
     parser.add_argument("--all", action="store_true", help="apply every difference")
@@ -276,6 +277,8 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
         parser.error("--from-config is only for show and probe")
     if (args.from_config is None) == (not args.camera):
         parser.error("give --camera, or --from-config, not both and not neither")
+    if args.path and args.command != "probe":
+        parser.error("--path is only for probe")
     if args.command in ("diff", "apply") and args.profile is None:
         parser.error("--profile is needed")
     if args.command == "apply" and not (args.only or args.all):
@@ -329,7 +332,7 @@ def _from_config(args: argparse.Namespace, session: Session | None) -> int:
 
 def _run(camera: Camera, args: argparse.Namespace) -> None:
     if args.command == "probe":
-        for resource, data in camera.probe().items():
+        for resource, data in camera.probe(args.path or PROBE).items():
             _say(f"{camera.host}  {resource}\n{json.dumps(data, indent=1)}")
     elif args.command == "show":
         for name, value in camera.current().items():
