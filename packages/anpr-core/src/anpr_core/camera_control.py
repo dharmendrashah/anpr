@@ -309,6 +309,17 @@ class CameraControl(BaseModel):
         )
         return self._replace(failed)
 
+    def _known_state(self, version: CameraVersion) -> CameraValues:
+        """A version made before the gate knew a setting leaves it unset; the last read has it."""
+        if self.last_values is None:
+            return version.values
+        unset = {
+            name: getattr(self.last_values, name)
+            for name in RANGE_SETTINGS
+            if getattr(version.values, name) is None
+        }
+        return version.values.model_copy(update=unset)
+
     def propose(
         self,
         values: CameraValues,
@@ -334,7 +345,7 @@ class CameraControl(BaseModel):
             raise Conflict(
                 f"This camera changed to v{current.active_version} while you were editing"
             )
-        if not differences(values, active.values):
+        if not differences(values, current._known_state(active)):
             raise ValueError(
                 f"Nothing changed: the camera already has these settings (v{active.version})"
             )

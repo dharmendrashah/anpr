@@ -255,3 +255,30 @@ def test_only_gate_software_1_5_0_knows_the_limits_and_day_night() -> None:
         True,
         False,
     ]
+
+
+def test_a_limit_can_be_set_on_a_camera_whose_active_version_predates_the_limits() -> None:
+    old = CameraControl(
+        device_id="g",
+        camera_id="c",
+        controllable=True,
+        reachable=True,
+        versions=[
+            CameraVersion(
+                version=0,
+                values=FOUND,
+                note="As found",
+                created_by="gate",
+                created_at=T0,
+                state=VersionState.APPLIED,
+            )
+        ],
+        active_version=0,
+        last_values=FOUND.model_copy(update={"shutter_slowest": 30, "gain_max": 100}),
+    )
+    changed = old.propose(
+        FOUND.model_copy(update={"shutter_slowest": 100}), note="", by="a", now=T1
+    )
+    assert changed.pending() is not None
+    with pytest.raises(ValueError, match="Nothing changed"):
+        old.propose(FOUND.model_copy(update={"shutter_slowest": 30}), note="", by="a", now=T1)
