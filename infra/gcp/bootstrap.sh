@@ -105,6 +105,8 @@ ensure_iam() {
     run_quiet gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
       --member "serviceAccount:${member}" --role roles/storage.objectAdmin --quiet
   done
+  # The hub asks a Gemini model on Vertex AI to suggest what a plate says.
+  grant_project_role "$API_SA_EMAIL" roles/aiplatform.user
   grant_scoped_compute_admin "$API_SA_EMAIL"
   grant_scoped_compute_admin "$TRAINER_SA_EMAIL"
   # The API may start VMs that run as the trainer account, and sign image URLs as itself.
