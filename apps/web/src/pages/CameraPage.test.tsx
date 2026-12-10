@@ -51,8 +51,9 @@ describe("the camera page", () => {
     const saveCamera = vi.fn();
     renderAt(URL, fakeApi({ camera: vi.fn(async () => detail()), saveCamera }));
     await userEvent.click(await screen.findByRole("button", { name: "Fill in Night plate" }));
-    expect(screen.getByLabelText("Gain")).toHaveValue("40");
-    expect(screen.getByLabelText("Bitrate (Kbps)")).toHaveValue("8192");
+    expect(screen.getByLabelText("Gain")).toHaveValue("25");
+    expect(screen.getByLabelText("Shutter")).toHaveValue("500");
+    expect(screen.getByLabelText("Bitrate (Kbps)")).toHaveValue("6144");
     expect(saveCamera).not.toHaveBeenCalled();
   });
 

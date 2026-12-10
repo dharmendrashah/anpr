@@ -20,10 +20,10 @@ export const SETTINGS: SettingDef[] = [
 
 /** Editor templates: they fill the form, nothing reaches the camera until Save. */
 export const PRESETS: { label: string; values: Partial<CameraValues> }[] = [
-  { label: "Day plate", values: { exposure_mode: "automatic", bitrate: 6144 } },
+  { label: "Day plate", values: { exposure_mode: "automatic", noise_3d: 64, bitrate: 6144 } },
   {
     label: "Night plate",
-    values: { exposure_mode: "manual", shutter: 250, gain: 40, noise_2d: 100, noise_3d: 80, bitrate: 8192 },
+    values: { exposure_mode: "manual", shutter: 500, gain: 25, noise_2d: 100, noise_3d: 40, sharpness: 128, bitrate: 6144 },
   },
 ];
 
