@@ -8,6 +8,7 @@ from anpr_core.camera_control import (
     VersionState,
     differences,
     supports_control,
+    supports_range,
     supports_snapshot,
 )
 from pydantic import ValidationError
@@ -223,6 +224,34 @@ def test_snapshots_need_gate_software_1_3_0() -> None:
     assert [supports_snapshot(v) for v in ("1.2.0", "1.3.0", "1.10.0", None)] == [
         False,
         True,
+        True,
+        False,
+    ]
+
+
+def test_settings_a_gate_did_not_state_are_left_out_of_what_is_sent_and_not_compared() -> None:
+    assert "day_night" not in FOUND.model_dump()
+    assert "gain_max" not in FOUND.model_dump(mode="json")
+    full = night(shutter_slowest=500, gain_max=60, day_night="automatic")
+    assert full.model_dump()["shutter_slowest"] == 500
+    assert differences(full, FOUND) == ["exposure_mode", "shutter", "gain"]
+    assert differences(night(), full) == []
+    stated = night(shutter_slowest=30, gain_max=100, day_night="day")
+    assert differences(full, stated) == ["shutter_slowest", "gain_max", "day_night"]
+
+
+@pytest.mark.parametrize("fields", [{"shutter_slowest": 5}, {"gain_max": 101}, {"day_night": "x"}])
+def test_limits_and_day_night_outside_the_known_values_are_refused(
+    fields: dict[str, object],
+) -> None:
+    with pytest.raises(ValidationError):
+        night(**fields)
+
+
+def test_only_gate_software_1_5_0_knows_the_limits_and_day_night() -> None:
+    assert [supports_range(v) for v in ("1.5.0", "1.4.0", "2.0.0", None)] == [
+        True,
+        False,
         True,
         False,
     ]

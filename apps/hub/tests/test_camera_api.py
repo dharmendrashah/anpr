@@ -305,3 +305,29 @@ def test_an_old_gate_or_a_recording_cannot_be_asked_for_a_picture(world: World) 
     old = world.call("POST", SNAP)
     assert old.status == 409
     assert "Update the gate software" in str(old.body)
+
+
+def test_a_gate_before_1_5_0_is_not_sent_the_new_settings_and_cannot_save_them(
+    world: World,
+) -> None:
+    token = _gate(world, software="1.4.0")
+    _report(world, token)
+    refused = world.call("POST", BASE, {"values": {**NIGHT, "day_night": "automatic"}})
+    assert refused.status == 409
+    assert "Update the gate" in refused.body["error"]  # type: ignore[index]
+    assert world.call("POST", BASE, {"values": NIGHT, "base_version": 0}).status == 202
+    work: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    sent = work["cameras"][0]["pending"]["values"]
+    assert not {"shutter_slowest", "gain_max", "day_night"} & sent.keys()
+
+
+def test_a_newer_gate_gets_the_limits_and_day_night_and_reports_them_back(world: World) -> None:
+    token = _gate(world, software="1.5.0")
+    seen = {**FOUND, "shutter_slowest": 30, "gain_max": 100, "day_night": "day"}
+    assert _report(world, token, observed=seen).status == 200
+    wanted = {**seen, "shutter_slowest": 500, "day_night": "automatic"}
+    assert world.call("POST", BASE, {"values": wanted, "base_version": 0}).status == 202
+    work: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    assert work["cameras"][0]["pending"]["values"]["shutter_slowest"] == 500
+    done = _report(world, token, observed=wanted, applied={"version": 1, "ok": True, "error": None})
+    assert (done.body["active_version"], done.body["drift"]) == (1, [])

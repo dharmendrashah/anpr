@@ -10,32 +10,41 @@ from __future__ import annotations
 
 from datetime import timedelta
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
 from anpr_core.camera_schedule import CameraSchedule
 from anpr_core.edge import parse_time
 from anpr_core.site import Site
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, model_serializer
 
 PENDING_FOR = timedelta(seconds=60)  # the gate must pick a change up and report within this time
 MAX_VERSIONS = 500
 MAX_SWITCHES = 50
 MIN_CONTROL_SOFTWARE = (1, 1, 0)  # the first gate release that can carry out camera changes
 MIN_SNAPSHOT_SOFTWARE = (1, 3, 0)  # the first gate release that can take a picture on request
+MIN_RANGE_SOFTWARE = (1, 5, 0)  # the first gate release that knows the limits and day/night mode
 SNAPSHOT_FOR = timedelta(seconds=45)  # the gate polls every 5 s; it must answer within this time
 
 SHUTTER = (30, 100_000)  # 250 means 1/250 s
 GAIN = (0, 100)
+SLOWEST_SHUTTER = (30, 100_000)  # 500 means never slower than 1/500 s
 LEVEL = (0, 255)
 BITRATE = (256, 16_384)  # Kbps, main stream
 LIMITS: dict[str, tuple[int, int]] = {
     "shutter": SHUTTER,
     "gain": GAIN,
+    "shutter_slowest": SLOWEST_SHUTTER,
+    "gain_max": GAIN,
     "noise_2d": LEVEL,
     "noise_3d": LEVEL,
     "sharpness": LEVEL,
     "bitrate": BITRATE,
 }
+
+
+DayNight = Literal["automatic", "day", "night"]
+# Settings a gate older than MIN_RANGE_SOFTWARE does not know. Left out of what is sent while unset.
+RANGE_SETTINGS = ("shutter_slowest", "gain_max", "day_night")
 
 
 class CameraProfile(BaseModel):
@@ -50,6 +59,9 @@ class CameraProfile(BaseModel):
     noise_3d: int | None = Field(default=None, ge=LEVEL[0], le=LEVEL[1])
     sharpness: int | None = Field(default=None, ge=LEVEL[0], le=LEVEL[1])
     bitrate: int | None = Field(default=None, ge=BITRATE[0], le=BITRATE[1])
+    shutter_slowest: int | None = Field(default=None, ge=SLOWEST_SHUTTER[0], le=SLOWEST_SHUTTER[1])
+    gain_max: int | None = Field(default=None, ge=GAIN[0], le=GAIN[1])
+    day_night: DayNight | None = None
 
 
 class CameraValues(BaseModel):
@@ -64,6 +76,16 @@ class CameraValues(BaseModel):
     noise_3d: int = Field(ge=LEVEL[0], le=LEVEL[1])
     sharpness: int = Field(ge=LEVEL[0], le=LEVEL[1])
     bitrate: int = Field(ge=BITRATE[0], le=BITRATE[1])
+    # Not set means "not known" in what a camera reported, and "leave alone" in a wanted version.
+    shutter_slowest: int | None = Field(default=None, ge=SLOWEST_SHUTTER[0], le=SLOWEST_SHUTTER[1])
+    gain_max: int | None = Field(default=None, ge=GAIN[0], le=GAIN[1])
+    day_night: DayNight | None = None
+
+    @model_serializer(mode="wrap")
+    def _leave_out_unset(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """An older gate rejects names it does not know, so unset ones are not sent at all."""
+        data: dict[str, Any] = handler(self)
+        return {k: v for k, v in data.items() if not (k in RANGE_SETTINGS and v is None)}
 
 
 class VersionState(str, Enum):
@@ -181,9 +203,15 @@ class Conflict(Exception):
 
 
 def differences(wanted: CameraValues, found: CameraValues) -> list[str]:
-    """The names of the settings whose values differ."""
-    a, b = wanted.model_dump(), found.model_dump()
-    return [name for name in a if a[name] != b[name]]
+    """The names of the settings whose values differ. A setting one side leaves unset is skipped."""
+    names = type(wanted).model_fields
+    return [
+        name
+        for name in names
+        if getattr(wanted, name) is not None
+        and getattr(found, name) is not None
+        and getattr(wanted, name) != getattr(found, name)
+    ]
 
 
 def control_id(device_id: str, camera_id: str) -> str:
@@ -206,6 +234,10 @@ def supports_control(software_version: str | None) -> bool:
 
 def supports_snapshot(software_version: str | None) -> bool:
     return _at_least(software_version, MIN_SNAPSHOT_SOFTWARE)
+
+
+def supports_range(software_version: str | None) -> bool:
+    return _at_least(software_version, MIN_RANGE_SOFTWARE)
 
 
 class CameraControl(BaseModel):

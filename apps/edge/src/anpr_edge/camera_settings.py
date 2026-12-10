@@ -34,17 +34,23 @@ TIMEOUT_SECONDS = 10.0
 EXPOSURE = "/LAPI/V1.0/Channels/0/Image/Advanced/Exposure"
 ENHANCE = "/LAPI/V1.0/Channels/0/Image/Enhance"
 VIDEO = "/LAPI/V1.0/Channel/0/Media/VideoEncode"
-# Read-only look at settings that may join the tool later: infrared lamp, light mode, scenes.
+# Read-only look at settings that may join the tool later: infrared lamp, defog, light mode.
 PROBE = (
-    "/LAPI/V1.0/Channels/0/Image/ExternalLamp",
+    "/LAPI/V1.0/Channels/0/Image/LampCtrl",
+    "/LAPI/V1.0/Channels/0/Image/LampCtrl/",
+    "/LAPI/V1.0/Channels/0/Image/Illumination",
+    "/LAPI/V1.0/Channels/0/Image/Defog",
+    "/LAPI/V1.0/Channel/0/Image/Defog",
     "/LAPI/V1.0/Channel/0/Image/LightMode",
-    "/LAPI/V1.0/Channel/0/Image/Scene",
+    "/LAPI/V1.0/Channel/0/Image/CurrentScene",
     "/LAPI/V1.0/Channel/0/Image/WhiteBalance",
-    "/LAPI/V1.0/Channel/0/Image/Defog/",
     "/LAPI/V1.0/Channels/0/Image/Advanced/Exposure",
     "/LAPI/V1.0/Channels/0/Image/Enhance",
 )
 MODES = {"automatic": 0, "manual": 1}  # mode 2 is refused by this firmware
+DAY_NIGHT = {"automatic": 0, "day": 1, "night": 2}  # the camera's own page lists them in this order
+# Settings that may be missing on a camera: they read as not known instead of failing the read.
+OPTIONAL = ("shutter_slowest", "gain_max", "day_night")
 
 
 class CameraError(RuntimeError):
@@ -80,6 +86,9 @@ _WHERE: dict[str, _Where] = {
     "exposure_mode": _Where(EXPOSURE, ("Mode",)),
     "shutter": _Where(EXPOSURE, ("ShutterInfo", "Shutter")),
     "gain": _Where(EXPOSURE, ("GainInfo", "Gain")),
+    "shutter_slowest": _Where(EXPOSURE, ("ShutterInfo", "MaxShutter")),
+    "gain_max": _Where(EXPOSURE, ("GainInfo", "MaxGain")),
+    "day_night": _Where(EXPOSURE, ("DayNight", "Mode")),
     "noise_2d": _Where(ENHANCE, ("2DNoiseReduce",)),
     "noise_3d": _Where(ENHANCE, ("3DNoiseReduce",)),
     "sharpness": _Where(ENHANCE, ("Sharpness",)),
@@ -107,12 +116,16 @@ def _set(data: Any, path: tuple[str | int, ...], value: object) -> None:
 
 
 def _to_camera(name: str, value: object) -> object:
-    return MODES[str(value)] if name == "exposure_mode" else value
+    if name == "exposure_mode":
+        return MODES[str(value)]
+    return DAY_NIGHT[str(value)] if name == "day_night" else value
 
 
 def _from_camera(name: str, value: object) -> object:
     if name == "exposure_mode":
         return {number: label for label, number in MODES.items()}.get(int(str(value)), value)
+    if name == "day_night":  # the camera's "input boolean" mode is not one this tool sets
+        return {number: label for label, number in DAY_NIGHT.items()}.get(int(str(value)))
     return value
 
 
@@ -166,7 +179,12 @@ class Camera:
             where = _WHERE[name]
             if where.resource not in resources:
                 resources[where.resource] = self._read(where.resource)
-            found[name] = _from_camera(name, _dig(resources[where.resource], where.path))
+            try:
+                found[name] = _from_camera(name, _dig(resources[where.resource], where.path))
+            except (KeyError, IndexError, TypeError):
+                if name not in OPTIONAL:
+                    raise
+                found[name] = None
         return found
 
     def changes(self, profile: Profile, only: str | None = None) -> list[Change]:

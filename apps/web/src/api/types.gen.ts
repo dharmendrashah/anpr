@@ -257,12 +257,15 @@ export interface CameraDetail {
  */
 export interface CameraValues {
   bitrate: number;
+  day_night: ("automatic" | "day" | "night") | null;
   exposure_mode: "automatic" | "manual";
   gain: number;
+  gain_max: number | null;
   noise_2d: number;
   noise_3d: number;
   sharpness: number;
   shutter: number;
+  shutter_slowest: number | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

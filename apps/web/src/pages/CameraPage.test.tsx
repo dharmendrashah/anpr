@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { CameraDetail, CameraRow, CameraValues, CameraVersion } from "../api/types.gen";
 import { fakeApi, renderAt } from "../test-utils";
 
-const FOUND: CameraValues = { exposure_mode: "automatic", shutter: 100, gain: 0, noise_2d: 128, noise_3d: 128, sharpness: 128, bitrate: 4352 };
+const FOUND: CameraValues = { exposure_mode: "automatic", shutter: 100, gain: 0, noise_2d: 128, noise_3d: 128, sharpness: 128, bitrate: 4352, shutter_slowest: 30, gain_max: 100, day_night: "day" };
 const NIGHT: CameraValues = { ...FOUND, exposure_mode: "manual", shutter: 250, gain: 40 };
-const limits = { shutter: { min: 30, max: 100000 }, gain: { min: 0, max: 100 }, noise_2d: { min: 0, max: 255 }, noise_3d: { min: 0, max: 255 }, sharpness: { min: 0, max: 255 }, bitrate: { min: 256, max: 16384 } };
+const limits = { shutter: { min: 30, max: 100000 }, gain: { min: 0, max: 100 }, shutter_slowest: { min: 30, max: 100000 }, gain_max: { min: 0, max: 100 }, noise_2d: { min: 0, max: 255 }, noise_3d: { min: 0, max: 255 }, sharpness: { min: 0, max: 255 }, bitrate: { min: 256, max: 16384 } };
 
 const version = (n: number, values: CameraValues, over: Partial<CameraVersion> = {}): CameraVersion => ({
   version: n, values, note: n === 0 ? "As found" : "", created_by: n === 0 ? "gate" : "admin", created_at: "2026-12-10T10:00:00Z", copied_from: null,
@@ -45,6 +45,26 @@ describe("the camera page", () => {
     await userEvent.click(screen.getByRole("button", { name: /Save as a new version \(2 changes\)/ }));
     expect(saveCamera).toHaveBeenCalledWith("gate-01", "cam-1", { values: { ...FOUND, exposure_mode: "manual", shutter: 250 }, note: "", base_version: 0 });
     expect(await screen.findByText(/The gate is applying it/)).toBeInTheDocument();
+  });
+
+  it("changes the slowest shutter and day/night mode, and leaves them out for an older gate", async () => {
+    const saveCamera = vi.fn(async () => detail({ camera: row({ pending_version: 1, status: "applying" }) }));
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => detail()), saveCamera }));
+    await userEvent.clear(await screen.findByLabelText("Slowest shutter allowed"));
+    await userEvent.type(screen.getByLabelText("Slowest shutter allowed"), "500");
+    await userEvent.selectOptions(screen.getByLabelText("Day/Night mode"), "automatic");
+    await userEvent.click(screen.getByRole("button", { name: /Save as a new version \(2 changes\)/ }));
+    expect(saveCamera).toHaveBeenCalledWith("gate-01", "cam-1", { values: { ...FOUND, shutter_slowest: 500, day_night: "automatic" }, note: "", base_version: 0 });
+  });
+
+  it("keeps the new settings blank when the gate has not reported them", async () => {
+    const old: CameraValues = { ...FOUND, shutter_slowest: null, gain_max: null, day_night: null };
+    const saveCamera = vi.fn(async () => detail());
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => detail({ active: old, last_read: old, versions: [version(0, old)] })), saveCamera }));
+    expect(await screen.findByLabelText("Slowest shutter allowed")).toHaveValue("");
+    await userEvent.selectOptions(screen.getByLabelText("Exposure"), "manual");
+    await userEvent.click(screen.getByRole("button", { name: /Save as a new version \(1 change\)/ }));
+    expect(saveCamera).toHaveBeenCalledWith("gate-01", "cam-1", { values: { ...old, exposure_mode: "manual" }, note: "", base_version: 0 });
   });
 
   it("fills in the night preset without saving anything", async () => {

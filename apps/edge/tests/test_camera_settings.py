@@ -243,7 +243,7 @@ def test_show_prints_each_setting(fake: FakeCamera, capsys: pytest.CaptureFixtur
 def test_probe_prints_what_the_camera_says_and_what_it_does_not_have(
     fake: FakeCamera, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.data["/LAPI/V1.0/Channels/0/Image/ExternalLamp"] = {"Mode": 2}
+    fake.data["/LAPI/V1.0/Channels/0/Image/LampCtrl"] = {"Mode": 2}
     assert main(["probe", "--camera", "cam"], session=fake) == 0
     out = capsys.readouterr().out
     assert '"Mode": 2' in out
@@ -364,3 +364,36 @@ def test_from_config_says_when_the_configuration_is_unreadable(
 ) -> None:
     assert main(["probe", "--from-config", str(tmp_path / "missing.json")]) == 2
     assert "cannot read" in capsys.readouterr().err
+
+
+def _with_limits(fake: FakeCamera, day_night: int = 1) -> None:
+    exposure = fake.data[EXPOSURE]
+    exposure["ShutterInfo"]["MaxShutter"] = 30
+    exposure["DayNight"] = {"Mode": day_night, "Sensitivity": 5}
+
+
+def test_a_camera_without_the_limits_reads_them_as_not_known(fake: FakeCamera) -> None:
+    now = camera(fake).current()
+    assert (now["shutter_slowest"], now["day_night"]) == (None, None)
+    assert now["gain_max"] == 100
+
+
+def test_the_limits_and_day_night_are_read_and_changed_with_the_rest_kept(
+    fake: FakeCamera, tmp_path: Path
+) -> None:
+    _with_limits(fake)
+    cam = camera(fake)
+    assert cam.current()["day_night"] == "day"
+    cam.apply(
+        cam.changes(Profile(shutter_slowest=500, gain_max=60, day_night="automatic")), tmp_path
+    )
+    exposure = fake.data[EXPOSURE]
+    assert exposure["ShutterInfo"]["MaxShutter"] == 500
+    assert exposure["ShutterInfo"]["Shutter"] == 100  # the fixed value is untouched
+    assert exposure["GainInfo"]["MaxGain"] == 60
+    assert exposure["DayNight"] == {"Mode": 0, "Sensitivity": 5}
+
+
+def test_a_day_night_mode_the_tool_does_not_set_reads_as_not_known(fake: FakeCamera) -> None:
+    _with_limits(fake, day_night=3)
+    assert camera(fake).current()["day_night"] is None

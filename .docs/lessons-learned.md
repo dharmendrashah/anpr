@@ -65,3 +65,6 @@ Same change: the hub signs a new picture link on every request, so the browser r
 
 ## L43: chart fills that point at another element must exist once, on the page
 The stacked bars, the legend squares and the group bars all use patterns by `url(#id)`. Defined inside one chart's svg, they vanish when that chart is not drawn (an empty range) and the legend goes blank. They are now rendered once by `PatternDefs` at the top of the page. A `display: none` svg does not work for this in Chrome, so the defs sit in a zero-size svg.
+
+## L44: a setting that read back correctly was not proof that the camera used it
+The hub wrote shutter 500 and then 1000 and gain 25 then 10, and the camera read the same numbers back, so I treated the night test as done. The camera's own page (screenshots, 10 Dec) shows Exposure Mode "Custom" with a shutter RANGE of 1/100000 to 1/30 and a gain range of 0 to 100. In that mode the camera picks its own values inside the range, and the fixed `Shutter` and `Gain` fields are probably ignored. At night it can then drift to 1/30 s, which smears a moving plate. Read-back checks that a value was stored, not that it acts. The fix is to control the ranges (`MaxShutter`, `MaxGain`), and to judge a setting by its effect on plate sharpness, not by the read-back. The same screenshots showed Day/Night mode locked to Day and Smart Illumination off.

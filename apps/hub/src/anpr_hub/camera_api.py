@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from anpr_core.camera_control import (
     LIMITS,
+    RANGE_SETTINGS,
     CameraControl,
     CameraReport,
     CameraValues,
@@ -26,6 +27,7 @@ from anpr_core.camera_control import (
     VersionRef,
     VersionState,
     supports_control,
+    supports_range,
     supports_snapshot,
 )
 from anpr_core.camera_schedule import CameraSchedule, has_place, missing_place
@@ -343,6 +345,12 @@ class CameraService:
         device = self._device(device_id)
         if not supports_control(device.software_version):
             raise HttpError(409, "Update the gate software to change camera settings")
+        if not supports_range(device.software_version) and any(
+            getattr(values, name) is not None for name in RANGE_SETTINGS
+        ):
+            raise HttpError(
+                409, "Update the gate software to change the shutter and gain limits or day/night"
+            )
         control = self._control(device_id, camera_id)
         try:
             changed = control.propose(

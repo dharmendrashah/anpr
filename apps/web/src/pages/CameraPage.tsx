@@ -17,15 +17,21 @@ const REFRESH_MS = 3000;
 
 type Draft = Record<SettingName, string>;
 
+const OPTIONAL: SettingName[] = ["shutter_slowest", "gain_max", "day_night"];
+
 const toDraft = (values: CameraValues): Draft =>
-  Object.fromEntries(SETTINGS.map((s) => [s.name, String(values[s.name])])) as Draft;
+  Object.fromEntries(SETTINGS.map((s) => [s.name, String(values[s.name] ?? "")])) as Draft;
 
 function fromDraft(draft: Draft, detail: CameraDetail): { values: CameraValues | null; problem: string | null } {
-  const values: Record<string, string | number> = {};
+  const values: Record<string, string | number | null> = {};
   for (const s of SETTINGS) {
     const text = draft[s.name];
-    if (s.name === "exposure_mode") {
-      values[s.name] = text;
+    if (s.name === "exposure_mode" || s.name === "day_night") {
+      values[s.name] = text === "" ? null : text;
+      continue;
+    }
+    if (text.trim() === "" && OPTIONAL.includes(s.name)) {
+      values[s.name] = null;
       continue;
     }
     const limit = detail.limits[s.name];
@@ -177,6 +183,13 @@ export function CameraPage() {
                       <select aria-label={s.label} className="h-9 rounded-md border bg-background px-2 text-sm" value={draft[s.name]} onChange={(e) => edit(s.name, e.target.value)}>
                         <option value="automatic">Automatic</option>
                         <option value="manual">Manual</option>
+                      </select>
+                    ) : s.name === "day_night" ? (
+                      <select aria-label={s.label} className="h-9 rounded-md border bg-background px-2 text-sm" value={draft[s.name]} onChange={(e) => edit(s.name, e.target.value)}>
+                        <option value="">Leave as it is</option>
+                        <option value="automatic">Automatic</option>
+                        <option value="day">Day</option>
+                        <option value="night">Night</option>
                       </select>
                     ) : (
                       <Input aria-label={s.label} className="w-28" inputMode="numeric" value={draft[s.name]} onChange={(e) => edit(s.name, e.target.value)} />

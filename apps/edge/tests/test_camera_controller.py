@@ -26,6 +26,7 @@ FOUND = CameraValues(
     noise_3d=128,
     sharpness=128,
     bitrate=4352,
+    gain_max=100,
 )
 NIGHT = FOUND.model_copy(update={"exposure_mode": "manual", "shutter": 250, "gain": 40})
 SOURCE = "rtsp://admin:p%40ss@cam:554/stream"

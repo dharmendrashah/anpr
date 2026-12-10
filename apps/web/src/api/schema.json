@@ -676,6 +676,22 @@
           "minimum": 256,
           "type": "integer"
         },
+        "day_night": {
+          "anyOf": [
+            {
+              "enum": [
+                "automatic",
+                "day",
+                "night"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "exposure_mode": {
           "enum": [
             "automatic",
@@ -687,6 +703,19 @@
           "maximum": 100,
           "minimum": 0,
           "type": "integer"
+        },
+        "gain_max": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "noise_2d": {
           "maximum": 255,
@@ -707,16 +736,32 @@
           "maximum": 100000,
           "minimum": 30,
           "type": "integer"
+        },
+        "shutter_slowest": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 30,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
         "bitrate",
+        "day_night",
         "exposure_mode",
         "gain",
+        "gain_max",
         "noise_2d",
         "noise_3d",
         "sharpness",
-        "shutter"
+        "shutter",
+        "shutter_slowest"
       ],
       "type": "object"
     },
