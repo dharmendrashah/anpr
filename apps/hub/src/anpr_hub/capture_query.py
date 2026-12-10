@@ -1,0 +1,101 @@
+"""Turns the query string of a captures request into the filter `anpr_core` applies."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date, datetime, timedelta, timezone
+
+from anpr_core.capture_filter import BackendGroup, FilterSpec, View
+from anpr_core.edge import EdgeDecision
+from anpr_core.oman import oman_date, oman_midnight
+from anpr_hub.http import HttpError
+
+DEFAULT_HOURS = 24
+NOT_READ = "not_read"  # held plus no plate: the capture was seen but no plate was read
+BACKEND_VALUES = (*(g.value for g in BackendGroup), "problem", "unasked")
+BACKEND_SETS: dict[str, frozenset[BackendGroup]] = {
+    **{g.value: frozenset({g}) for g in BackendGroup},
+    "problem": frozenset({BackendGroup.REJECTED, BackendGroup.ERROR}),
+    "unasked": frozenset({BackendGroup.SKIPPED, BackendGroup.NONE}),
+}
+
+
+def _decision(raw: str) -> frozenset[EdgeDecision]:
+    if raw == NOT_READ:
+        return frozenset({EdgeDecision.HELD, EdgeDecision.NO_PLATE})
+    try:
+        return frozenset({EdgeDecision(raw)})
+    except ValueError as error:
+        raise HttpError(422, f"unknown decision {raw!r}") from error
+
+
+def _backend(raw: str) -> frozenset[BackendGroup]:
+    if raw not in BACKEND_SETS:
+        raise HttpError(422, f"backend must be one of {sorted(BACKEND_VALUES)}")
+    return BACKEND_SETS[raw]
+
+
+def _version(raw: str) -> frozenset[int | None]:
+    if raw == "none":
+        return frozenset({None})
+    try:
+        return frozenset({int(raw)})
+    except ValueError as error:
+        raise HttpError(422, "version must be a whole number or none") from error
+
+
+def _day(raw: str, name: str) -> date:
+    try:
+        return date.fromisoformat(raw)
+    except ValueError as error:
+        raise HttpError(422, f"{name} must be a date like 2026-12-10") from error
+
+
+def _view(raw: str) -> View:
+    try:
+        return View(raw)
+    except ValueError as error:
+        raise HttpError(422, f"view must be one of {sorted(v.value for v in View)}") from error
+
+
+def window(
+    query: Mapping[str, str], now: datetime, max_days: int
+) -> tuple[datetime, datetime | None]:
+    """`[start, end)` in UTC. `from` and `to` are Oman dates, both inclusive, and beat `hours`."""
+    if "from" in query or "to" in query:
+        if "from" not in query:
+            raise HttpError(422, "to needs a from date")
+        first = _day(query["from"], "from")
+        last = _day(query["to"], "to") if "to" in query else oman_date(now)
+        if last < first:
+            raise HttpError(422, "from must not be after to")
+        if (last - first).days + 1 > max_days:
+            raise HttpError(422, f"the dates must span at most {max_days} days")
+        return oman_midnight(first), oman_midnight(last + timedelta(days=1))
+    raw = query.get("hours")
+    try:
+        hours = int(raw) if raw is not None else DEFAULT_HOURS
+    except ValueError as error:
+        raise HttpError(422, "hours must be a whole number") from error
+    if not 1 <= hours <= max_days * 24:
+        raise HttpError(422, f"hours must be between 1 and {max_days * 24}")
+    return (now - timedelta(hours=hours)).astimezone(timezone.utc), None
+
+
+def list_spec(query: Mapping[str, str], now: datetime, max_days: int) -> FilterSpec:
+    start, end = window(query, now, max_days)
+    return FilterSpec(
+        start=start,
+        end=end,
+        device=query.get("device"),
+        camera=query.get("camera"),
+        decision=_decision(query["decision"]) if "decision" in query else None,
+        backend=_backend(query["backend"]) if "backend" in query else None,
+        version=_version(query["version"]) if "version" in query else None,
+        release=frozenset({"" if query["release"] == "none" else query["release"]})
+        if "release" in query
+        else None,
+        view=_view(query.get("view", "all")),
+        q=query.get("q", ""),
+        hide_twins=query.get("dedupe") == "1",
+    )

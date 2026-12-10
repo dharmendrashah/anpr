@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Protocol
 
 from anpr_core.camera_control import CameraControl
@@ -88,6 +89,10 @@ class EdgeEventRepository(Protocol):
 
     def list_since(self, since: str) -> list[EdgeEvent]:
         """Events captured at or after `since` (ISO 8601), newest first."""
+        ...
+
+    def list_between(self, start: datetime | None, end: datetime | None) -> list[EdgeEvent]:
+        """Events captured in `[start, end)`, newest first. A bound left as None is open."""
         ...
 
 

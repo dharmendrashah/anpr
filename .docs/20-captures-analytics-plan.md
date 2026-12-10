@@ -1,6 +1,6 @@
 # 20. Captures analytics: plan (revision 17)
 
-Status: plan only. Nothing is built until the owner agrees to this revision.
+Status: approved, in build. Phase 1 (plumbing) done.
 
 The verification status already keeps `rejected` and `error` apart. Only the list's `BACKEND_GROUPS` merges them, and phase 1 fixes that.
 

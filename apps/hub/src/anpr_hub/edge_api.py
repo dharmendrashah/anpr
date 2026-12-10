@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import timedelta, timezone
 
 from anpr_core.boxes import Box
+from anpr_core.capture_filter import EventCounts, apply_filters, read_bounds
 from anpr_core.edge import (
     ID_PATTERN,
     MAX_LABELS,
@@ -51,6 +52,7 @@ from anpr_core.records import ImageRecord, ReviewStatus, group_key, image_id_for
 from anpr_core.releases import current_release
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
+from anpr_hub.capture_query import list_spec
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -184,15 +186,6 @@ class EventDetail(EventView):
     of: int
 
 
-class EventCounts(BaseModel):
-    """How many captures each view holds, for the other filters already applied."""
-
-    all: int
-    needs_look: int
-    checked: int
-    wrong: int  # checked, and the device had got it wrong
-
-
 class BulkReviewBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -280,13 +273,10 @@ _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
 MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
 TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
-TWIN_SECONDS = 120  # the gate's other camera sees the same truck within this time
 TALLY_DAYS = 30
 SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
 
-VIEWS = frozenset({"all", "needs-look", "checked", "wrong"})
 SORTS = frozenset({"newest", "oldest", "least-sure"})
-BACKEND_GROUPS = frozenset({"found", "not_found", "problem", "skipped", "none"})
 
 
 def _same_boxes(event: EdgeEvent, body: CaptureReviewBody) -> bool:
@@ -335,58 +325,6 @@ def _bulk_decision(event: EdgeEvent, action: str) -> CaptureReviewBody | str:
         return "the device read no digits"
     boxes = [BoxIn(class_id=d.class_id, box=d.box) for d in event.detections]
     return CaptureReviewBody(front=True, annotations=boxes, plate_text=event.digits)
-
-
-def _backend_group(event: EdgeEvent) -> str:
-    if event.verification is None:
-        return "none"
-    status = event.verification.status
-    if status is VerificationStatus.VERIFIED:
-        return "found"
-    if status is VerificationStatus.NOT_FOUND:
-        return "not_found"
-    if status is VerificationStatus.SKIPPED:
-        return "skipped"
-    return "problem"
-
-
-def _twins(events: list[EdgeEvent]) -> dict[str, str]:
-    """Captures of a truck the gate's other camera reported first: id to that first id."""
-    firsts: list[EdgeEvent] = []
-    twins: dict[str, str] = {}
-    for event in sorted(events, key=lambda e: (e.captured_at, e.id)):
-        if not event.digits:
-            continue
-        first = next(
-            (
-                f
-                for f in firsts
-                if f.gate == event.gate
-                and f.digits == event.digits
-                and (f.device_id, f.camera_id) != (event.device_id, event.camera_id)
-                and 0 <= _seconds_between(f.captured_at, event.captured_at) <= TWIN_SECONDS
-            ),
-            None,
-        )
-        if first is None:
-            firsts.append(event)
-        else:
-            twins[event.id] = first.id
-    return twins
-
-
-def _seconds_between(earlier: str, later: str) -> float:
-    return (parse_time(later) - parse_time(earlier)).total_seconds()
-
-
-def _in_view(event: EdgeEvent, view: str) -> bool:
-    if view == "needs-look":
-        return bool(look_reasons(event))
-    if view == "checked":
-        return event.review is not None
-    if view == "wrong":
-        return event.review is not None and event.review.outcome is not CaptureOutcome.RIGHT
-    return True
 
 
 def _sorted(events: list[EdgeEvent], sort: str) -> list[EdgeEvent]:
@@ -831,42 +769,10 @@ class EdgeService:
         self, query: Mapping[str, str]
     ) -> tuple[list[EdgeEvent], EventCounts, dict[str, str]]:
         """The captures a list shows, in order, and how many each view holds."""
-        _, since = self._since(query)
-        events = self.events.list_since(since)
-        twins = _twins(events)
-        if query.get("dedupe") == "1":
-            events = [e for e in events if e.id not in twins]
-        if (device := query.get("device")) is not None:
-            events = [e for e in events if e.device_id == device]
-        if (camera := query.get("camera")) is not None:
-            events = [e for e in events if e.camera_id == camera]
-        if (decision := query.get("decision")) is not None:
-            try:
-                wanted = EdgeDecision(decision)
-            except ValueError as error:
-                raise HttpError(422, f"unknown decision {decision!r}") from error
-            events = [e for e in events if e.decision is wanted]
-        if (backend := query.get("backend")) is not None:
-            if backend not in BACKEND_GROUPS:
-                raise HttpError(422, f"backend must be one of {sorted(BACKEND_GROUPS)}")
-            events = [e for e in events if _backend_group(e) == backend]
-        if (text := query.get("q")) is not None and text.strip():
-            needle = re.sub(r"[\s\-]", "", text).upper()
-            events = [e for e in events if needle in f"{e.digits or ''}{e.letters or ''}"]
-        counts = EventCounts(
-            all=len(events),
-            needs_look=sum(bool(look_reasons(e)) for e in events),
-            checked=sum(e.review is not None for e in events),
-            wrong=sum(
-                e.review is not None and e.review.outcome is not CaptureOutcome.RIGHT
-                for e in events
-            ),
-        )
-        view = query.get("view", "all")
-        if view not in VIEWS:
-            raise HttpError(422, f"view must be one of {sorted(VIEWS)}")
-        events = [e for e in events if _in_view(e, view)]
-        return _sorted(events, query.get("sort", "newest")), counts, twins
+        spec = list_spec(query, parse_time(self.clock()), MAX_HOURS // 24)
+        start, end = read_bounds(spec)
+        found = apply_filters(self.events.list_between(start, end), spec)
+        return _sorted(found.events, query.get("sort", "newest")), found.counts, found.twins
 
     def _list_events(self, request: Request) -> Response:
         events, counts, twins = self._select(request.query)

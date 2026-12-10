@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from anpr_core.camera_control import CameraControl
+from anpr_core.capture_filter import captured_within, newest_first
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
@@ -122,6 +125,9 @@ class MemoryEdgeEventRepository:
     def list_since(self, since: str) -> list[EdgeEvent]:
         found = [e for e in self._events.values() if e.captured_at >= since]
         return sorted(found, key=lambda e: (e.captured_at, e.id), reverse=True)
+
+    def list_between(self, start: datetime | None, end: datetime | None) -> list[EdgeEvent]:
+        return newest_first(e for e in self._events.values() if captured_within(e, start, end))
 
 
 class MemoryReleaseRepository:

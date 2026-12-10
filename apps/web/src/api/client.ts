@@ -59,12 +59,16 @@ export interface ImageQuery {
 export interface EventQuery {
   device?: string;
   camera?: string;
-  decision?: EdgeDecision;
+  decision?: EdgeDecision | "not_read";
   backend?: string;
   view?: string;
   sort?: string;
   q?: string;
   hours?: number;
+  from?: string;
+  to?: string;
+  version?: string;
+  release?: string;
   dedupe?: "1";
   limit?: number;
   offset?: number;

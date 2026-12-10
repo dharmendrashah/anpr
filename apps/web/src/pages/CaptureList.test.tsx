@@ -50,6 +50,35 @@ describe("capture table", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all&decision=held");
   });
 
+  it("filters by Oman dates, camera version and release from the address, and says so", async () => {
+    const { api } = renderAt("/captures?view=all&from=2026-12-04&to=2026-12-04&version=2&release=1.3.0&backend=unasked&decision=not_read");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ from: "2026-12-04", to: "2026-12-04", version: "2", release: "1.3.0", backend: "unasked", decision: "not_read" });
+    expect(lastQuery(api)).not.toHaveProperty("hours");
+    expect(screen.getByLabelText("Time")).toHaveDisplayValue("2026-12-04");
+    expect(screen.getByLabelText("Backend")).toHaveDisplayValue("Not asked or no result");
+    expect(screen.getByLabelText("Result")).toHaveDisplayValue("Seen, not read");
+    expect(screen.getByTestId("narrowed")).toHaveTextContent("Only camera version 2, release 1.3.0.");
+  });
+
+  it("goes back to hours when a time window is picked, and clears version and release on request", async () => {
+    renderAt("/captures?from=2026-12-04&to=2026-12-05&version=2&release=none");
+    await screen.findByText("56880");
+    expect(screen.getByTestId("narrowed")).toHaveTextContent("release unknown");
+    await userEvent.click(within(screen.getByTestId("narrowed")).getByRole("button", { name: "Clear" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?from=2026-12-04&to=2026-12-05");
+    expect(screen.getByTestId("where")).not.toHaveTextContent("version");
+    await userEvent.selectOptions(screen.getByLabelText("Time"), "24");
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?hours=24");
+    expect(screen.getByTestId("where")).not.toHaveTextContent("from");
+  });
+
+  it("carries the dates, version and release into the popup link", async () => {
+    renderAt("/captures?view=all&from=2026-12-04&version=2");
+    await userEvent.click(await screen.findByRole("link", { name: "56880" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/captures?view=all&from=2026-12-04&version=2&open=evt-1");
+  });
+
   it("does not pass nonsense from a pasted link on to the hub", async () => {
     const { api } = renderAt("/captures?view=everything&sort=random&decision=x&hours=7&page=-4");
     await screen.findByText("56880");

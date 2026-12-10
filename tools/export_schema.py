@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from anpr_core.capture_filter import EventCounts
 from anpr_core.front_rules import MIN_FRONT_AREA
 from anpr_core.job_params import (
     IngestParams,
@@ -46,7 +47,6 @@ from anpr_hub.edge_api import (
     DevicePage,
     DeviceUpdate,
     EdgeStats,
-    EventCounts,
     EventDetail,
     EventPage,
     TrainingTally,

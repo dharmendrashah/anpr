@@ -6,6 +6,8 @@ logic be tested with fakes and still trust it in the cloud.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
@@ -185,6 +187,18 @@ def check_edge_event_repository(repo: EdgeEventRepository) -> None:
     assert again is not None
     assert again.image_uploaded is True
     assert len(repo.list_since("2026-01-01T00:00:00Z")) == 3
+    check_edge_event_window(repo)
+
+
+def check_edge_event_window(repo: EdgeEventRepository) -> None:
+    """`list_between` cuts on the moment, even when a gate's clock carries an offset."""
+    repo.save(_event("offset", "2026-12-05T14:00:00+04:00"))  # 10:00 UTC, the same moment as "mid"
+    start = datetime(2026, 12, 5, 10, tzinfo=timezone.utc)
+    end = datetime(2026, 12, 9, 10, tzinfo=timezone.utc)
+    assert [e.id for e in repo.list_between(start, end)] == ["offset", "mid"]  # end is open
+    assert [e.id for e in repo.list_between(start, None)] == ["new", "offset", "mid"]
+    assert [e.id for e in repo.list_between(None, start)] == ["old"]
+    assert len(repo.list_between(None, None)) == 4
 
 
 def _release(version: str) -> Release:

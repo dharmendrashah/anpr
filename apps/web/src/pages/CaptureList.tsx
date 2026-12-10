@@ -12,9 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  BACKENDS,
   CAPTURE_DEFAULTS,
-  DECISIONS,
   DECISION_LABEL,
   OUTCOME_LABEL,
   PAGE_SIZE,
@@ -25,6 +23,7 @@ import {
   WINDOWS,
   BACKEND_LABEL,
   backendShort,
+  parseCaptureQuery,
   percent,
   plateOf,
   reasonText,
@@ -32,7 +31,7 @@ import {
 } from "../lib/captures";
 import { pages, stableLink } from "../lib/cache";
 import { ago, clock } from "../lib/time";
-import { oneOf, toQueryString, useQueryState, wholeNumber } from "../lib/urlState";
+import { toQueryString, useQueryState, wholeNumber } from "../lib/urlState";
 
 const REFRESH_MS = 30000;
 
@@ -48,14 +47,7 @@ const EMPTY_COUNTS: EventCounts = { all: 0, needs_look: 0, checked: 0, wrong: 0 
 export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const api = useApi();
   const [raw, setQuery] = useQueryState(CAPTURE_DEFAULTS, { resetsPage: "page" });
-  const values = {
-    ...raw,
-    view: oneOf(raw.view, VIEWS, "needs-look"),
-    decision: oneOf(raw.decision, DECISIONS, ""),
-    backend: oneOf(raw.backend, BACKENDS, ""),
-    sort: oneOf(raw.sort, SORTS, "newest"),
-    hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
-  };
+  const values = parseCaptureQuery(raw);
   const page = wholeNumber(raw.page, 0);
   const device = fixedDevice ?? values.gate;
 
@@ -184,10 +176,15 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
             <Filter label="Gate" value={values.gate} onChange={(gate) => setQuery({ gate })} options={[{ value: "", label: "All gates" }, ...devices.map((d) => ({ value: d.id, label: d.name || d.gate }))]} />
           )}
           <Filter label="Camera" value={values.camera} onChange={(camera) => setQuery({ camera })} options={[{ value: "", label: "All cameras" }, ...cameras.map((c) => ({ value: c, label: c }))]} />
-          <Filter label="Result" value={values.decision} onChange={(decision) => setQuery({ decision })} options={[{ value: "", label: "Any" }, ...(["read", "held", "no_plate"] as const).map((d) => ({ value: d, label: DECISION_LABEL[d] }))]} />
+          <Filter label="Result" value={values.decision} onChange={(decision) => setQuery({ decision })} options={[{ value: "", label: "Any" }, ...(["read", "held", "no_plate", "not_read"] as const).map((d) => ({ value: d, label: DECISION_LABEL[d] }))]} />
           <Filter label="Backend" value={values.backend} onChange={(backend) => setQuery({ backend })} options={[{ value: "", label: "Any" }, ...Object.entries(BACKEND_LABEL).map(([value, label]) => ({ value, label }))]} />
           <Filter label="Same truck" value={values.twins} onChange={(twins) => setQuery({ twins })} options={[{ value: "", label: "Both cameras" }, { value: "hide", label: "First camera only" }]} />
-          <Filter label="Time" value={values.hours} onChange={(hours) => setQuery({ hours })} options={WINDOWS.map((w) => ({ value: w.hours, label: w.label }))} />
+          <Filter
+            label="Time"
+            value={values.from ? "dates" : values.hours}
+            onChange={(hours) => setQuery({ hours, from: "", to: "" })}
+            options={[...(values.from ? [{ value: "dates", label: values.to && values.to !== values.from ? `${values.from} to ${values.to}` : values.from }] : []), ...WINDOWS.map((w) => ({ value: w.hours, label: w.label }))]}
+          />
           <Filter label="Order" value={values.sort} onChange={(sort) => setQuery({ sort })} options={SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }))} />
           <div className="flex flex-col gap-1">
             <label htmlFor="plate-search" className="text-xs text-muted-foreground">
@@ -197,6 +194,17 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           </div>
         </div>
       </div>
+
+      {(values.version || values.release) && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="narrowed">
+          <span>
+            Only {[values.version && `camera version ${values.version === "none" ? "unknown" : values.version}`, values.release && `release ${values.release === "none" ? "unknown" : values.release}`].filter(Boolean).join(", ")}.
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setQuery({ version: "", release: "" })}>
+            Clear
+          </Button>
+        </p>
+      )}
 
       {error && (
         <Alert variant="destructive">

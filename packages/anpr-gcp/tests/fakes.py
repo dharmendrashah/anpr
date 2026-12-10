@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import NamedTuple
 
 
@@ -96,6 +96,20 @@ class FakeQuery:
         self._timeouts.append(timeout)
         return [FakeSnapshot(data) for data in self._docs.values()]
 
+    def where(self, *, filter: object) -> FakeQuery:
+        assert isinstance(filter, FakeFilter)
+        assert filter.operator in ("==", ">=", "<", "<=")
+        compare: dict[str, Callable[[object], bool]] = {
+            "==": lambda have: have == filter.value,
+            ">=": lambda have: str(have) >= filter.value,
+            "<": lambda have: str(have) < filter.value,
+            "<=": lambda have: str(have) <= filter.value,
+        }
+        kept = {
+            k: d for k, d in self._docs.items() if compare[filter.operator](d.get(filter.field, ""))
+        }
+        return FakeQuery(kept, self._timeouts)
+
 
 class FakeDocument:
     def __init__(self, docs: dict[str, dict[str, object]], key: str, timeouts: list[float]) -> None:
@@ -114,17 +128,6 @@ class FakeDocument:
 class FakeCollection(FakeQuery):
     def document(self, document_id: str) -> FakeDocument:
         return FakeDocument(self._docs, document_id, self._timeouts)
-
-    def where(self, *, filter: object) -> FakeQuery:
-        assert isinstance(filter, FakeFilter)
-        assert filter.operator in ("==", ">=")
-        if filter.operator == "==":
-            kept = {k: d for k, d in self._docs.items() if d.get(filter.field) == filter.value}
-        else:
-            kept = {
-                k: d for k, d in self._docs.items() if str(d.get(filter.field, "")) >= filter.value
-            }
-        return FakeQuery(kept, self._timeouts)
 
 
 class FakeFilter(NamedTuple):

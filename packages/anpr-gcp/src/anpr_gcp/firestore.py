@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from typing import Generic, Protocol, TypeVar
 
 from anpr_core.camera_control import CameraControl, control_id
+from anpr_core.capture_filter import captured_within, newest_first, stored_bounds
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
@@ -37,11 +39,11 @@ class _Document(Protocol):
 class _Query(Protocol):
     def stream(self, *, timeout: float) -> Iterable[_Snapshot]: ...
 
+    def where(self, *, filter: object) -> _Query: ...
+
 
 class _Collection(_Query, Protocol):
     def document(self, document_id: str) -> _Document: ...
-
-    def where(self, *, filter: object) -> _Query: ...
 
 
 class FirestoreClient(Protocol):
@@ -82,6 +84,18 @@ class _Documents(Generic[T]):
         query: _Query = self._collection
         if field is not None and value is not None:
             query = self._collection.where(filter=self._field_filter(field, operator, value))
+        return self._read(query)
+
+    def stream_between(self, field: str, low: str | None, high: str | None) -> list[T]:
+        """Records with `low` <= `field` < `high`. A bound left as None is open."""
+        query: _Query = self._collection
+        if low is not None:
+            query = query.where(filter=self._field_filter(field, ">=", low))
+        if high is not None:
+            query = query.where(filter=self._field_filter(field, "<", high))
+        return self._read(query)
+
+    def _read(self, query: _Query) -> list[T]:
         records: list[T] = []
         for snapshot in query.stream(timeout=TIMEOUT_SECONDS):
             data = snapshot.to_dict()
@@ -214,3 +228,8 @@ class FirestoreEdgeEventRepository:
     def list_since(self, since: str) -> list[EdgeEvent]:
         found = self._docs.stream("captured_at", since, ">=")
         return sorted(found, key=lambda event: (event.captured_at, event.id), reverse=True)
+
+    def list_between(self, start: datetime | None, end: datetime | None) -> list[EdgeEvent]:
+        low, high = stored_bounds(start, end)
+        found = self._docs.stream_between("captured_at", low, high)
+        return newest_first(e for e in found if captured_within(e, start, end))

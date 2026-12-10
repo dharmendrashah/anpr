@@ -11,11 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CAPTURE_DEFAULTS, MIN_PLATE_PX, DECISIONS, BACKENDS, SORTS, VIEWS, WINDOWS, OUTCOME_LABEL, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
+import { CAPTURE_DEFAULTS, MIN_PLATE_PX, OUTCOME_LABEL, parseCaptureQuery, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
 import { formatMs, vehicleSteps, type Tone } from "../lib/edge";
 import { clock } from "../lib/time";
 import { details, preload, stableLink } from "../lib/cache";
-import { oneOf, useQueryState } from "../lib/urlState";
+import { useQueryState } from "../lib/urlState";
 import { cn } from "@/lib/utils";
 
 const TONE_TEXT: Record<Tone, string> = {
@@ -41,15 +41,7 @@ export function CaptureDialog({ openId, onOpen, onClose }: { openId: string; onO
 function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: (id: string) => void; onClose: () => void }) {
   const api = useApi();
   const [raw] = useQueryState(CAPTURE_DEFAULTS);
-  const values = {
-    ...raw,
-    view: oneOf(raw.view, VIEWS, "needs-look"),
-    decision: oneOf(raw.decision, DECISIONS, ""),
-    backend: oneOf(raw.backend, BACKENDS, ""),
-    sort: oneOf(raw.sort, SORTS, "newest"),
-    hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
-  };
-  const query = toEventQuery(values);
+  const query = toEventQuery(parseCaptureQuery(raw));
   const key = (id: string) => `${id}|${JSON.stringify(query)}`;
   const fetchOne = useCallback(
     async (id: string): Promise<EventDetail> => {

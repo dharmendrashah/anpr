@@ -1,11 +1,13 @@
+import type { EventQuery } from "../api/client";
 import type { EdgeDecision, EventView, Verification } from "../api/types.gen";
+import { oneOf } from "./urlState";
 
 /** Under this many pixels across, plate letters are hard to read. */
 export const MIN_PLATE_PX = 100;
 
 export const VIEWS = ["needs-look", "all", "checked", "wrong"] as const;
-export const DECISIONS = ["", "read", "held", "no_plate"] as const;
-export const BACKENDS = ["", "found", "not_found", "problem", "skipped", "none"] as const;
+export const DECISIONS = ["", "read", "held", "no_plate", "not_read"] as const;
+export const BACKENDS = ["", "found", "not_found", "rejected", "error", "problem", "unasked", "skipped", "none"] as const;
 export const SORTS = ["newest", "oldest", "least-sure"] as const;
 export const WINDOWS = [
   { hours: "6", label: "Last 6 hours" },
@@ -25,6 +27,10 @@ export const CAPTURE_DEFAULTS = {
   backend: "",
   q: "",
   hours: "168",
+  from: "", // Oman dates, both included; they replace `hours`
+  to: "",
+  version: "", // a camera settings version, or "none" for captures from before versions
+  release: "", // a model release, or "none"
   sort: "newest",
   twins: "",
   page: "0",
@@ -39,10 +45,11 @@ export const VIEW_LABEL: Record<(typeof VIEWS)[number], string> = {
   wrong: "Corrected",
 };
 
-export const DECISION_LABEL: Record<EdgeDecision, string> = {
+export const DECISION_LABEL: Record<EdgeDecision | "not_read", string> = {
   read: "Read",
   held: "Unsure",
   no_plate: "No plate",
+  not_read: "Seen, not read",
 };
 
 export const SORT_LABEL: Record<(typeof SORTS)[number], string> = {
@@ -54,7 +61,10 @@ export const SORT_LABEL: Record<(typeof SORTS)[number], string> = {
 export const BACKEND_LABEL: Record<string, string> = {
   found: "Vehicle found",
   not_found: "No vehicle found",
-  problem: "No answer",
+  rejected: "Request refused",
+  error: "No answer",
+  problem: "Refused or no answer",
+  unasked: "Not asked or no result",
   skipped: "Not asked",
   none: "Not reported",
 };
@@ -93,22 +103,46 @@ export function backendShort(verification: Verification | null): string {
       return BACKEND_LABEL.not_found ?? "";
     case "skipped":
       return BACKEND_LABEL.skipped ?? "";
-    default:
-      return BACKEND_LABEL.problem ?? "";
+    case "rejected":
+      return BACKEND_LABEL.rejected ?? "";
+    case "error":
+      return BACKEND_LABEL.error ?? "";
   }
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The page's filters after the address has been checked: garbage in a pasted link becomes the default. */
+export function parseCaptureQuery(raw: CaptureQuery) {
+  const day = (value: string) => (DATE.test(value) ? value : "");
+  const from = day(raw.from);
+  return {
+    ...raw,
+    view: oneOf(raw.view, VIEWS, "needs-look"),
+    decision: oneOf(raw.decision, DECISIONS, ""),
+    backend: oneOf(raw.backend, BACKENDS, ""),
+    sort: oneOf(raw.sort, SORTS, "newest"),
+    hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
+    from,
+    to: from ? day(raw.to) : "", // a `to` without a `from` means nothing to the hub
+    version: raw.version === "none" || /^\d+$/.test(raw.version) ? raw.version : "",
+  };
+}
+export type ParsedCaptureQuery = ReturnType<typeof parseCaptureQuery>;
+
 /** The filters that are set, as the request the hub understands (the page's `gate` is the hub's `device`). */
-export function toEventQuery(values: CaptureQuery, fixedDevice?: string) {
+export function toEventQuery(values: ParsedCaptureQuery, fixedDevice?: string): EventQuery {
   const device = fixedDevice ?? values.gate;
   return {
     view: values.view,
     ...(device ? { device } : {}),
     ...(values.camera ? { camera: values.camera } : {}),
-    ...(values.decision ? { decision: values.decision as EdgeDecision } : {}),
+    ...(values.decision ? { decision: values.decision } : {}),
     ...(values.backend ? { backend: values.backend } : {}),
     ...(values.q.trim() ? { q: values.q.trim() } : {}),
-    hours: Number(values.hours),
+    ...(values.from ? { from: values.from, ...(values.to ? { to: values.to } : {}) } : { hours: Number(values.hours) }),
+    ...(values.version ? { version: values.version } : {}),
+    ...(values.release ? { release: values.release } : {}),
     sort: values.sort,
     ...(values.twins === "hide" ? { dedupe: "1" as const } : {}),
   };
