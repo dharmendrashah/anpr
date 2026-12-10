@@ -1,6 +1,6 @@
 # 20. Captures analytics: plan (revision 17)
 
-Status: approved, in build. Phase 1 (plumbing) done.
+Status: approved, in build. Phases 1 (plumbing) and 2 (aggregation and route) done.
 
 The verification status already keeps `rejected` and `error` apart. Only the list's `BACKEND_GROUPS` merges them, and phase 1 fixes that.
 

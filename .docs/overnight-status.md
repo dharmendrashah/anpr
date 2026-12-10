@@ -155,3 +155,7 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Gate software 1.1.0 (changes) is publishing; 1.2.0 (schedules, version on captures, probe) is next. Gates need the installer re-run to update.
 - Not verified on a real camera through the hub yet: apply, drift, schedules. The tool itself was verified on one camera earlier.
 - Not built: zoom and focus, IR level, WDR, metering (waiting for the probe), factory image reset.
+
+## Captures analytics
+- Phase 1 (one shared capture filter, list filters for dates, version, release, backend outcomes) pushed. Phase 2 (aggregation and `GET /api/edge/analytics`) in build.
+- Lifetime measurement, 10 Dec 2026: `edge_events` holds 348 captures, from 9 Dec 08:49 UTC to 10 Dec 13:02 UTC. A full read took 0.64 s. The 200,000 capture cap is about 575 times today's volume. Recheck when a gate runs all day for a month; the cap is one constant (`EVENT_CAP`).

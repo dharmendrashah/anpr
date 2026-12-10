@@ -1,5 +1,6 @@
 """The captures list: day ranges in Oman time, version, release and the backend outcomes."""
 
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -75,26 +76,23 @@ def test_dates_beat_hours(world: World) -> None:
         {"from": "2026-12-05", "to": "2026-12-04"},
         {"from": "yesterday"},
         {"from": "2026-12-04", "to": "2026-13-01"},
-        {"from": "2026-01-01", "to": "2026-12-04"},
+        {"from": "2016-01-01", "to": "2026-12-04"},
     ],
 )
 def test_bad_dates_are_refused(world: World, query: dict[str, str]) -> None:
     assert world.call("GET", "/api/edge/events", query=query).status == 422
 
 
-def test_the_dates_may_span_exactly_ninety_days(world: World) -> None:
-    assert (
-        world.call(
-            "GET", "/api/edge/events", query={"from": "2026-09-07", "to": "2026-12-05"}
-        ).status
-        == 200
-    )
-    assert (
-        world.call(
-            "GET", "/api/edge/events", query={"from": "2026-09-06", "to": "2026-12-05"}
-        ).status
-        == 422
-    )
+def test_the_dates_may_span_exactly_ten_years(world: World) -> None:
+    last = date(2026, 12, 5)
+
+    def status(days: int) -> int:
+        first = last - timedelta(days=days - 1)
+        query = {"from": first.isoformat(), "to": last.isoformat()}
+        return world.call("GET", "/api/edge/events", query=query).status
+
+    assert status(3653) == 200
+    assert status(3654) == 422
 
 
 def test_version_and_release_pick_events_and_none_means_unknown(world: World) -> None:

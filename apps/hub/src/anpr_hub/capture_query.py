@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from anpr_core.capture_filter import BackendGroup, FilterSpec, View
@@ -42,6 +43,10 @@ def _version(raw: str) -> frozenset[int | None]:
         return frozenset({int(raw)})
     except ValueError as error:
         raise HttpError(422, "version must be a whole number or none") from error
+
+
+def _release(raw: str) -> frozenset[str]:
+    return frozenset({"" if raw == "none" else raw})
 
 
 def _day(raw: str, name: str) -> date:
@@ -92,10 +97,69 @@ def list_spec(query: Mapping[str, str], now: datetime, max_days: int) -> FilterS
         decision=_decision(query["decision"]) if "decision" in query else None,
         backend=_backend(query["backend"]) if "backend" in query else None,
         version=_version(query["version"]) if "version" in query else None,
-        release=frozenset({"" if query["release"] == "none" else query["release"]})
-        if "release" in query
-        else None,
+        release=_release(query["release"]) if "release" in query else None,
         view=_view(query.get("view", "all")),
         q=query.get("q", ""),
         hide_twins=query.get("dedupe") == "1",
     )
+
+
+RANGE_DAYS = {"7d": 7, "30d": 30, "90d": 90}
+SPLITS = ("none", "gate", "camera", "version", "release")
+ANALYTICS_BACKENDS = ("found", "not_found", "rejected", "error", "unasked")
+MAX_ANALYTICS_DAYS = 3653  # ten years, so a mistyped date is refused, not read
+
+
+@dataclass(frozen=True)
+class AnalyticsRequest:
+    spec: FilterSpec
+    first: date | None  # the first Oman day asked for; None for "all", which starts at the data
+    last: date  # the last Oman day asked for
+    split: str
+
+
+def _span(query: Mapping[str, str], today: date) -> tuple[date | None, date]:
+    """The first and last Oman day. `range` wins over `from` and `to`; no first day means all."""
+    if (name := query.get("range")) is not None:
+        if name == "all":
+            return None, today
+        if name not in RANGE_DAYS:
+            raise HttpError(422, f"range must be one of {[*RANGE_DAYS, 'all']}")
+        return today - timedelta(days=RANGE_DAYS[name]), today
+    if "from" not in query and "to" not in query:
+        return today - timedelta(days=RANGE_DAYS["7d"]), today
+    if "from" not in query:
+        raise HttpError(422, "to needs a from date")
+    first = _day(query["from"], "from")
+    last = _day(query["to"], "to") if "to" in query else today
+    if last < first:
+        raise HttpError(422, "from must not be after to")
+    if (last - first).days + 1 > MAX_ANALYTICS_DAYS:
+        raise HttpError(422, "the dates must span at most ten years")
+    return first, last
+
+
+def analytics_spec(query: Mapping[str, str], now: datetime) -> AnalyticsRequest:
+    """What the analytics page asks for. Always the vehicles seen, with twins hidden by default."""
+    first, last = _span(query, oman_date(now))
+    backend = query.get("backend")
+    if backend is not None and backend not in ANALYTICS_BACKENDS:
+        raise HttpError(422, f"backend must be one of {sorted(ANALYTICS_BACKENDS)}")
+    twins = query.get("twins", "hide")
+    if twins not in ("show", "hide"):
+        raise HttpError(422, "twins must be show or hide")
+    split = query.get("split", "none")
+    if split not in SPLITS:
+        raise HttpError(422, f"split must be one of {list(SPLITS)}")
+    spec = FilterSpec(
+        start=None if first is None else oman_midnight(first),
+        end=oman_midnight(last + timedelta(days=1)),
+        device=query.get("gate"),
+        camera=query.get("camera"),
+        decision=frozenset({EdgeDecision.READ}) if backend is not None else None,
+        backend=_backend(backend) if backend is not None else None,
+        version=_version(query["version"]) if "version" in query else None,
+        release=_release(query["release"]) if "release" in query else None,
+        hide_twins=twins == "hide",
+    )
+    return AnalyticsRequest(spec, first, last, split)

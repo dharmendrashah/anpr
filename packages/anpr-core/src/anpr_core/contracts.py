@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
+from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import (
@@ -199,6 +200,13 @@ def check_edge_event_window(repo: EdgeEventRepository) -> None:
     assert [e.id for e in repo.list_between(start, None)] == ["new", "offset", "mid"]
     assert [e.id for e in repo.list_between(None, start)] == ["old"]
     assert len(repo.list_between(None, None)) == 4
+    assert len(repo.list_between(None, None, limit=4)) == 4  # exactly the limit is allowed
+    try:
+        repo.list_between(None, None, limit=3)
+    except TooManyEvents:
+        pass
+    else:
+        raise AssertionError("one event more than the limit must raise TooManyEvents")
 
 
 def _release(version: str) -> Release:

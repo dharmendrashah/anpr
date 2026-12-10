@@ -34,6 +34,7 @@ from anpr_core.edge import (
     new_device_token,
     parse_time,
 )
+from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobKind
 from anpr_core.jpeg import jpeg_size
 from anpr_core.labels import Annotation
@@ -52,7 +53,9 @@ from anpr_core.records import ImageRecord, ReviewStatus, group_key, image_id_for
 from anpr_core.releases import current_release
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
-from anpr_hub.capture_query import list_spec
+from anpr_hub.analytics_api import EVENT_CAP, build_analytics
+from anpr_hub.capture_query import MAX_ANALYTICS_DAYS as MAX_LIST_DAYS
+from anpr_hub.capture_query import analytics_spec, list_spec
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -429,6 +432,7 @@ class EdgeService:
             ("POST", re.compile(r"/api/edge/review-bulk"), self._bulk_review, "admin"),
             ("GET", re.compile(r"/api/edge/training-tally"), self._training_tally, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
+            ("GET", re.compile(r"/api/edge/analytics"), self._analytics, "admin"),
             ("GET", re.compile(r"/api/edge/devices"), self._list_devices, "admin"),
             ("POST", re.compile(r"/api/edge/devices"), self._create_device, "admin"),
             ("PUT", re.compile(rf"/api/edge/devices/{device_id}"), self._update_device, "admin"),
@@ -769,9 +773,13 @@ class EdgeService:
         self, query: Mapping[str, str]
     ) -> tuple[list[EdgeEvent], EventCounts, dict[str, str]]:
         """The captures a list shows, in order, and how many each view holds."""
-        spec = list_spec(query, parse_time(self.clock()), MAX_HOURS // 24)
+        spec = list_spec(query, parse_time(self.clock()), MAX_LIST_DAYS)
         start, end = read_bounds(spec)
-        found = apply_filters(self.events.list_between(start, end), spec)
+        try:
+            read = self.events.list_between(start, end, EVENT_CAP)
+        except TooManyEvents as error:
+            raise HttpError(422, str(error)) from error
+        found = apply_filters(read, spec)
         return _sorted(found.events, query.get("sort", "newest")), found.counts, found.twins
 
     def _list_events(self, request: Request) -> Response:
@@ -800,6 +808,16 @@ class EdgeService:
             reasons=look_reasons(event),
             twin_of=(twins or {}).get(event.id),
         )
+
+    def _analytics(self, request: Request) -> Response:
+        now = parse_time(self.clock())
+        try:
+            result = build_analytics(
+                analytics_spec(request.query, now), now, self.events, self.devices
+            )
+        except TooManyEvents as error:
+            raise HttpError(422, str(error)) from error
+        return Response(200, result.model_dump(mode="json"))
 
     def _stats(self, request: Request) -> Response:
         hours, since = self._since(request.query)

@@ -365,7 +365,7 @@ def test_only_events_inside_the_time_window_are_listed(world: World) -> None:
         {"limit": "x"},
         {"offset": "-1"},
         {"hours": "0"},
-        {"hours": "9999"},
+        {"hours": "90000"},
         {"hours": "x"},
         {"decision": "maybe"},
     ],

@@ -91,8 +91,13 @@ class EdgeEventRepository(Protocol):
         """Events captured at or after `since` (ISO 8601), newest first."""
         ...
 
-    def list_between(self, start: datetime | None, end: datetime | None) -> list[EdgeEvent]:
-        """Events captured in `[start, end)`, newest first. A bound left as None is open."""
+    def list_between(
+        self, start: datetime | None, end: datetime | None, limit: int | None = None
+    ) -> list[EdgeEvent]:
+        """Events captured in `[start, end)`, newest first. A bound left as None is open.
+
+        Raises `TooManyEvents` when `limit` is set and more events than that are in the window.
+        """
         ...
 
 
