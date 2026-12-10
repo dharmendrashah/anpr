@@ -29,6 +29,7 @@ import {
   reasonText,
   toEventQuery,
 } from "../lib/captures";
+import { analyticsLink } from "../lib/analytics";
 import { pages, stableLink } from "../lib/cache";
 import { ago, clock } from "../lib/time";
 import { toQueryString, useQueryState, wholeNumber } from "../lib/urlState";
@@ -172,6 +173,12 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           ))}
         </div>
         <div className="flex flex-1 flex-wrap items-end gap-3 md:justify-end">
+          <Link
+            to={analyticsLink({ gate: device, camera: values.camera, version: values.version, release: values.release, from: values.from, to: values.to })}
+            className="pb-2 text-sm underline underline-offset-2 focus-visible:outline-2"
+          >
+            {fixedDevice ? "See analytics for this gate" : "Analytics"}
+          </Link>
           {!fixedDevice && (
             <Filter label="Gate" value={values.gate} onChange={(gate) => setQuery({ gate })} options={[{ value: "", label: "All gates" }, ...devices.map((d) => ({ value: d.id, label: d.name || d.gate }))]} />
           )}

@@ -1,4 +1,5 @@
 import type {
+  AnalyticsView,
   BulkReviewBody,
   CameraCopy,
   CameraDetail,
@@ -74,6 +75,20 @@ export interface EventQuery {
   offset?: number;
 }
 
+/** What the analytics page asks for: a named range or Oman dates, and the filters that narrow it. */
+export interface AnalyticsQuery {
+  range?: string;
+  from?: string;
+  to?: string;
+  gate?: string;
+  camera?: string;
+  backend?: string;
+  version?: string;
+  release?: string;
+  twins?: "show";
+  split?: string;
+}
+
 export interface Api {
   stats(): Promise<Stats>;
   images(query?: ImageQuery): Promise<ImagePage>;
@@ -98,6 +113,7 @@ export interface Api {
   bulkReview(body: BulkReviewBody): Promise<BulkReviewResult>;
   trainingTally(): Promise<TrainingTally>;
   edgeStats(hours?: number): Promise<EdgeStats>;
+  edgeAnalytics(query?: AnalyticsQuery): Promise<AnalyticsView>;
   cameras(): Promise<CameraPage>;
   camera(device: string, camera: string): Promise<CameraDetail>;
   saveCamera(device: string, camera: string, body: CameraSave): Promise<CameraDetail>;
@@ -149,7 +165,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     return payload as T;
   }
 
-  const queryString = (query: ImageQuery | EventQuery | VideoQuery): string => {
+  const queryString = (query: ImageQuery | EventQuery | VideoQuery | AnalyticsQuery): string => {
     const parts = Object.entries(query)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
@@ -199,6 +215,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),
     withdrawRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/withdraw`),
+    edgeAnalytics: (query = {}) => call("GET", `/api/edge/analytics${queryString(query)}`),
     edgeStats: (hours) => call("GET", `/api/edge/stats${hours ? `?hours=${hours}` : ""}`),
   };
 }

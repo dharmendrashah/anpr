@@ -133,14 +133,26 @@ def test_from_alone_runs_to_today_and_range_wins_over_dates(world: World) -> Non
     assert len(body["buckets"]) == 31
 
 
-def test_all_starts_at_the_first_capture(world: World) -> None:
+def test_the_page_range_stops_at_ninety_complete_days_plus_today(world: World) -> None:
+    assert len(get(world, range="90d")["buckets"]) == 91
+    assert len(get(world, **{"from": "2026-09-06", "to": "2026-12-05"})["buckets"]) == 91
+    assert "at most 90" in refused(world, **{"from": "2026-09-05", "to": "2026-12-05"})
+    assert "at most 90" in refused(world, range="all")
+
+
+@pytest.fixture
+def lifetime(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("anpr_hub.capture_query.DAILY_LIMIT_DAYS", None)
+
+
+def test_all_starts_at_the_first_capture(world: World, lifetime: None) -> None:
     save(world, "old", "2026-11-20T10:00:00Z")
     body = get(world, range="all")
     assert body["first_day"] == "2026-11-20"
     assert body["buckets"][-1]["start"] == "2026-12-05"
 
 
-def test_all_with_no_captures_is_just_today(world: World) -> None:
+def test_all_with_no_captures_is_just_today(world: World, lifetime: None) -> None:
     body = get(world, range="all")
     assert [b["start"] for b in body["buckets"]] == ["2026-12-05"]
 

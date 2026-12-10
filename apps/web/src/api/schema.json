@@ -1,5 +1,238 @@
 {
   "$defs": {
+    "AnalyticsBucket": {
+      "properties": {
+        "confirmed": {
+          "default": 0,
+          "type": "integer"
+        },
+        "error": {
+          "default": 0,
+          "type": "integer"
+        },
+        "group": {
+          "type": "string"
+        },
+        "held": {
+          "default": 0,
+          "type": "integer"
+        },
+        "no_plate": {
+          "default": 0,
+          "type": "integer"
+        },
+        "not_found": {
+          "default": 0,
+          "type": "integer"
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "read": {
+          "default": 0,
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "type": "integer"
+        },
+        "seen": {
+          "default": 0,
+          "type": "integer"
+        },
+        "start": {
+          "type": "string"
+        },
+        "unasked": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confirmed",
+        "error",
+        "group",
+        "held",
+        "no_plate",
+        "not_found",
+        "partial",
+        "read",
+        "rejected",
+        "seen",
+        "start",
+        "unasked"
+      ],
+      "type": "object"
+    },
+    "AnalyticsCamera": {
+      "properties": {
+        "camera_id": {
+          "type": "string"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "gate": {
+          "type": "string"
+        },
+        "last_capture_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "online": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "camera_id",
+        "device_id",
+        "gate",
+        "last_capture_at",
+        "online"
+      ],
+      "type": "object"
+    },
+    "AnalyticsGroup": {
+      "properties": {
+        "confirmed": {
+          "default": 0,
+          "type": "integer"
+        },
+        "error": {
+          "default": 0,
+          "type": "integer"
+        },
+        "held": {
+          "default": 0,
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "no_plate": {
+          "default": 0,
+          "type": "integer"
+        },
+        "not_found": {
+          "default": 0,
+          "type": "integer"
+        },
+        "read": {
+          "default": 0,
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "type": "integer"
+        },
+        "seen": {
+          "default": 0,
+          "type": "integer"
+        },
+        "unasked": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confirmed",
+        "error",
+        "held",
+        "key",
+        "label",
+        "no_plate",
+        "not_found",
+        "read",
+        "rejected",
+        "seen",
+        "unasked"
+      ],
+      "type": "object"
+    },
+    "AnalyticsStrip": {
+      "properties": {
+        "now": {
+          "type": "string"
+        },
+        "today": {
+          "$ref": "#/$defs/VehicleCounts"
+        },
+        "yesterday": {
+          "$ref": "#/$defs/VehicleCounts"
+        }
+      },
+      "required": [
+        "now",
+        "today",
+        "yesterday"
+      ],
+      "type": "object"
+    },
+    "AnalyticsView": {
+      "properties": {
+        "buckets": {
+          "items": {
+            "$ref": "#/$defs/AnalyticsBucket"
+          },
+          "type": "array"
+        },
+        "cameras": {
+          "items": {
+            "$ref": "#/$defs/AnalyticsCamera"
+          },
+          "type": "array"
+        },
+        "first_day": {
+          "type": "string"
+        },
+        "grain": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/AnalyticsGroup"
+          },
+          "type": "array"
+        },
+        "last_day": {
+          "type": "string"
+        },
+        "strip_unavailable": {
+          "type": "boolean"
+        },
+        "today": {
+          "$ref": "#/$defs/AnalyticsStrip"
+        },
+        "totals": {
+          "$ref": "#/$defs/VehicleCounts"
+        },
+        "zone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "buckets",
+        "cameras",
+        "first_day",
+        "grain",
+        "groups",
+        "last_day",
+        "strip_unavailable",
+        "today",
+        "totals",
+        "zone"
+      ],
+      "type": "object"
+    },
     "Annotation": {
       "description": "A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.",
       "properties": {
@@ -3193,6 +3426,59 @@
       ],
       "type": "object"
     },
+    "VehicleCounts": {
+      "description": "What happened to the vehicles seen.\n\n`read` splits into the five backend answers, so confirmed + not_found + rejected + error +\nunasked is always `read`. `seen` is `read` plus the vehicles the device saw but did not read.",
+      "properties": {
+        "confirmed": {
+          "default": 0,
+          "type": "integer"
+        },
+        "error": {
+          "default": 0,
+          "type": "integer"
+        },
+        "held": {
+          "default": 0,
+          "type": "integer"
+        },
+        "no_plate": {
+          "default": 0,
+          "type": "integer"
+        },
+        "not_found": {
+          "default": 0,
+          "type": "integer"
+        },
+        "read": {
+          "default": 0,
+          "type": "integer"
+        },
+        "rejected": {
+          "default": 0,
+          "type": "integer"
+        },
+        "seen": {
+          "default": 0,
+          "type": "integer"
+        },
+        "unasked": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confirmed",
+        "error",
+        "held",
+        "no_plate",
+        "not_found",
+        "read",
+        "rejected",
+        "seen",
+        "unasked"
+      ],
+      "type": "object"
+    },
     "Verification": {
       "additionalProperties": false,
       "description": "What the backend said about the plate the device read. A weak hint, never a label.",
@@ -3465,6 +3751,9 @@
   },
   "additionalProperties": false,
   "properties": {
+    "AnalyticsView": {
+      "$ref": "#/$defs/AnalyticsView"
+    },
     "BulkReviewBody": {
       "$ref": "#/$defs/BulkReviewBody"
     },
@@ -3619,6 +3908,7 @@
     "DeviceEnable",
     "DevicePage",
     "EventPage",
+    "AnalyticsView",
     "EdgeStats",
     "DeviceUpdate",
     "EventCounts",

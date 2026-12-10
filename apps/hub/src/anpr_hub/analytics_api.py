@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from anpr_core.analytics import Counts, by_day, count, each_day
+from anpr_core.analytics import VehicleCounts, by_day, count, each_day
 from anpr_core.capture_filter import STORED, FilterSpec, apply_filters, read_bounds
 from anpr_core.edge import EdgeDevice, EdgeEvent, parse_time
 from anpr_core.errors import TooManyEvents
@@ -18,24 +18,24 @@ EVENT_CAP = 200_000  # captures one read may hold
 STRIP_DAYS = 7  # how far back the camera list looks for a last capture
 
 
-class Bucket(Counts):
+class AnalyticsBucket(VehicleCounts):
     start: str  # the Oman day
     partial: bool  # today, which is not over yet
     group: str  # empty unless the numbers are split
 
 
-class Group(Counts):
+class AnalyticsGroup(VehicleCounts):
     key: str
     label: str
 
 
-class Strip(BaseModel):
-    today: Counts
-    yesterday: Counts
+class AnalyticsStrip(BaseModel):
+    today: VehicleCounts
+    yesterday: VehicleCounts
     now: str  # UTC
 
 
-class CameraRow(BaseModel):
+class AnalyticsCamera(BaseModel):
     device_id: str
     camera_id: str
     gate: str
@@ -43,16 +43,16 @@ class CameraRow(BaseModel):
     last_capture_at: str | None  # UTC, within the last week
 
 
-class Analytics(BaseModel):
+class AnalyticsView(BaseModel):
     zone: str
     grain: str  # "day"
     first_day: str  # Oman dates
     last_day: str
-    totals: Counts
-    buckets: list[Bucket]
-    groups: list[Group]
-    today: Strip
-    cameras: list[CameraRow]
+    totals: VehicleCounts
+    buckets: list[AnalyticsBucket]
+    groups: list[AnalyticsGroup]
+    today: AnalyticsStrip
+    cameras: list[AnalyticsCamera]
     strip_unavailable: bool  # the last week held too many captures to count
 
 
@@ -70,7 +70,7 @@ def _strip(
     now: datetime,
     events: EdgeEventRepository,
     devices: EdgeDeviceRepository,
-) -> tuple[Strip, list[CameraRow]]:
+) -> tuple[AnalyticsStrip, list[AnalyticsCamera]]:
     spec = request.spec
     today = oman_date(now)
     week = replace(
@@ -82,9 +82,9 @@ def _strip(
     found = events.list_between(low, high, EVENT_CAP)
     counted = apply_filters(found, week).events
     in_day = by_day(counted)
-    strip = Strip(
-        today=in_day.get(today, Counts()),
-        yesterday=in_day.get(today - timedelta(days=1), Counts()),
+    strip = AnalyticsStrip(
+        today=in_day.get(today, VehicleCounts()),
+        yesterday=in_day.get(today - timedelta(days=1), VehicleCounts()),
         now=_utc(now),
     )
     # a quiet camera is judged on every capture, so only the gate and camera narrow this list
@@ -102,7 +102,7 @@ def _strip(
                 if (e.device_id, e.camera_id) == (device.id, camera)
             ]
             rows.append(
-                CameraRow(
+                AnalyticsCamera(
                     device_id=device.id,
                     camera_id=camera,
                     gate=device.name or device.gate,
@@ -118,7 +118,7 @@ def build_analytics(
     now: datetime,
     events: EdgeEventRepository,
     devices: EdgeDeviceRepository,
-) -> Analytics:
+) -> AnalyticsView:
     """Raises `TooManyEvents` when the range holds more captures than `EVENT_CAP`."""
     low, high = read_bounds(request.spec)
     found = apply_filters(events.list_between(low, high, EVENT_CAP), request.spec)
@@ -126,11 +126,11 @@ def build_analytics(
     today = oman_date(now)
     first = request.first or min(daily, default=today)
     buckets = [
-        Bucket(
+        AnalyticsBucket(
             start=day.isoformat(),
             partial=day == today,
             group="",
-            **daily.get(day, Counts()).model_dump(),
+            **daily.get(day, VehicleCounts()).model_dump(),
         )
         for day in each_day(first, request.last)
     ]
@@ -139,11 +139,11 @@ def build_analytics(
         unavailable = False
     except TooManyEvents:
         strip, cameras, unavailable = (
-            Strip(today=Counts(), yesterday=Counts(), now=_utc(now)),
+            AnalyticsStrip(today=VehicleCounts(), yesterday=VehicleCounts(), now=_utc(now)),
             [],
             True,
         )
-    return Analytics(
+    return AnalyticsView(
         zone=ZONE_NAME,
         grain="day",
         first_day=first.isoformat(),

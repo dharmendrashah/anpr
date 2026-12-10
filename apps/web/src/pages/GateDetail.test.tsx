@@ -12,6 +12,11 @@ describe("gate page", () => {
     expect((api.edgeEvents as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).toMatchObject({ device: "gate-01" });
   });
 
+  it("links the gate's captures to the analytics of that gate", async () => {
+    renderAt("/gates/gate-01");
+    expect(await screen.findByRole("link", { name: "See analytics for this gate" })).toHaveAttribute("href", "/captures/analytics?gate=gate-01");
+  });
+
   it("switches tabs through the address", async () => {
     renderAt("/gates/gate-01");
     await screen.findByRole("heading", { name: "WB01 in" });

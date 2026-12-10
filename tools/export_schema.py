@@ -21,6 +21,7 @@ from anpr_core.job_params import (
 from anpr_core.models import ModelRecord
 from anpr_core.records import PLATE_PATTERN
 from anpr_core.tasks import HUB_CLASSES
+from anpr_hub.analytics_api import AnalyticsView
 from anpr_hub.api import (
     GoldenBody,
     GoldenSampleBody,
@@ -87,6 +88,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     DeviceEnable,
     DevicePage,
     EventPage,
+    AnalyticsView,
     EdgeStats,
     DeviceUpdate,
     EventCounts,

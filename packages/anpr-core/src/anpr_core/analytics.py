@@ -12,7 +12,7 @@ from anpr_core.oman import oman_date
 from pydantic import BaseModel
 
 
-class Counts(BaseModel):
+class VehicleCounts(BaseModel):
     """What happened to the vehicles seen.
 
     `read` splits into the five backend answers, so confirmed + not_found + rejected + error +
@@ -40,7 +40,7 @@ _BACKEND_FIELD = {
 }
 
 
-def count(events: Iterable[EdgeEvent]) -> Counts:
+def count(events: Iterable[EdgeEvent]) -> VehicleCounts:
     tally: dict[str, int] = defaultdict(int)
     for event in events:
         tally["seen"] += 1
@@ -49,10 +49,10 @@ def count(events: Iterable[EdgeEvent]) -> Counts:
             tally[_BACKEND_FIELD[backend_group(event)]] += 1
         else:
             tally[event.decision.value] += 1
-    return Counts(**tally)
+    return VehicleCounts(**tally)
 
 
-def by_day(events: Iterable[EdgeEvent]) -> dict[date, Counts]:
+def by_day(events: Iterable[EdgeEvent]) -> dict[date, VehicleCounts]:
     """The counts of each Oman day that has any capture. Days without one are not in the result."""
     days: dict[date, list[EdgeEvent]] = defaultdict(list)
     for event in events:

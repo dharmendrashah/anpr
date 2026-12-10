@@ -54,6 +54,7 @@ export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
 
 export interface ApiContract {
+  AnalyticsView: AnalyticsView;
   BulkReviewBody: BulkReviewBody;
   BulkReviewResult: BulkReviewResult;
   CameraCopy: CameraCopy;
@@ -95,6 +96,97 @@ export interface ApiContract {
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
   VideoPlan: VideoPlan;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AnalyticsView".
+ */
+export interface AnalyticsView {
+  buckets: AnalyticsBucket[];
+  cameras: AnalyticsCamera[];
+  first_day: string;
+  grain: string;
+  groups: AnalyticsGroup[];
+  last_day: string;
+  strip_unavailable: boolean;
+  today: AnalyticsStrip;
+  totals: VehicleCounts;
+  zone: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AnalyticsBucket".
+ */
+export interface AnalyticsBucket {
+  confirmed: number;
+  error: number;
+  group: string;
+  held: number;
+  no_plate: number;
+  not_found: number;
+  partial: boolean;
+  read: number;
+  rejected: number;
+  seen: number;
+  start: string;
+  unasked: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AnalyticsCamera".
+ */
+export interface AnalyticsCamera {
+  camera_id: string;
+  device_id: string;
+  gate: string;
+  last_capture_at: string | null;
+  online: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AnalyticsGroup".
+ */
+export interface AnalyticsGroup {
+  confirmed: number;
+  error: number;
+  held: number;
+  key: string;
+  label: string;
+  no_plate: number;
+  not_found: number;
+  read: number;
+  rejected: number;
+  seen: number;
+  unasked: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AnalyticsStrip".
+ */
+export interface AnalyticsStrip {
+  now: string;
+  today: VehicleCounts;
+  yesterday: VehicleCounts;
+}
+/**
+ * What happened to the vehicles seen.
+ *
+ * `read` splits into the five backend answers, so confirmed + not_found + rejected + error +
+ * unasked is always `read`. `seen` is `read` plus the vehicles the device saw but did not read.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "VehicleCounts".
+ */
+export interface VehicleCounts {
+  confirmed: number;
+  error: number;
+  held: number;
+  no_plate: number;
+  not_found: number;
+  read: number;
+  rejected: number;
+  seen: number;
+  unasked: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

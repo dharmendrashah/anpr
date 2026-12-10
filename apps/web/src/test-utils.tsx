@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 import type { Api } from "./api/client";
-import type { DeviceStats, DeviceView, EventDetail, EventView } from "./api/types.gen";
+import type { AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
 import { ROUTES } from "./routes";
 
@@ -35,10 +35,33 @@ export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDeta
   ...capture(id), previous_id: null, next_id: "evt-2", position: 1, of: 3, ...over,
 });
 
+/** Counts that add up: `seen` and `read` are worked out from the parts. */
+export const counts = (over: Partial<VehicleCounts> = {}): VehicleCounts => {
+  const parts = { confirmed: 0, not_found: 0, rejected: 0, error: 0, unasked: 0, held: 0, no_plate: 0, ...over };
+  const read = parts.confirmed + parts.not_found + parts.rejected + parts.error + parts.unasked;
+  return { ...parts, read, seen: read + parts.held + parts.no_plate };
+};
+
+/** Three Oman days, 3 to 5 December 2026; the last is today and is not over. */
+export const analytics = (over: Partial<AnalyticsView> = {}): AnalyticsView => {
+  const days = [counts(), counts({ confirmed: 6, not_found: 2, rejected: 1, error: 1, held: 1, no_plate: 1 }), counts({ confirmed: 3, not_found: 1 })];
+  const sum = (key: keyof VehicleCounts) => days.reduce((total, day) => total + day[key], 0);
+  return {
+    zone: "Asia/Muscat", grain: "day", first_day: "2026-12-03", last_day: "2026-12-05",
+    totals: counts({ confirmed: sum("confirmed"), not_found: sum("not_found"), rejected: sum("rejected"), error: sum("error"), unasked: sum("unasked"), held: sum("held"), no_plate: sum("no_plate") }),
+    buckets: days.map((day, i) => ({ ...day, start: `2026-12-0${3 + i}`, partial: i === 2, group: "" })),
+    groups: [],
+    today: { today: days[2]!, yesterday: days[1]!, now: "2026-12-05T08:00:00Z" },
+    cameras: [{ device_id: "gate-01", camera_id: "cam-1", gate: "WB01 in", online: true, last_capture_at: "2026-12-05T07:00:00Z" }],
+    strip_unavailable: false, ...over,
+  };
+};
+
 export function fakeApi(extra: Partial<Api> = {}): Api {
   return {
     edgeDevices: vi.fn(async () => ({ items: [device()] })),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
+    edgeAnalytics: vi.fn(async () => analytics()),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
     edgeEvent: vi.fn(async () => detail()),
     trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9 })),
