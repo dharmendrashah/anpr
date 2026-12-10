@@ -21,10 +21,12 @@ from anpr_core.camera_control import (
     CameraWorkItem,
     Conflict,
     PendingChange,
+    Switch,
     VersionRef,
     VersionState,
     supports_control,
 )
+from anpr_core.camera_schedule import CameraSchedule, has_place, missing_place
 from anpr_core.edge import EdgeDevice
 from anpr_core.ports import CameraControlRepository, EdgeDeviceRepository
 from anpr_hub.http import HttpError, Request, Response
@@ -88,6 +90,9 @@ class CameraDetail(BaseModel):
     active: CameraValues | None
     last_read: CameraValues | None
     versions: list[CameraVersion]  # newest first
+    schedule: CameraSchedule
+    switches: list[Switch]  # newest first
+    has_place: bool  # whether sunrise and sunset can be used
     limits: dict[str, Limit]
 
 
@@ -125,6 +130,12 @@ class CameraService:
             ("GET", re.compile(r"/api/edge/cameras"), self._list, "admin"),
             ("GET", re.compile(base), self._detail, "admin"),
             ("POST", re.compile(base), self._save, "admin"),
+            (
+                "PUT",
+                re.compile(rf"/api/edge/devices/{device}/cameras/{camera}/schedule"),
+                self._schedule,
+                "admin",
+            ),
             ("POST", re.compile(base + r"/reset"), self._reset, "admin"),
             ("POST", re.compile(base + r"/copy"), self._copy, "admin"),
         ]
@@ -136,7 +147,7 @@ class CameraService:
         items = []
         for stored in self.controls.list_for_device(device.id):
             control = self._expired(stored, now)
-            items.append(self._item(control))
+            items.append(self._item(control, device))
         return Response(200, CameraWork(cameras=items).model_dump(mode="json"))
 
     def _report(self, request: Request, device: EdgeDevice) -> Response:
@@ -145,7 +156,11 @@ class CameraService:
         stored = self.controls.get(device.id, body.camera_id)
         control = stored or CameraControl(device_id=device.id, camera_id=body.camera_id)
         control = self._expired(control, now)
-        if body.applied is not None:
+        if body.applied is not None and body.applied.scheduled:
+            control = control.switch(
+                body.applied.version, ok=body.applied.ok, error=body.applied.error, now=now
+            )
+        elif body.applied is not None:
             control = control.report(
                 body.applied.version, ok=body.applied.ok, error=body.applied.error, now=now
             )
@@ -157,7 +172,7 @@ class CameraService:
             now=now,
         )
         self.controls.save(control)
-        return Response(200, self._item(control).model_dump(mode="json"))
+        return Response(200, self._item(control, device).model_dump(mode="json"))
 
     def _expired(self, control: CameraControl, now: str) -> CameraControl:
         checked = control.expire(now)
@@ -166,7 +181,7 @@ class CameraService:
         return checked
 
     @staticmethod
-    def _item(control: CameraControl) -> CameraWorkItem:
+    def _item(control: CameraControl, device: EdgeDevice) -> CameraWorkItem:
         waiting = control.pending()
         return CameraWorkItem(
             camera_id=control.camera_id,
@@ -177,6 +192,13 @@ class CameraService:
             else PendingChange(
                 version=waiting.version, values=waiting.values, expires_at=waiting.expires_at
             ),
+            schedule=control.schedule,
+            site=device.site,
+            scheduled_values={
+                row.version: found.values
+                for row in control.schedule.rows
+                if (found := control.get(row.version)) is not None
+            },
         )
 
     # --- the dashboard's calls ----------------------------------------------------------
@@ -233,6 +255,9 @@ class CameraService:
             active=None if active is None else active.values,
             last_read=control.last_values,
             versions=sorted(control.versions, key=lambda v: v.version, reverse=True),
+            schedule=control.schedule,
+            switches=list(reversed(control.switches)),
+            has_place=has_place(device.site),
             limits={name: Limit(min=low, max=high) for name, (low, high) in LIMITS.items()},
         )
         return Response(200, detail.model_dump(mode="json"))
@@ -277,6 +302,22 @@ class CameraService:
         return self._change(
             device_id, camera_id, body.values, note=body.note, base_version=body.base_version
         )
+
+    def _schedule(self, request: Request, device_id: str, camera_id: str) -> Response:
+        body = CameraSchedule.model_validate(request.body)
+        device = self._device(device_id)
+        control = self._control(device_id, camera_id)
+        if missing_place(body, device.site):
+            raise HttpError(
+                422, "Set the gate's time zone and place before using sunrise or sunset"
+            )
+        for row in body.rows:
+            found = control.get(row.version)
+            if found is None or found.state is not VersionState.APPLIED:
+                raise HttpError(422, f"v{row.version} has not been applied to this camera")
+        saved = control.model_copy(update={"schedule": body})
+        self.controls.save(saved)
+        return self._detail_of(device_id, camera_id, saved)
 
     def _reset(self, request: Request, device_id: str, camera_id: str) -> Response:
         body = CameraReset.model_validate(request.body or {})

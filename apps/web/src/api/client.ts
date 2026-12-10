@@ -4,6 +4,7 @@ import type {
   CameraDetail,
   CameraPage,
   CameraReset,
+  CameraSchedule,
   CameraSave,
   BulkReviewResult,
   TrainingTally,
@@ -98,6 +99,7 @@ export interface Api {
   saveCamera(device: string, camera: string, body: CameraSave): Promise<CameraDetail>;
   resetCamera(device: string, camera: string, body: CameraReset): Promise<CameraDetail>;
   copyToCamera(device: string, camera: string, body: CameraCopy): Promise<CameraDetail>;
+  saveSchedule(device: string, camera: string, body: CameraSchedule): Promise<CameraDetail>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
@@ -186,6 +188,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     saveCamera: (device, camera, body) => call("POST", cameraPath(device, camera), body),
     resetCamera: (device, camera, body) => call("POST", `${cameraPath(device, camera)}/reset`, body),
     copyToCamera: (device, camera, body) => call("POST", `${cameraPath(device, camera)}/copy`, body),
+    saveSchedule: (device, camera, body) => call("PUT", `${cameraPath(device, camera).replace(/\/settings$/, "")}/schedule`, body),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),

@@ -58,7 +58,7 @@ class SiteToday(BaseModel):
 
 
 def _sun_event(day: date, latitude: float, longitude: float, rising: bool) -> datetime | None:
-    n = day.toordinal() - date(2000, 1, 1).toordinal() + 1
+    n = day.toordinal() - date(2000, 1, 1).toordinal()
     mean_solar = n - longitude / 360.0
     anomaly = math.radians((357.5291 + 0.98560028 * mean_solar) % 360.0)
     centre = (

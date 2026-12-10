@@ -70,3 +70,12 @@ def test_site_today_without_a_place_still_shows_the_time() -> None:
         Site(timezone="Asia/Muscat"), datetime(2026, 12, 10, 10, 3, tzinfo=timezone.utc)
     )
     assert (today.now, today.sunrise, today.sunset) == ("14:03", None, None)
+
+
+def test_sun_times_fall_on_the_day_asked_for() -> None:
+    for day in (date(2026, 12, 10), date(2026, 6, 21), date(2027, 1, 1)):
+        rise, sets = sun_times(SOHAR, day)
+        assert rise is not None
+        assert sets is not None
+        assert rise.date() == day
+        assert sets.date() == day

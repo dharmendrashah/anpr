@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,8 @@ from anpr_core.camera_control import (
     CameraWorkItem,
     PendingChange,
 )
+from anpr_core.camera_schedule import CameraSchedule, ScheduleRow
+from anpr_core.site import Site
 from anpr_edge.camera_control import CameraController, login_from
 from anpr_edge.camera_settings import Session
 from anpr_edge.config import CameraConfig
@@ -34,13 +37,24 @@ class FakeHub:
         self.down = False
         self.refuse_reports = False
         self.drift: list[str] = []
+        self.schedule = CameraSchedule()
+        self.site: Site | None = None
+        self.active = 0
 
     def camera_work(self) -> CameraWork:
         if self.down:
             raise TransientError("hub down")
         items = [
-            CameraWorkItem(camera_id=c, active_version=0, drift=[], pending=p)
-            for c, p in self.pending.items()
+            CameraWorkItem(
+                camera_id=c,
+                active_version=self.active,
+                drift=[],
+                pending=self.pending.get(c),
+                schedule=self.schedule,
+                site=self.site,
+                scheduled_values={0: FOUND, 1: NIGHT},
+            )
+            for c in ["left"]
         ]
         return CameraWork(cameras=items)
 
@@ -66,6 +80,7 @@ class Rig:
         self.hub = FakeHub()
         self.clock = Clock()
         self.logins: list[tuple[str, str]] = []
+        self.wall = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
         def factory(user: str, password: str) -> Session:
             self.logins.append((user, password))
@@ -78,6 +93,7 @@ class Rig:
             clock=self.clock,
             undo_dir=tmp_path,
             session_factory=factory,
+            now=lambda: self.wall,
         )
 
     def ask(self, version: int, values: CameraValues) -> None:
@@ -198,3 +214,89 @@ def test_a_stream_address_without_a_login_is_reported_unreachable_not_guessed(
     rig.controller.step()
     (report,) = rig.hub.reports
     assert report.controllable is False
+
+
+UTC = Site(timezone="UTC")
+DAY_NIGHT = CameraSchedule(
+    rows=[
+        ScheduleRow(at="clock", time="06:00", version=0),
+        ScheduleRow(at="clock", time="18:00", version=1),
+    ]
+)
+
+
+def at_night(rig: Rig) -> None:
+    rig.hub.site = UTC
+    rig.hub.schedule = DAY_NIGHT
+    rig.wall = rig.wall.replace(hour=19)
+
+
+def test_the_schedule_moves_the_camera_to_the_version_for_the_hour_and_says_it_was_scheduled(
+    rig: Rig,
+) -> None:
+    rig.controller.step()
+    at_night(rig)
+    rig.controller.step()
+    report = rig.hub.reports[-1]
+    assert report.applied is not None
+    assert (report.applied.version, report.applied.ok, report.applied.scheduled) == (1, True, True)
+    assert report.observed == NIGHT
+
+
+def test_a_slot_is_acted_on_once_so_a_hand_made_version_is_not_undone(rig: Rig) -> None:
+    rig.controller.step()
+    at_night(rig)
+    rig.controller.step()
+    sent = len(rig.hub.reports)
+    rig.clock.now += 61
+    rig.controller.step()
+    assert all(r.applied is None for r in rig.hub.reports[sent:])
+
+
+def test_a_camera_already_on_the_scheduled_version_is_left_alone(rig: Rig) -> None:
+    rig.controller.step()
+    at_night(rig)
+    rig.hub.active = 1
+    rig.controller.step()
+    assert all(r.applied is None for r in rig.hub.reports)
+
+
+def test_a_paused_schedule_or_a_gate_without_a_zone_does_nothing(rig: Rig) -> None:
+    rig.controller.step()
+    at_night(rig)
+    rig.hub.schedule = DAY_NIGHT.model_copy(update={"paused": True})
+    rig.controller.step()
+    rig.hub.schedule = DAY_NIGHT
+    rig.hub.site = None
+    rig.controller.step()
+    assert all(r.applied is None for r in rig.hub.reports)
+
+
+def test_a_failed_scheduled_change_is_retried_each_minute_then_given_up(rig: Rig) -> None:
+    rig.controller.step()
+    rig.camera.forget_writes = True
+    at_night(rig)
+    rig.controller.step()
+    rig.clock.now += 30
+    rig.controller.step()  # too soon to try again
+    tries = [r for r in rig.hub.reports if r.applied is not None]
+    assert len(tries) == 1
+    assert tries[0].applied is not None
+    assert tries[0].applied.ok is False
+    for _ in range(12):
+        rig.clock.now += 61
+        rig.controller.step()
+    tries = [r for r in rig.hub.reports if r.applied is not None]
+    assert 5 <= len(tries) <= 11  # kept trying for about ten minutes, then stopped
+
+
+def test_the_next_day_brings_a_new_slot(rig: Rig) -> None:
+    rig.controller.step()
+    at_night(rig)
+    rig.controller.step()
+    rig.wall = rig.wall + timedelta(hours=12)  # 07:00 next day
+    rig.hub.active = 1
+    rig.controller.step()
+    report = rig.hub.reports[-1]
+    assert report.applied is not None
+    assert (report.applied.version, report.applied.scheduled) == (0, True)

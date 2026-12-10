@@ -168,3 +168,86 @@ def test_a_camera_that_stops_answering_is_shown_unreachable(world: World) -> Non
         "unreachable",
         "no answer",
     )
+
+
+SCHEDULE = "/api/edge/devices/gate-01/cameras/left/schedule"
+
+
+def _with_v1(world: World) -> str:
+    token = _ready(world)
+    world.call("POST", BASE, {"values": NIGHT})
+    _report(world, token, observed=NIGHT, applied={"version": 1, "ok": True})
+    return token
+
+
+def _place(world: World) -> None:
+    site = {"timezone": "Asia/Muscat", "latitude": 24.35, "longitude": 56.71}
+    assert world.call("PUT", "/api/edge/devices/gate-01", {"site": site}).status == 200
+
+
+def test_a_schedule_is_saved_and_handed_to_the_gate_with_the_values_it_needs(world: World) -> None:
+    token = _with_v1(world)
+    _place(world)
+    rows = [
+        {"at": "clock", "time": "06:00", "version": 0},
+        {"at": "sunset", "offset_minutes": -30, "version": 1},
+    ]
+    saved = world.call("PUT", SCHEDULE, {"paused": False, "rows": rows})
+    assert saved.status == 200
+    work: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    item = work["cameras"][0]
+    assert item["schedule"]["rows"] == [
+        {"at": "clock", "time": "06:00", "offset_minutes": 0, "version": 0},
+        {"at": "sunset", "time": None, "offset_minutes": -30, "version": 1},
+    ]
+    assert item["site"]["timezone"] == "Asia/Muscat"
+    assert item["scheduled_values"]["1"]["shutter"] == 250
+
+
+def test_a_sun_row_needs_the_gates_place(world: World) -> None:
+    _with_v1(world)
+    response = world.call("PUT", SCHEDULE, {"rows": [{"at": "sunset", "version": 1}]})
+    assert response.status == 422
+    assert "time zone and place" in response.body["error"]  # type: ignore[index]
+
+
+def test_a_schedule_can_only_use_versions_that_were_applied(world: World) -> None:
+    _with_v1(world)
+    assert (
+        world.call(
+            "PUT", SCHEDULE, {"rows": [{"at": "clock", "time": "06:00", "version": 7}]}
+        ).status
+        == 422
+    )
+
+
+def test_a_malformed_row_is_refused(world: World) -> None:
+    _with_v1(world)
+    assert world.call(
+        "PUT", SCHEDULE, {"rows": [{"at": "clock", "time": "6am", "version": 0}]}
+    ).status in (400, 422)
+
+
+def test_a_scheduled_switch_changes_the_active_version_and_shows_in_the_history(
+    world: World,
+) -> None:
+    token = _with_v1(world)
+    scheduled = {"version": 0, "ok": True, "scheduled": True}
+    done = _report(world, token, observed=FOUND, applied=scheduled)
+    done_body: Any = done.body
+    assert done_body["active_version"] == 0
+    detail: Any = world.call("GET", BASE).body
+    assert [(s["version"], s["ok"]) for s in detail["switches"]] == [(0, True)]
+    assert [v["version"] for v in detail["versions"]] == [1, 0]  # no new version was made
+
+
+def test_a_failed_scheduled_switch_keeps_the_version_and_says_why(world: World) -> None:
+    token = _with_v1(world)
+    _report(
+        world,
+        token,
+        applied={"version": 0, "ok": False, "error": "gain stayed 40", "scheduled": True},
+    )
+    detail: Any = world.call("GET", BASE).body
+    assert detail["camera"]["active_version"] == 1
+    assert detail["switches"][0]["error"] == "gain stayed 40"

@@ -19,7 +19,7 @@ const row = (over: Partial<CameraRow> = {}): CameraRow => ({
 });
 
 const detail = (over: Partial<CameraDetail> = {}): CameraDetail => ({
-  camera: row(), active: FOUND, last_read: FOUND, versions: [version(0, FOUND)], limits, ...over,
+  camera: row(), active: FOUND, last_read: FOUND, versions: [version(0, FOUND)], limits, schedule: { paused: false, rows: [] }, switches: [], has_place: true, ...over,
 });
 
 const URL = "/cameras/gate-01/cam-1";
@@ -116,5 +116,58 @@ describe("the cameras list", () => {
   it("says when there are no cameras and shows a hub error", async () => {
     renderAt("/cameras", fakeApi({ cameras: vi.fn(async () => ({ items: [] })) }));
     expect(await screen.findByText("No cameras yet.")).toBeInTheDocument();
+  });
+});
+
+describe("the schedule", () => {
+  const applied = [version(1, NIGHT), version(0, FOUND)];
+
+  it("saves rows with a clock time and a sunset offset", async () => {
+    const saveSchedule = vi.fn(async () => detail());
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => detail({ versions: applied })), saveSchedule }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a row" }));
+    await userEvent.selectOptions(screen.getByLabelText("Version, row 1"), "0");
+    await userEvent.selectOptions(screen.getByLabelText("When, row 2"), "sunset");
+    await userEvent.selectOptions(screen.getByLabelText("Version, row 2"), "1");
+    await userEvent.clear(screen.getByLabelText("Offset in minutes, row 2"));
+    await userEvent.type(screen.getByLabelText("Offset in minutes, row 2"), "-30");
+    await userEvent.click(screen.getByRole("button", { name: "Save the schedule" }));
+    expect(saveSchedule).toHaveBeenCalledWith("gate-01", "cam-1", {
+      paused: false,
+      rows: [
+        { at: "clock", time: "06:00", offset_minutes: 0, version: 0 },
+        { at: "sunset", time: null, offset_minutes: -30, version: 1 },
+      ],
+    });
+  });
+
+  it("refuses a bad time without calling the hub", async () => {
+    const saveSchedule = vi.fn();
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => detail({ versions: applied })), saveSchedule }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    await userEvent.clear(screen.getByLabelText("Time, row 1"));
+    await userEvent.type(screen.getByLabelText("Time, row 1"), "6am");
+    await userEvent.click(screen.getByRole("button", { name: "Save the schedule" }));
+    expect(await screen.findByText("A time looks like 06:30.")).toBeInTheDocument();
+    expect(saveSchedule).not.toHaveBeenCalled();
+  });
+
+  it("explains that sun rows need a place, and shows scheduled changes", async () => {
+    const found = detail({ has_place: false, switches: [{ version: 1, at: "2026-12-10T14:00:00Z", ok: false, error: "gain stayed 0" }] });
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => found) }));
+    expect(await screen.findByText(/Set the time zone and place of this gate/)).toBeInTheDocument();
+    expect(screen.getByText("Scheduled: v1")).toBeInTheDocument();
+    expect(screen.getByText("Failed: gain stayed 0")).toBeInTheDocument();
+  });
+
+  it("shows the hub's refusal", async () => {
+    const saveSchedule = vi.fn(async () => {
+      throw new Error("v7 has not been applied to this camera");
+    });
+    renderAt(URL, fakeApi({ camera: vi.fn(async () => detail({ versions: applied })), saveSchedule }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add a row" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the schedule" }));
+    expect(await screen.findByText(/v7 has not been applied/)).toBeInTheDocument();
   });
 });

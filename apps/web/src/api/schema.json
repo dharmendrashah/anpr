@@ -185,6 +185,9 @@
         "camera": {
           "$ref": "#/$defs/CameraRow"
         },
+        "has_place": {
+          "type": "boolean"
+        },
         "last_read": {
           "anyOf": [
             {
@@ -201,6 +204,15 @@
           },
           "type": "object"
         },
+        "schedule": {
+          "$ref": "#/$defs/CameraSchedule"
+        },
+        "switches": {
+          "items": {
+            "$ref": "#/$defs/Switch"
+          },
+          "type": "array"
+        },
         "versions": {
           "items": {
             "$ref": "#/$defs/CameraVersion"
@@ -211,8 +223,11 @@
       "required": [
         "active",
         "camera",
+        "has_place",
         "last_read",
         "limits",
+        "schedule",
+        "switches",
         "versions"
       ],
       "type": "object"
@@ -373,6 +388,27 @@
         "base_version",
         "note",
         "values"
+      ],
+      "type": "object"
+    },
+    "CameraSchedule": {
+      "additionalProperties": false,
+      "properties": {
+        "paused": {
+          "default": false,
+          "type": "boolean"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/ScheduleRow"
+          },
+          "maxItems": 12,
+          "type": "array"
+        }
+      },
+      "required": [
+        "paused",
+        "rows"
       ],
       "type": "object"
     },
@@ -2621,6 +2657,47 @@
       ],
       "type": "string"
     },
+    "ScheduleRow": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "enum": [
+            "clock",
+            "sunrise",
+            "sunset"
+          ],
+          "type": "string"
+        },
+        "offset_minutes": {
+          "default": 0,
+          "maximum": 180,
+          "minimum": -180,
+          "type": "integer"
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "version": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "offset_minutes",
+        "time",
+        "version"
+      ],
+      "type": "object"
+    },
     "Site": {
       "additionalProperties": false,
       "description": "A gate's time zone and, when sun times are needed, its place.",
@@ -2742,6 +2819,41 @@
         "champions",
         "images",
         "jobs"
+      ],
+      "type": "object"
+    },
+    "Switch": {
+      "additionalProperties": false,
+      "description": "The schedule moved the camera to an existing version, or tried and failed.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "version": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "error",
+        "ok",
+        "version"
       ],
       "type": "object"
     },

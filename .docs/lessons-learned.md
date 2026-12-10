@@ -52,3 +52,6 @@ Every mistake gets an entry and a regression test. Read this before writing new 
 
 ## L39: an empty bash array breaks `set -u` on older bash
 `"${extra[@]}"` fails with "unbound variable" on bash 3.2 when the array is empty. The `anpr-camera` wrapper hit it on a run that already had `--undo-dir`. Write `${extra[@]+"${extra[@]}"}`. Regression test: `test_an_undo_dir_given_by_the_user_is_kept`.
+
+## L40: sunrise and sunset were a day late
+The sunrise equation counted days from the wrong origin, so `sun_times` for 10 December returned times dated 11 December (the clock time looked right, within a minute, which hid it). A schedule built on the date would have switched a day early or late. Rule: a function that returns a moment for a day must be tested on the date it returns, not only the time of day. Regression test: `test_sun_times_fall_on_the_day_asked_for`.

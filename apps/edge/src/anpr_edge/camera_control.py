@@ -11,6 +11,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import unquote, urlsplit
@@ -22,6 +23,7 @@ from anpr_core.camera_control import (
     CameraWork,
     CameraWorkItem,
 )
+from anpr_core.camera_schedule import in_effect
 
 from anpr_edge.camera_settings import Camera, CameraError, Profile, Session, make_session
 from anpr_edge.config import CameraConfig
@@ -32,6 +34,8 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 5.0
 READ_EVERY_SECONDS = 300.0  # how often a camera is read to notice changes made by hand
 MAX_ERROR_CHARS = 300
+RETRY_SCHEDULE_SECONDS = 60.0
+GIVE_UP_SCHEDULE_SECONDS = 600.0
 
 
 class CameraHub(Protocol):
@@ -67,7 +71,11 @@ class CameraController:
         clock: Callable[[], float],
         undo_dir: Path,
         session_factory: SessionFactory = make_session,
+        now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
+        self._now = now
+        self._slots: dict[str, tuple[str, float, float]] = {}  # slot id, first try, last try
+        self._slot_done: dict[str, str] = {}
         self._client = client
         self._clock = clock
         self._undo_dir = undo_dir
@@ -99,16 +107,47 @@ class CameraController:
             self._read_once(camera_id)
             return
         waiting = None if item is None else item.pending
+        switch = self._switch_due(camera_id, item) if waiting is None else None
         due = self._clock() >= self._next_read.get(camera_id, 0.0)
-        if waiting is None and not due:
+        if waiting is None and switch is None and not due:
             return
         camera = Camera(login.host, self._factory(login.user, login.password))
         applied: Applied | None = None
         if waiting is not None:
             applied = self._apply(camera, waiting.version, waiting.values)
+        elif switch is not None:
+            slot_id, version, values = switch
+            applied = self._apply(camera, version, values, scheduled=True)
+            if applied.ok:
+                self._slot_done[camera_id] = slot_id
         report = self._observe(camera, camera_id, applied)
         self._next_read[camera_id] = self._clock() + READ_EVERY_SECONDS
         self._send(report)
+
+    def _switch_due(
+        self, camera_id: str, item: CameraWorkItem | None
+    ) -> tuple[str, int, CameraValues] | None:
+        """The version the schedule wants on the camera now, if it is not there yet."""
+        if item is None or item.schedule.paused or item.site is None or item.active_version is None:
+            return None
+        slot = in_effect(item.schedule, item.site, self._now())
+        if slot is None or self._slot_done.get(camera_id) == slot.id:
+            return None
+        if slot.version == item.active_version and not item.drift:
+            self._slot_done[camera_id] = slot.id
+            return None
+        values = item.scheduled_values.get(slot.version)
+        if values is None:
+            return None
+        now = self._clock()
+        first = self._slots.get(camera_id)
+        if first is None or first[0] != slot.id:
+            self._slots[camera_id] = (slot.id, now, now)
+        else:
+            if now - first[1] > GIVE_UP_SCHEDULE_SECONDS or now - first[2] < RETRY_SCHEDULE_SECONDS:
+                return None
+            self._slots[camera_id] = (slot.id, first[1], now)
+        return slot.id, slot.version, values
 
     def _read_once(self, camera_id: str) -> None:
         """A recording or a folder: say so once, and never ask again."""
@@ -117,18 +156,20 @@ class CameraController:
         self._next_read[camera_id] = float("inf")
         self._send(CameraReport(camera_id=camera_id, reachable=True, controllable=False))
 
-    def _apply(self, camera: Camera, version: int, values: CameraValues) -> Applied:
+    def _apply(
+        self, camera: Camera, version: int, values: CameraValues, *, scheduled: bool = False
+    ) -> Applied:
         before: dict[str, object] | None = None
         try:
             before = camera.current()
             camera.apply(
                 camera.changes(Profile.model_validate(values.model_dump())), self._undo_dir
             )
-            return Applied(version=version, ok=True)
+            return Applied(version=version, ok=True, scheduled=scheduled)
         except CameraError as error:
             logger.warning("camera change v%d failed: %s", version, error)
             self._put_back(camera, before)
-            return Applied(version=version, ok=False, error=_short(str(error)))
+            return Applied(version=version, ok=False, error=_short(str(error)), scheduled=scheduled)
 
     def _put_back(self, camera: Camera, before: dict[str, object] | None) -> None:
         if before is None:

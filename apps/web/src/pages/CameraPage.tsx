@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { CameraDetail, CameraValues, CameraVersion } from "../api/types.gen";
 import { useApi } from "../ApiContext";
+import { CameraSchedule } from "../components/CameraSchedule";
 import { CopyVersion } from "../components/CopyVersion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -246,6 +247,8 @@ export function CameraPage() {
           </TableBody>
         </Table>
       </div>
+
+      <CameraSchedule key={JSON.stringify(detail.schedule)} gate={gateId} camera={cameraId} detail={detail} onSaved={setDetail} />
 
       {copying && (
         <CopyVersion

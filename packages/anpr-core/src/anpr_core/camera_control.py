@@ -12,11 +12,14 @@ from datetime import timedelta
 from enum import Enum
 from typing import Literal
 
+from anpr_core.camera_schedule import CameraSchedule
 from anpr_core.edge import parse_time
+from anpr_core.site import Site
 from pydantic import BaseModel, ConfigDict, Field
 
 PENDING_FOR = timedelta(seconds=60)  # the gate must pick a change up and report within this time
 MAX_VERSIONS = 500
+MAX_SWITCHES = 50
 MIN_CONTROL_SOFTWARE = (1, 1, 0)  # the first gate release that can carry out camera changes
 
 SHUTTER = (30, 100_000)  # 250 means 1/250 s
@@ -106,6 +109,9 @@ class CameraWorkItem(BaseModel):
     active_version: int | None
     drift: list[str]
     pending: PendingChange | None
+    schedule: CameraSchedule = Field(default_factory=CameraSchedule)
+    site: Site | None = None
+    scheduled_values: dict[int, CameraValues] = Field(default_factory=dict)  # what each row needs
 
 
 class CameraWork(BaseModel):
@@ -117,6 +123,7 @@ class Applied(BaseModel):
 
     version: int = Field(ge=0)
     ok: bool
+    scheduled: bool = False  # the schedule switched to an existing version; nothing was pending
     error: str | None = Field(default=None, max_length=300)
 
 
@@ -131,6 +138,17 @@ class CameraReport(BaseModel):
     error: str | None = Field(default=None, max_length=300)
     observed: CameraValues | None = None
     applied: Applied | None = None
+
+
+class Switch(BaseModel):
+    """The schedule moved the camera to an existing version, or tried and failed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=0)
+    at: str
+    ok: bool
+    error: str | None = Field(default=None, max_length=300)
 
 
 class Conflict(Exception):
@@ -172,6 +190,8 @@ class CameraControl(BaseModel):
     last_read_at: str | None = None
     last_values: CameraValues | None = None
     drift: list[str] = Field(default_factory=list)  # settings changed outside the hub
+    schedule: CameraSchedule = Field(default_factory=CameraSchedule)
+    switches: list[Switch] = Field(default_factory=list)  # newest last, the last few kept
 
     @property
     def id(self) -> str:
@@ -268,6 +288,19 @@ class CameraControl(BaseModel):
             }
         )
         return self._replace(failed)
+
+    def switch(self, version: int, *, ok: bool, error: str | None, now: str) -> CameraControl:
+        """The gate's outcome for a scheduled move to an existing version."""
+        found = self.get(version)
+        if found is None or found.state is not VersionState.APPLIED or self.pending() is not None:
+            return self
+        made = Switch(
+            version=version, at=now, ok=ok, error=None if ok else (error or "failed")[:300]
+        )
+        kept = [*self.switches, made][-MAX_SWITCHES:]
+        return self.model_copy(
+            update={"switches": kept, "active_version": version if ok else self.active_version}
+        )
 
     def observe(
         self,

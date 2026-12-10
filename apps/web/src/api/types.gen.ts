@@ -141,10 +141,13 @@ export interface CameraCopy {
 export interface CameraDetail {
   active: CameraValues | null;
   camera: CameraRow;
+  has_place: boolean;
   last_read: CameraValues | null;
   limits: {
     [k: string]: Limit;
   };
+  schedule: CameraSchedule;
+  switches: Switch[];
   versions: CameraVersion[];
 }
 /**
@@ -187,6 +190,98 @@ export interface CameraRow {
 export interface Limit {
   max: number;
   min: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CameraSchedule".
+ */
+export interface CameraSchedule {
+  paused: boolean;
+  /**
+   * @maxItems 12
+   */
+  rows:
+    | []
+    | [ScheduleRow]
+    | [ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow]
+    | [ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow, ScheduleRow]
+    | [
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow
+      ]
+    | [
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow
+      ]
+    | [
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow
+      ]
+    | [
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow,
+        ScheduleRow
+      ];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ScheduleRow".
+ */
+export interface ScheduleRow {
+  at: "clock" | "sunrise" | "sunset";
+  offset_minutes: number;
+  time: string | null;
+  version: number;
+}
+/**
+ * The schedule moved the camera to an existing version, or tried and failed.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Switch".
+ */
+export interface Switch {
+  at: string;
+  error: string | null;
+  ok: boolean;
+  version: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
