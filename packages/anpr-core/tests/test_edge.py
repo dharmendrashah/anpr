@@ -158,13 +158,17 @@ def test_each_sign_of_trouble_is_named(changes: dict[str, object], reason: str) 
     assert reason in _look(**changes)
 
 
-def test_a_backend_that_finds_no_vehicle_needs_a_look_but_a_backend_error_does_not() -> None:
+def test_a_backend_that_finds_no_vehicle_or_fails_needs_a_look() -> None:
     from anpr_core.edge import Verification, VerificationStatus
 
     nothing = Verification(status=VerificationStatus.NOT_FOUND, queried="1871")
     assert "backend_not_found" in _look(verification=nothing)
     down = Verification(status=VerificationStatus.ERROR, message="timeout")
-    assert _look(verification=down) == []  # the backend being down says nothing about the read
+    assert _look(verification=down) == ["backend_failed"]  # no backend success, no measurement
+    refused = Verification(status=VerificationStatus.REJECTED, message="no digits")
+    assert _look(verification=refused) == ["backend_failed"]
+    skipped = Verification(status=VerificationStatus.SKIPPED)
+    assert _look(verification=skipped) == []  # not asked: other reasons cover it
 
 
 def test_the_signs_add_up_and_a_big_confident_front_is_never_flagged_for_size() -> None:

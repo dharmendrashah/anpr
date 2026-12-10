@@ -74,6 +74,7 @@ export const REASON_LABEL: Record<string, string> = {
   held: "Unsure read",
   no_plate: "No plate found",
   backend_not_found: "Backend found no vehicle",
+  backend_failed: "Backend did not answer",
   small_vehicle: "Vehicle far away",
   frames_disagree: "Frames disagree",
 };

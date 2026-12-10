@@ -84,6 +84,7 @@ LOOK_REASONS = (
     "held",
     "no_plate",
     "backend_not_found",
+    "backend_failed",
     "small_vehicle",
     "frames_disagree",
 )
@@ -100,6 +101,11 @@ def look_reasons(event: EdgeEvent) -> list[str]:
         reasons.append("no_plate")
     if event.verification is not None and event.verification.status is VerificationStatus.NOT_FOUND:
         reasons.append("backend_not_found")
+    if event.verification is not None and event.verification.status in (
+        VerificationStatus.REJECTED,
+        VerificationStatus.ERROR,
+    ):
+        reasons.append("backend_failed")
     if event.vehicle_area is not None and event.vehicle_area < SMALL_VEHICLE_AREA:
         reasons.append("small_vehicle")
     if not backend_confirms_digits(event) and _frames_disagree(event):

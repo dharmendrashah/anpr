@@ -38,6 +38,7 @@ describe("capture filters", () => {
 describe("words", () => {
   it("gives each reason a plain name and passes an unknown one through", () => {
     expect(reasonText("backend_not_found")).toBe("Backend found no vehicle");
+    expect(reasonText("backend_failed")).toBe("Backend did not answer");
     expect(reasonText("something_new")).toBe("something_new");
   });
 

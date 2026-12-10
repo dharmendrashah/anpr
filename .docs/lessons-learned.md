@@ -77,3 +77,6 @@ A truck drives in from far away, so the first half of a pass is small and blurre
 
 ## L47: a rule of "backend reads are never labels" had to be relaxed, so keep the tiers apart
 On 10 Dec the owner decided that digits the backend confirmed (a full-digit match, equal to what the gate read) may train the reader. They go into their own `backend_digits` field and the `verified` tier of the reading data set, never into `plate_text`: a person's typed text still decides the golden and validation sets, plates like a golden or validation plate are left out, and at most 3 photos per plate number are used because one truck passes many times. They are used in the first practice phase with the weak plates, digits only. A wrong read that matches another real vehicle by chance is possible with 4 digits; the cap and the practice-only use limit the harm.
+
+## L48: only a backend success counts as proof the pipeline worked
+On 10 Dec the owner set the measure: a pass is a success only when the backend confirms the gate's digits. A backend that finds no vehicle, refuses, or does not answer now puts the capture in "needs a look" (`backend_failed` is new; earlier an error was ignored as "says nothing about the read"). Frame disagreement is flagged only when there is no such success. The same successes are the only reads used as extra training labels (L47).
