@@ -55,3 +55,7 @@ Every mistake gets an entry and a regression test. Read this before writing new 
 
 ## L40: sunrise and sunset were a day late
 The sunrise equation counted days from the wrong origin, so `sun_times` for 10 December returned times dated 11 December (the clock time looked right, within a minute, which hid it). A schedule built on the date would have switched a day early or late. Rule: a function that returns a moment for a day must be tested on the date it returns, not only the time of day. Regression test: `test_sun_times_fall_on_the_day_asked_for`.
+
+## L41: boxes drawn on the stretched wrapper, not the picture
+In the capture popup the picture sat in a grid cell taller than the image, and the detection boxes were positioned in percent of that cell, so they landed below the plate. Rule: an overlay in percent needs a wrapper that is exactly the image (put `self-start` on the wrapper inside a grid). Regression test: `draws the boxes on the picture itself, not on the space around it`.
+Same change: the hub signs a new picture link on every request, so the browser re-downloaded every picture on each refresh or next. The first link seen for a capture is now kept for 20 minutes (`lib/cache.ts`) and the neighbours of an open capture are fetched ahead.
