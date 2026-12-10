@@ -1,5 +1,10 @@
 import type {
   BulkReviewBody,
+  CameraCopy,
+  CameraDetail,
+  CameraPage,
+  CameraReset,
+  CameraSave,
   BulkReviewResult,
   TrainingTally,
   CaptureReviewBody,
@@ -88,6 +93,11 @@ export interface Api {
   bulkReview(body: BulkReviewBody): Promise<BulkReviewResult>;
   trainingTally(): Promise<TrainingTally>;
   edgeStats(hours?: number): Promise<EdgeStats>;
+  cameras(): Promise<CameraPage>;
+  camera(device: string, camera: string): Promise<CameraDetail>;
+  saveCamera(device: string, camera: string, body: CameraSave): Promise<CameraDetail>;
+  resetCamera(device: string, camera: string, body: CameraReset): Promise<CameraDetail>;
+  copyToCamera(device: string, camera: string, body: CameraCopy): Promise<CameraDetail>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
@@ -108,6 +118,9 @@ function errorText(payload: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+const cameraPath = (device: string, camera: string) =>
+  `/api/edge/devices/${encodeURIComponent(device)}/cameras/${encodeURIComponent(camera)}/settings`;
 
 export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => fetch(i, init)): Api {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -168,6 +181,11 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     videoPlan: (query) => call("GET", `/api/edge/video${queryString(query)}`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
+    cameras: () => call("GET", "/api/edge/cameras"),
+    camera: (device, camera) => call("GET", cameraPath(device, camera)),
+    saveCamera: (device, camera, body) => call("POST", cameraPath(device, camera), body),
+    resetCamera: (device, camera, body) => call("POST", `${cameraPath(device, camera)}/reset`, body),
+    copyToCamera: (device, camera, body) => call("POST", `${cameraPath(device, camera)}/copy`, body),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),

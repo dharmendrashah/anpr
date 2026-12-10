@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { ClipboardCheck, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, type LucideIcon } from "lucide-react";
+import { Camera, ClipboardCheck, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, type LucideIcon } from "lucide-react";
 import { matchPath, useNavigate } from "react-router";
+import { CameraPage } from "./pages/CameraPage";
+import { Cameras } from "./pages/Cameras";
 import { CaptureList } from "./pages/CaptureList";
 import { CaptureView } from "./pages/CaptureView";
 import { Fleet } from "./pages/Fleet";
@@ -41,6 +43,8 @@ export const ROUTES: AppRoute[] = [
   { path: "/gates", title: "Gates", element: <Fleet />, nav: { label: "Gates", to: "/gates", icon: RadioTower, group: "Work" } },
   { path: "/gates/new", title: "Add a gate", element: <NewGate /> },
   { path: "/gates/:gateId/:tab?", title: "Gate", element: <GateDetail /> },
+  { path: "/cameras", title: "Cameras", element: <Cameras />, nav: { label: "Cameras", to: "/cameras", icon: Camera, group: "Work" } },
+  { path: "/cameras/:gateId/:cameraId", title: "Camera", element: <CameraPage /> },
   { path: "/review", title: "Review", element: <Review />, nav: { label: "Review", to: "/review", icon: ClipboardCheck, group: "Models" } },
   { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
   { path: "/releases/:version?", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
