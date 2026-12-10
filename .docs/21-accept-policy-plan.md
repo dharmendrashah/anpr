@@ -1,6 +1,10 @@
 # 21. Accept policy: learning when to trust a read (plan, revision 1)
 
-Status: proposed, not approved. Nothing is built.
+Status: the owner wants it working by Monday 14 Dec. Built on 10 Dec: phase 2 (per-frame log, edge 1.4.0) and phase 1 (Gemini 3 Flash suggestion on each capture; the person types, only typed text is a label). Phases 3 to 5 are not built.
+
+Needs one action from the owner: the hub account must be allowed to call Vertex AI. Run once:
+`gcloud projects add-iam-policy-binding lh-jss --member=serviceAccount:anpr-hub-api@lh-jss.iam.gserviceaccount.com --role=roles/aiplatform.user --condition=None`
+Until then the popup shows "the vision model answered 403" and typing works as before.
 
 ## The goal, said in numbers
 
