@@ -1,6 +1,8 @@
 # 20. Captures analytics: plan (revision 17)
 
-Status: approved, in build. Phases 1 (plumbing), 2 (aggregation and route) and 3 (page) done.
+Status: approved, in build. Phases 1 (plumbing), 2 (aggregation and route), 3 (page) and 4 (split, weeks, months) done.
+
+Built differently from the text below, on purpose: `buckets` are never split (a split gives `groups`, ranked totals over the range, each with a `filter` map the page uses to open the list); each bucket has an `end` day and no `group`; a week or month cut short by the range starts or ends on the range's day and is marked partial; the 90-day limit is gone, and the grain is day up to 90 days between first and last, week up to 730, then month. A split table by day and group is parked.
 
 The verification status already keeps `rejected` and `error` apart. Only the list's `BACKEND_GROUPS` merges them, and phase 1 fixes that.
 

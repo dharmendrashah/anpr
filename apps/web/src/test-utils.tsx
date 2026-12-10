@@ -49,7 +49,7 @@ export const analytics = (over: Partial<AnalyticsView> = {}): AnalyticsView => {
   return {
     zone: "Asia/Muscat", grain: "day", first_day: "2026-12-03", last_day: "2026-12-05",
     totals: counts({ confirmed: sum("confirmed"), not_found: sum("not_found"), rejected: sum("rejected"), error: sum("error"), unasked: sum("unasked"), held: sum("held"), no_plate: sum("no_plate") }),
-    buckets: days.map((day, i) => ({ ...day, start: `2026-12-0${3 + i}`, partial: i === 2, group: "" })),
+    buckets: days.map((day, i) => ({ ...day, start: `2026-12-0${3 + i}`, end: `2026-12-0${3 + i}`, partial: i === 2 })),
     groups: [],
     today: { today: days[2]!, yesterday: days[1]!, now: "2026-12-05T08:00:00Z" },
     cameras: [{ device_id: "gate-01", camera_id: "cam-1", gate: "WB01 in", online: true, last_capture_at: "2026-12-05T07:00:00Z" }],

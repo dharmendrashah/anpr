@@ -2,9 +2,10 @@ import type { AnalyticsQuery } from "../api/client";
 import type { VehicleCounts } from "../api/types.gen";
 import { toQueryString } from "./urlState";
 
-export const RANGES = ["7d", "30d", "90d"] as const;
-/** The most days the page can chart for now: this many complete days plus today. */
-export const MAX_SPAN_DAYS = 90;
+export const RANGES = ["7d", "30d", "90d", "all"] as const;
+/** The hub refuses a custom range longer than this many days; it stops a mistyped year. */
+export const MAX_SPAN_DAYS = 3652;
+export const SPLITS = ["", "gate", "camera", "version", "release"] as const;
 export const MIN_READS_FOR_RATE = 20;
 export const OMAN_HOURS = 4;
 
@@ -19,6 +20,7 @@ export const ANALYTICS_DEFAULTS = {
   version: "", // a camera settings version, or "none" for captures from before versions
   release: "", // a model release, or "none"
   twins: "", // "show" counts the second camera's copy of the same truck too
+  split: "", // what the numbers are broken down by
   sort: "day",
 };
 export type AnalyticsValues = typeof ANALYTICS_DEFAULTS;
@@ -47,6 +49,7 @@ export function parseAnalytics(raw: AnalyticsValues): AnalyticsValues {
     backend: (BACKENDS as readonly string[]).includes(raw.backend) ? raw.backend : "",
     version: raw.version === "none" || /^\d+$/.test(raw.version) ? raw.version : "",
     twins: raw.twins === "show" ? "show" : "",
+    split: (SPLITS as readonly string[]).includes(raw.split) ? raw.split : "",
   };
 }
 
@@ -59,6 +62,7 @@ export function toAnalyticsQuery(values: AnalyticsValues): AnalyticsQuery {
     ...(values.version ? { version: values.version } : {}),
     ...(values.release ? { release: values.release } : {}),
     ...(values.twins === "show" ? { twins: "show" as const } : {}),
+    ...(values.split ? { split: values.split } : {}),
   };
 }
 
@@ -87,8 +91,30 @@ export function shortDay(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+/** "5 Dec 2026", for a heading that may span years. */
+export function mediumDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 export function longDay(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+export type Grain = "day" | "week" | "month";
+
+/** What one bar covers, in words: "Fri, 4 Dec 2026", "30 Nov to 6 Dec", "Nov 2026". */
+export function bucketLabel(bucket: { start: string; end: string }, grain: string): string {
+  if (grain === "day" || bucket.start === bucket.end) return longDay(bucket.start);
+  if (grain === "month" && bucket.start.endsWith("-01") && addDays(bucket.end, 1).endsWith("-01")) {
+    return new Date(`${bucket.start}T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  }
+  return `${shortDay(bucket.start)} to ${shortDay(bucket.end)}`;
+}
+
+/** The short name under a bar. */
+export function bucketAxis(bucket: { start: string }, grain: string): string {
+  if (grain !== "month") return shortDay(bucket.start);
+  return new Date(`${bucket.start}T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
 }
 
 /** The parts of a stacked bar, from the bottom up. `backend` is what the capture list filters on to show them. */
@@ -129,6 +155,8 @@ export interface Slice {
   decision?: "read" | "not_read";
   gate?: string;
   camera?: string;
+  version?: string;
+  release?: string;
 }
 
 /** A link to the capture list showing exactly the captures behind a count. */
@@ -143,10 +171,24 @@ export function captureLink(values: AnalyticsValues, slice: Slice): string {
     camera: slice.camera ?? values.camera,
     backend,
     decision,
-    version: values.version,
-    release: values.release,
+    version: slice.version ?? values.version,
+    release: slice.release ?? values.release,
     twins: values.twins === "show" ? "" : "hide",
   })}`;
+}
+
+export const SPLIT_LABEL: Record<(typeof SPLITS)[number], string> = {
+  "": "Nothing",
+  gate: "Gate",
+  camera: "Camera",
+  version: "Camera settings version",
+  release: "Model release",
+};
+
+/** The slice of the capture list a group stands for, from the filters the hub gives. */
+export function groupSlice(group: { filter: Record<string, string> }, from: string, to: string): Slice {
+  const { gate, camera, version, release } = group.filter;
+  return { from, to, ...(gate ? { gate } : {}), ...(camera ? { camera } : {}), ...(version ? { version } : {}), ...(release ? { release } : {}) };
 }
 
 /** The link from the capture list to the analytics page, keeping the filters the two share. */

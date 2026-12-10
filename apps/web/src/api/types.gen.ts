@@ -119,8 +119,8 @@ export interface AnalyticsView {
  */
 export interface AnalyticsBucket {
   confirmed: number;
+  end: string;
   error: number;
-  group: string;
   held: number;
   no_plate: number;
   not_found: number;
@@ -149,6 +149,9 @@ export interface AnalyticsCamera {
 export interface AnalyticsGroup {
   confirmed: number;
   error: number;
+  filter: {
+    [k: string]: string;
+  };
   held: number;
   key: string;
   label: string;

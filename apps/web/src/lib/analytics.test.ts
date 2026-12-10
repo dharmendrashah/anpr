@@ -3,10 +3,13 @@ import {
   ANALYTICS_DEFAULTS,
   addDays,
   analyticsLink,
+  bucketAxis,
+  bucketLabel,
   captureLink,
   confirmedLine,
   daysBetween,
   filterCount,
+  groupSlice,
   omanDay,
   parseAnalytics,
   parseSort,
@@ -31,9 +34,14 @@ describe("analytics filters", () => {
   });
 
   it("turn anything the hub would refuse in a pasted link into the default", () => {
-    const sent = toAnalyticsQuery(parsed({ range: "all", from: "yesterday", to: "2026-12-05", backend: "problem", version: "two", twins: "hide" }));
+    const sent = toAnalyticsQuery(parsed({ range: "year", split: "colour", from: "yesterday", to: "2026-12-05", backend: "problem", version: "two", twins: "hide" }));
     expect(sent).toEqual({ range: "7d" });
     expect(toAnalyticsQuery(parsed({ to: "2026-12-05" }))).toEqual({ range: "7d" });
+  });
+
+  it("ask for all time and for a split, and keep a known split from the address", () => {
+    expect(toAnalyticsQuery(parsed({ range: "all", split: "version" }))).toEqual({ range: "all", split: "version" });
+    expect(toAnalyticsQuery(parsed({ split: "gate" }))).toEqual({ range: "7d", split: "gate" });
   });
 
   it("count the filters that are set, not the dates", () => {
@@ -98,5 +106,30 @@ describe("links to the capture list", () => {
   it("link from the list to the analytics page with the filters they share", () => {
     expect(analyticsLink({ gate: "g1", camera: "", version: "", release: "", from: "", to: "" })).toBe("/captures/analytics?gate=g1");
     expect(analyticsLink({ gate: "", camera: "", version: "", release: "", from: "", to: "" })).toBe("/captures/analytics");
+  });
+});
+
+describe("names of bars", () => {
+  it("name a day, a week and a month in words, and by their first day under the bar", () => {
+    expect(bucketLabel({ start: "2026-12-04", end: "2026-12-04" }, "day")).toBe("Fri, 4 Dec 2026");
+    expect(bucketLabel({ start: "2026-11-30", end: "2026-12-06" }, "week")).toBe("30 Nov to 6 Dec");
+    expect(bucketLabel({ start: "2026-11-01", end: "2026-11-30" }, "month")).toBe("November 2026");
+    expect(bucketAxis({ start: "2026-11-30" }, "week")).toBe("30 Nov");
+    expect(bucketAxis({ start: "2026-11-01" }, "month")).toBe("Nov 26");
+  });
+
+  it("say the days when a week or month is cut short by the range", () => {
+    expect(bucketLabel({ start: "2026-12-01", end: "2026-12-05" }, "month")).toBe("1 Dec to 5 Dec");
+    expect(bucketLabel({ start: "2026-10-03", end: "2026-10-04" }, "week")).toBe("3 Oct to 4 Oct");
+    expect(bucketLabel({ start: "2026-12-05", end: "2026-12-05" }, "week")).toBe("Sat, 5 Dec 2026");
+  });
+});
+
+describe("groups", () => {
+  it("open the captures of the group over the range, with only the filters the hub names", () => {
+    const base = { gate: "", camera: "", backend: "", version: "", release: "", twins: "", split: "", range: "7d", from: "", to: "", sort: "day" };
+    const group = { filter: { gate: "g1", camera: "c1", version: "2" } };
+    expect(captureLink(base, groupSlice(group, "2026-12-01", "2026-12-05"))).toBe("/captures?view=all&from=2026-12-01&to=2026-12-05&gate=g1&camera=c1&version=2&twins=hide");
+    expect(captureLink(base, groupSlice({ filter: { release: "none" } }, "2026-12-01", "2026-12-05"))).toContain("release=none");
   });
 });

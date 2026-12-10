@@ -133,26 +133,72 @@ def test_from_alone_runs_to_today_and_range_wins_over_dates(world: World) -> Non
     assert len(body["buckets"]) == 31
 
 
-def test_the_page_range_stops_at_ninety_complete_days_plus_today(world: World) -> None:
-    assert len(get(world, range="90d")["buckets"]) == 91
-    assert len(get(world, **{"from": "2026-09-06", "to": "2026-12-05"})["buckets"]) == 91
-    assert "at most 90" in refused(world, **{"from": "2026-09-05", "to": "2026-12-05"})
-    assert "at most 90" in refused(world, range="all")
+def test_up_to_ninety_complete_days_plus_today_are_one_bar_each(world: World) -> None:
+    body = get(world, range="90d")
+    assert (body["grain"], len(body["buckets"])) == ("day", 91)
+    body = get(world, **{"from": "2026-09-06", "to": "2026-12-05"})
+    assert (body["grain"], len(body["buckets"])) == ("day", 91)
 
 
-@pytest.fixture
-def lifetime(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("anpr_hub.capture_query.DAILY_LIMIT_DAYS", None)
+def test_a_longer_range_is_counted_by_week_with_monday_first(world: World) -> None:
+    save(world, "mon", "2026-11-29T20:00:00Z")  # Oman Mon 30 Nov
+    save(world, "sun", "2026-11-29T19:59:59Z", digits="2")  # Oman Sun 29 Nov
+    body = get(world, **{"from": "2026-09-05", "to": "2026-12-05"})
+    assert body["grain"] == "week"
+    starts = [b["start"] for b in body["buckets"]]
+    assert starts[0] == "2026-09-05"  # a Saturday: the first week is cut short
+    assert starts[1] == "2026-09-07"
+    assert starts[-1] == "2026-11-30"
+    by_start = {b["start"]: b for b in body["buckets"]}
+    assert by_start["2026-11-30"]["seen"] == 1
+    assert by_start["2026-11-23"]["seen"] == 1
+    assert by_start["2026-11-30"]["end"] == "2026-12-05"
+    assert by_start["2026-09-05"]["partial"] is True
+    assert by_start["2026-11-30"]["partial"] is True  # it holds today
+    assert by_start["2026-09-07"]["partial"] is False
+    assert body["totals"]["seen"] == sum(b["seen"] for b in body["buckets"]) == 2
 
 
-def test_all_starts_at_the_first_capture(world: World, lifetime: None) -> None:
+def test_a_range_beyond_two_years_is_counted_by_month(world: World) -> None:
+    save(world, "a", "2026-11-20T10:00:00Z")
+    body = get(world, **{"from": "2024-12-01", "to": "2026-12-05"})
+    assert body["grain"] == "month"
+    by_start = {b["start"]: b for b in body["buckets"]}
+    assert by_start["2026-11-01"]["seen"] == 1
+    assert (by_start["2026-11-01"]["end"], by_start["2026-11-01"]["partial"]) == (
+        "2026-11-30",
+        False,
+    )
+    assert (by_start["2026-12-01"]["end"], by_start["2026-12-01"]["partial"]) == (
+        "2026-12-05",
+        True,
+    )
+
+
+def test_a_month_bucket_equals_the_sum_of_its_days(world: World) -> None:
+    for n in range(1, 6):
+        save(world, f"e{n}", f"2026-11-{10 + n}T10:00:00Z", digits=str(n), status=S.VERIFIED)
+    months = get(world, **{"from": "2024-12-01", "to": "2026-12-05"})
+    days = get(world, **{"from": "2026-11-01", "to": "2026-11-30"})
+    nov = next(b for b in months["buckets"] if b["start"] == "2026-11-01")
+    for field in days["totals"]:
+        assert nov[field] == days["totals"][field], field
+
+
+def test_all_starts_at_the_first_capture(world: World) -> None:
     save(world, "old", "2026-11-20T10:00:00Z")
     body = get(world, range="all")
     assert body["first_day"] == "2026-11-20"
     assert body["buckets"][-1]["start"] == "2026-12-05"
 
 
-def test_all_with_no_captures_is_just_today(world: World, lifetime: None) -> None:
+def test_all_over_a_long_history_switches_to_weeks(world: World) -> None:
+    save(world, "old", "2026-02-02T10:00:00Z")  # a Monday
+    body = get(world, range="all")
+    assert (body["grain"], body["first_day"]) == ("week", "2026-02-02")
+
+
+def test_all_with_no_captures_is_just_today(world: World) -> None:
     body = get(world, range="all")
     assert [b["start"] for b in body["buckets"]] == ["2026-12-05"]
 
@@ -305,3 +351,118 @@ def test_the_list_accepts_a_window_the_old_limit_refused(world: World) -> None:
 def test_the_stats_page_keeps_its_ninety_day_limit(world: World) -> None:
     assert world.call("GET", "/api/edge/stats", query={"hours": "2160"}).status == 200
     assert world.call("GET", "/api/edge/stats", query={"hours": "2161"}).status == 422
+
+
+def _mixed(world: World) -> None:
+    device(world, "gate-1", "WB01", ["cam1", "cam2"], None)
+    device(world, "gate-2", "WB02", ["cam1"], None)
+    save(
+        world,
+        "a",
+        "2026-12-04T10:00:00Z",
+        status=S.VERIFIED,
+        settings_version=2,
+        release_version="1.3.0",
+    )
+    save(
+        world,
+        "b",
+        "2026-12-04T10:05:00Z",
+        status=S.VERIFIED,
+        digits="2",
+        settings_version=2,
+        release_version="1.3.0",
+    )
+    save(
+        world,
+        "c",
+        "2026-12-04T10:10:00Z",
+        status=S.NOT_FOUND,
+        digits="3",
+        camera="cam2",
+        settings_version=1,
+    )
+    save(
+        world,
+        "d",
+        "2026-12-04T10:15:00Z",
+        digits="4",
+        device="gate-2",
+        gate="WB02",
+        release_version="1.2.0",
+    )
+    save(
+        world, "h", "2026-12-04T10:20:00Z", decision=EdgeDecision.HELD, device="gate-2", gate="WB02"
+    )
+
+
+def _groups(world: World, split: str, **query: str) -> dict[str, Any]:
+    body = get(world, split=split, **query)
+    return {g["label"]: g for g in body["groups"]}
+
+
+def test_without_a_split_there_are_no_groups(world: World) -> None:
+    _mixed(world)
+    assert get(world)["groups"] == []
+    assert get(world, split="none")["groups"] == []
+
+
+def test_split_by_gate_ranks_by_plates_read_and_says_how_to_open_each(world: World) -> None:
+    _mixed(world)
+    body = get(world, split="gate")
+    assert [g["label"] for g in body["groups"]] == ["WB01", "WB02"]
+    first, second = body["groups"]
+    assert (first["read"], first["confirmed"], first["not_found"]) == (3, 2, 1)
+    assert (second["seen"], second["read"], second["held"], second["unasked"]) == (2, 1, 1, 1)
+    assert first["filter"] == {"gate": "gate-1"}
+    assert body["totals"]["seen"] == sum(g["seen"] for g in body["groups"])
+
+
+def test_split_by_camera_names_gate_and_camera(world: World) -> None:
+    _mixed(world)
+    groups = _groups(world, "camera")
+    assert set(groups) == {"WB01 / cam1", "WB01 / cam2", "WB02 / cam1"}
+    assert groups["WB01 / cam2"]["filter"] == {"gate": "gate-1", "camera": "cam2"}
+    assert groups["WB01 / cam2"]["key"] == "gate-1/cam2"
+
+
+def test_split_by_version_keeps_each_cameras_versions_apart_and_collects_the_unknown(
+    world: World,
+) -> None:
+    _mixed(world)
+    groups = _groups(world, "version")
+    assert set(groups) == {"WB01 / cam1 v2", "WB01 / cam2 v1", "Unknown"}
+    assert groups["WB01 / cam1 v2"]["filter"] == {
+        "gate": "gate-1",
+        "camera": "cam1",
+        "version": "2",
+    }
+    assert groups["Unknown"]["filter"] == {"version": "none"}
+    assert groups["Unknown"]["seen"] == 2
+
+
+def test_split_by_release_collects_the_unknown(world: World) -> None:
+    _mixed(world)
+    groups = _groups(world, "release")
+    assert set(groups) == {"1.3.0", "1.2.0", "Unknown"}
+    assert groups["1.3.0"]["read"] == 2
+    assert groups["Unknown"]["filter"] == {"release": "none"}
+
+
+def test_a_split_respects_the_other_filters(world: World) -> None:
+    _mixed(world)
+    groups = _groups(world, "gate", backend="found")
+    assert set(groups) == {"WB01"}
+    assert groups["WB01"]["seen"] == 2
+
+
+def test_a_split_works_over_weeks_too(world: World) -> None:
+    _mixed(world)
+    body = get(world, split="gate", **{"from": "2026-09-05", "to": "2026-12-05"})
+    assert body["grain"] == "week"
+    assert [g["label"] for g in body["groups"]] == ["WB01", "WB02"]
+
+
+def test_a_gate_the_hub_does_not_know_is_labelled_with_its_id(world: World) -> None:
+    save(world, "x", "2026-12-04T10:00:00Z", device="gate-gone")
+    assert set(_groups(world, "gate")) == {"gate-gone"}

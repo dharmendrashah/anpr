@@ -1,10 +1,11 @@
-"""Counting captures by day. Pure: the same events always give the same numbers."""
+"""Counting captures by day, week or month. Pure: the same events always give the same numbers."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import date, timedelta
+from typing import Literal
 
 from anpr_core.capture_filter import BackendGroup, backend_group
 from anpr_core.edge import EdgeDecision, EdgeEvent, parse_time
@@ -52,13 +53,53 @@ def count(events: Iterable[EdgeEvent]) -> VehicleCounts:
     return VehicleCounts(**tally)
 
 
+Grain = Literal["day", "week", "month"]
+MAX_DAILY_SPAN = 90  # days from the first day to the last, so 91 bars at most
+MAX_WEEKLY_SPAN = 730
+
+
+def grain_for(first: date, last: date) -> Grain:
+    """Days up to about three months, then weeks up to two years, then months."""
+    span = (last - first).days
+    if span <= MAX_DAILY_SPAN:
+        return "day"
+    return "week" if span <= MAX_WEEKLY_SPAN else "month"
+
+
+def bucket_start(day: date, grain: Grain) -> date:
+    """The first day of the day, the Monday-first week or the month that holds `day`."""
+    if grain == "week":
+        return day - timedelta(days=day.weekday())
+    return day.replace(day=1) if grain == "month" else day
+
+
+def bucket_end(start: date, grain: Grain) -> date:
+    if grain == "week":
+        return start + timedelta(days=6)
+    if grain == "month":
+        return (start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    return start
+
+
+def by_bucket(events: Iterable[EdgeEvent], grain: Grain) -> dict[date, VehicleCounts]:
+    """The counts of each bucket that has any capture, keyed by its first Oman day."""
+    found: dict[date, list[EdgeEvent]] = defaultdict(list)
+    for event in events:
+        found[bucket_start(oman_date(parse_time(event.captured_at)), grain)].append(event)
+    return {start: count(group) for start, group in found.items()}
+
+
 def by_day(events: Iterable[EdgeEvent]) -> dict[date, VehicleCounts]:
     """The counts of each Oman day that has any capture. Days without one are not in the result."""
-    days: dict[date, list[EdgeEvent]] = defaultdict(list)
-    for event in events:
-        days[oman_date(parse_time(event.captured_at))].append(event)
-    return {day: count(found) for day, found in days.items()}
+    return by_bucket(events, "day")
 
 
-def each_day(first: date, last: date) -> list[date]:
-    return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+def spans(first: date, last: date, grain: Grain) -> list[tuple[date, date]]:
+    """Every bucket from `first` to `last` as (start, end), days included, clipped to the range."""
+    out: list[tuple[date, date]] = []
+    start = bucket_start(first, grain)
+    while start <= last:
+        end = bucket_end(start, grain)
+        out.append((max(start, first), min(end, last)))
+        start = end + timedelta(days=1)
+    return out

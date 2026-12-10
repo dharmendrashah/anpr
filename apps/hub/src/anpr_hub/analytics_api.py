@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from anpr_core.analytics import VehicleCounts, by_day, count, each_day
+from anpr_core.analytics import (
+    VehicleCounts,
+    bucket_end,
+    bucket_start,
+    by_bucket,
+    by_day,
+    count,
+    grain_for,
+    spans,
+)
 from anpr_core.capture_filter import STORED, FilterSpec, apply_filters, read_bounds
 from anpr_core.edge import EdgeDevice, EdgeEvent, parse_time
 from anpr_core.errors import TooManyEvents
@@ -19,14 +29,15 @@ STRIP_DAYS = 7  # how far back the camera list looks for a last capture
 
 
 class AnalyticsBucket(VehicleCounts):
-    start: str  # the Oman day
-    partial: bool  # today, which is not over yet
-    group: str  # empty unless the numbers are split
+    start: str  # the first Oman day of the day, week (Monday first) or month, inside the range
+    end: str  # the last Oman day of it, inside the range
+    partial: bool  # not over yet, or cut short by the start or end of the range
 
 
 class AnalyticsGroup(VehicleCounts):
     key: str
     label: str
+    filter: dict[str, str]  # the capture list filters that show exactly this group
 
 
 class AnalyticsStrip(BaseModel):
@@ -45,7 +56,7 @@ class AnalyticsCamera(BaseModel):
 
 class AnalyticsView(BaseModel):
     zone: str
-    grain: str  # "day"
+    grain: str  # "day", "week" or "month"
     first_day: str  # Oman dates
     last_day: str
     totals: VehicleCounts
@@ -58,6 +69,67 @@ class AnalyticsView(BaseModel):
 
 def _utc(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime(STORED)
+
+
+def _split_key(
+    split: str, names: dict[str, str]
+) -> Callable[[EdgeEvent], tuple[str, str, dict[str, str]]]:
+    """Which group an event is in: its key, its label and the list filters that show the group."""
+
+    def gate_of(event: EdgeEvent) -> str:
+        return names.get(event.device_id, event.device_id)
+
+    def by_gate(event: EdgeEvent) -> tuple[str, str, dict[str, str]]:
+        return event.device_id, gate_of(event), {"gate": event.device_id}
+
+    def by_camera(event: EdgeEvent) -> tuple[str, str, dict[str, str]]:
+        where = {"gate": event.device_id, "camera": event.camera_id}
+        return (
+            f"{event.device_id}/{event.camera_id}",
+            f"{gate_of(event)} / {event.camera_id}",
+            where,
+        )
+
+    def by_version(event: EdgeEvent) -> tuple[str, str, dict[str, str]]:
+        if event.settings_version is None:
+            return "none", "Unknown", {"version": "none"}
+        where = {
+            "gate": event.device_id,
+            "camera": event.camera_id,
+            "version": str(event.settings_version),
+        }
+        key = f"{event.device_id}/{event.camera_id}/v{event.settings_version}"
+        return key, f"{gate_of(event)} / {event.camera_id} v{event.settings_version}", where
+
+    def by_release(event: EdgeEvent) -> tuple[str, str, dict[str, str]]:
+        if not event.release_version:
+            return "none", "Unknown", {"release": "none"}
+        return event.release_version, event.release_version, {"release": event.release_version}
+
+    return {
+        "gate": by_gate,
+        "camera": by_camera,
+        "version": by_version,
+        "release": by_release,
+    }[split]
+
+
+def _groups(
+    events: list[EdgeEvent], split: str, devices: EdgeDeviceRepository
+) -> list[AnalyticsGroup]:
+    if split == "none":
+        return []
+    names = {d.id: d.name or d.gate for d in devices.list()}
+    key_of = _split_key(split, names)
+    members: dict[str, tuple[str, dict[str, str], list[EdgeEvent]]] = {}
+    for event in events:
+        key, label, where = key_of(event)
+        members.setdefault(key, (label, where, []))[2].append(event)
+    groups = [
+        AnalyticsGroup(key=key, label=label, filter=where, **count(found).model_dump())
+        for key, (label, where, found) in members.items()
+    ]
+    return sorted(groups, key=lambda g: (-g.read, -g.seen, g.label))
 
 
 def _cameras_of(device: EdgeDevice, events: list[EdgeEvent]) -> list[str]:
@@ -122,18 +194,23 @@ def build_analytics(
     """Raises `TooManyEvents` when the range holds more captures than `EVENT_CAP`."""
     low, high = read_bounds(request.spec)
     found = apply_filters(events.list_between(low, high, EVENT_CAP), request.spec)
-    daily = by_day(found.events)
     today = oman_date(now)
-    first = request.first or min(daily, default=today)
-    buckets = [
-        AnalyticsBucket(
-            start=day.isoformat(),
-            partial=day == today,
-            group="",
-            **daily.get(day, VehicleCounts()).model_dump(),
+    first = request.first or min(
+        (oman_date(parse_time(e.captured_at)) for e in found.events), default=today
+    )
+    grain = grain_for(first, request.last)
+    counted = by_bucket(found.events, grain)
+    buckets = []
+    for start, end in spans(first, request.last, grain):
+        whole = bucket_start(start, grain)
+        buckets.append(
+            AnalyticsBucket(
+                start=start.isoformat(),
+                end=end.isoformat(),
+                partial=start != whole or end != bucket_end(whole, grain) or start <= today <= end,
+                **counted.get(whole, VehicleCounts()).model_dump(),
+            )
         )
-        for day in each_day(first, request.last)
-    ]
     try:
         strip, cameras = _strip(request, now, events, devices)
         unavailable = False
@@ -145,12 +222,12 @@ def build_analytics(
         )
     return AnalyticsView(
         zone=ZONE_NAME,
-        grain="day",
+        grain=grain,
         first_day=first.isoformat(),
         last_day=request.last.isoformat(),
         totals=count(found.events),
         buckets=buckets,
-        groups=[],
+        groups=_groups(found.events, request.split, devices),
         today=strip,
         cameras=cameras,
         strip_unavailable=unavailable,

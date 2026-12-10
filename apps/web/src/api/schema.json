@@ -6,12 +6,12 @@
           "default": 0,
           "type": "integer"
         },
+        "end": {
+          "type": "string"
+        },
         "error": {
           "default": 0,
           "type": "integer"
-        },
-        "group": {
-          "type": "string"
         },
         "held": {
           "default": 0,
@@ -50,8 +50,8 @@
       },
       "required": [
         "confirmed",
+        "end",
         "error",
-        "group",
         "held",
         "no_plate",
         "not_found",
@@ -108,6 +108,12 @@
           "default": 0,
           "type": "integer"
         },
+        "filter": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "held": {
           "default": 0,
           "type": "integer"
@@ -146,6 +152,7 @@
       "required": [
         "confirmed",
         "error",
+        "filter",
         "held",
         "key",
         "label",

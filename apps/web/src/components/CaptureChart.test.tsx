@@ -10,10 +10,11 @@ function Where() {
   return <div data-testid="where">{pathname + search}</div>;
 }
 
+const bar = (key: string, axis: string, label: string, note: string, counts: Bar["counts"], href: string): Bar => ({ key, axis, label, note, counts, href });
 const bars: Bar[] = [
-  { day: "2026-12-03", partial: false, counts: counts(), href: "/captures?d=3" },
-  { day: "2026-12-04", partial: false, counts: counts({ confirmed: 6, not_found: 2, held: 1 }), href: "/captures?d=4" },
-  { day: "2026-12-05", partial: true, counts: counts({ confirmed: 3, rejected: 1, error: 1, unasked: 1 }), href: "/captures?d=5" },
+  bar("2026-12-03", "3 Dec", "Thu, 3 Dec 2026", "", counts(), "/captures?d=3"),
+  bar("2026-12-04", "4 Dec", "Fri, 4 Dec 2026", "", counts({ confirmed: 6, not_found: 2, held: 1 }), "/captures?d=4"),
+  bar("2026-12-05", "5 Dec", "Sat, 5 Dec 2026", "so far", counts({ confirmed: 3, rejected: 1, error: 1, unasked: 1 }), "/captures?d=5"),
 ];
 
 const show = () =>
@@ -27,6 +28,22 @@ const show = () =>
 describe("axis", () => {
   it("ends on a round number", () => {
     expect([0, 3, 4, 5, 11, 37, 120, 999].map(niceMax)).toEqual([4, 4, 4, 5, 20, 50, 200, 1000]);
+  });
+});
+
+describe("a crowded chart", () => {
+  const many = Array.from({ length: 91 }, (_, n) => bar(`k${n}`, `d${n}`, `Day ${n}`, "", counts({ confirmed: 1 }), `/captures?d=${n}`));
+
+  it("names only some of the bars, always the newest, and keeps every bar", () => {
+    render(
+      <MemoryRouter>
+        <CaptureChart bars={many} />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByTestId(/^bar-/)).toHaveLength(91);
+    expect(screen.getByText("d90")).toBeInTheDocument();
+    expect(screen.queryByText("d89")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-readout")).toHaveTextContent("Day 90: 1 seen");
   });
 });
 
@@ -63,7 +80,7 @@ describe("capture chart", () => {
   it("is one tab stop: arrows move between days and Enter opens the captures", async () => {
     show();
     await userEvent.tab();
-    expect(screen.getByRole("group", { name: /Vehicles per day/ })).toHaveFocus();
+    expect(screen.getByRole("group", { name: /Vehicles over time/ })).toHaveFocus();
     await userEvent.keyboard("{ArrowLeft}");
     expect(screen.getByTestId("chart-readout")).toHaveTextContent("Fri, 4 Dec 2026: 9 seen, 8 read, 6 of 8 read were confirmed.");
     await userEvent.keyboard("{Home}");

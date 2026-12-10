@@ -108,7 +108,6 @@ RANGE_DAYS = {"7d": 7, "30d": 30, "90d": 90}
 SPLITS = ("none", "gate", "camera", "version", "release")
 ANALYTICS_BACKENDS = ("found", "not_found", "rejected", "error", "unasked")
 MAX_ANALYTICS_DAYS = 3653  # ten years, so a mistyped date is refused, not read
-DAILY_LIMIT_DAYS: int | None = 90  # until weeks and months exist, a longer range has no chart
 
 
 @dataclass(frozen=True)
@@ -120,14 +119,6 @@ class AnalyticsRequest:
 
 
 def _span(query: Mapping[str, str], today: date) -> tuple[date | None, date]:
-    """The first and last Oman day. `range` wins over `from` and `to`; no first day means all."""
-    first, last = _asked_span(query, today)
-    if DAILY_LIMIT_DAYS is not None and (first is None or (last - first).days > DAILY_LIMIT_DAYS):
-        raise HttpError(422, f"choose at most {DAILY_LIMIT_DAYS} days")
-    return first, last
-
-
-def _asked_span(query: Mapping[str, str], today: date) -> tuple[date | None, date]:
     if (name := query.get("range")) is not None:
         if name == "all":
             return None, today

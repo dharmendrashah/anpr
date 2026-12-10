@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import type { AnalyticsView, DeviceView, VehicleCounts } from "../api/types.gen";
 import { useApi } from "../ApiContext";
-import { CaptureChart, Swatch, type Bar } from "../components/CaptureChart";
+import { CaptureChart, GroupBar, PatternDefs, Swatch, type Bar } from "../components/CaptureChart";
 import { Filter } from "../components/Filter";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,13 +15,19 @@ import {
   MAX_SPAN_DAYS,
   MIN_READS_FOR_RATE,
   RANGES,
+  SPLITS,
+  SPLIT_LABEL,
   SEGMENTS,
   UNREAD,
   addDays,
+  bucketAxis,
+  bucketLabel,
   captureLink,
   confirmedLine,
   daysBetween,
   filterCount,
+  groupSlice,
+  mediumDay,
   notRead,
   omanDay,
   parseAnalytics,
@@ -36,7 +42,8 @@ import {
 import { ago } from "../lib/time";
 import { useQueryState } from "../lib/urlState";
 
-const RANGE_LABEL: Record<(typeof RANGES)[number], string> = { "7d": "7 days", "30d": "30 days", "90d": "90 days" };
+const RANGE_LABEL: Record<(typeof RANGES)[number], string> = { "7d": "7 days", "30d": "30 days", "90d": "90 days", all: "All time" };
+const GROUPS_SHOWN = 8;
 const BACKEND_OPTIONS = [
   { value: "", label: "Any" },
   { value: "found", label: "Confirmed by backend" },
@@ -95,6 +102,7 @@ export function CaptureAnalytics() {
   const [devices, setDevices] = useState<DeviceView[]>([]);
   const [showFilters, setShowFilters] = useState(filterCount(values) > 0);
   const [showTable, setShowTable] = useState(false);
+  const [allGroups, setAllGroups] = useState(false);
 
   useEffect(() => {
     api
@@ -137,7 +145,16 @@ export function CaptureAnalytics() {
   const dayLink = (day: string, extra: Partial<Slice> = {}) => link({ from: day, to: day, ...extra });
   const rangeLink = (extra: Partial<Slice> = {}) => (data ? link({ from: data.first_day, to: data.last_day, ...extra }) : "/captures");
 
-  const bars: Bar[] = (data?.buckets ?? []).map((b) => ({ day: b.start, partial: b.partial, counts: b, href: dayLink(b.start) }));
+  const grain = data?.grain ?? "day";
+  const spanLink = (start: string, end: string, extra: Partial<Slice> = {}) => link({ from: start, to: end, ...extra });
+  const bars: Bar[] = (data?.buckets ?? []).map((b) => ({
+    key: b.start,
+    axis: bucketAxis(b, grain),
+    label: bucketLabel(b, grain),
+    note: b.start <= today && today <= b.end ? "so far" : "",
+    counts: b,
+    href: spanLink(b.start, b.end),
+  }));
   const sort = parseSort(raw.sort);
   const sortBy = (key: SortKey) => setQuery({ sort: key === sort.key && !sort.ascending ? `${key}-asc` : key });
   const rows = useMemo(() => {
@@ -155,14 +172,17 @@ export function CaptureAnalytics() {
   const latest = today || addDays(new Date().toISOString().slice(0, 10), 0);
   const endDay = customTo || latest;
   const startMin = addDays(endDay, -MAX_SPAN_DAYS);
-  const endMax = customFrom ? (addDays(customFrom, MAX_SPAN_DAYS) < latest ? addDays(customFrom, MAX_SPAN_DAYS) : latest) : latest;
   const pickedDays = customFrom ? daysBetween(customFrom, endDay) + 1 : 0;
 
   const totals = data?.totals;
+  const groups = data?.groups ?? [];
+  const shownGroups = allGroups ? groups : groups.slice(0, GROUPS_SHOWN);
+  const groupTop = Math.max(1, ...groups.map((g) => g.seen));
   const empty = !loading && !error && data !== null && data.totals.seen === 0;
 
   return (
     <div className="space-y-6">
+      <PatternDefs />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link to="/captures" className="text-sm underline underline-offset-2 focus-visible:outline-2">
           Back to captures
@@ -289,9 +309,9 @@ export function CaptureAnalytics() {
               <label htmlFor="range-to" className="text-xs text-muted-foreground">
                 To
               </label>
-              <Input id="range-to" type="date" value={customTo || latest} min={customFrom} max={endMax} onChange={(e) => e.target.value && setQuery({ to: e.target.value })} className="h-9 w-40" />
+              <Input id="range-to" type="date" value={customTo || latest} min={customFrom} max={latest} onChange={(e) => e.target.value && setQuery({ to: e.target.value })} className="h-9 w-40" />
             </div>
-            <p className="pb-2 text-sm text-muted-foreground">{pickedDays} days, at most {MAX_SPAN_DAYS + 1}.</p>
+            <p className="pb-2 text-sm text-muted-foreground">{pickedDays} days.</p>
           </div>
         )}
         {showFilters && (
@@ -312,7 +332,7 @@ export function CaptureAnalytics() {
 
       <section aria-labelledby="numbers-title" className="space-y-3">
         <h2 id="numbers-title" className="text-base font-semibold">
-          {data ? `${shortDay(data.first_day)} to ${shortDay(data.last_day)}` : "This range"}
+          {data ? `${mediumDay(data.first_day)} to ${mediumDay(data.last_day)}` : "This range"}
         </h2>
         {loading && !data ? (
           <Skeleton className="h-20 w-full" />
@@ -353,8 +373,10 @@ export function CaptureAnalytics() {
 
       <section aria-labelledby="chart-title" className="space-y-3">
         <h2 id="chart-title" className="text-base font-semibold">
-          Vehicles per day
+          Vehicles per {grain}
         </h2>
+        {grain === "week" && <p className="text-sm text-muted-foreground">Weeks start on Monday. The first and last week may be cut short by the dates.</p>}
+        {grain === "month" && <p className="text-sm text-muted-foreground">The range is long, so each bar is a month.</p>}
         {loading && !data ? (
           <Skeleton className="h-56 w-full" />
         ) : empty ? (
@@ -385,10 +407,66 @@ export function CaptureAnalytics() {
       </section>
 
       {data && !empty && (
+        <section aria-labelledby="split-title" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="split-title" className="text-base font-semibold">
+              {values.split ? `By ${SPLIT_LABEL[values.split as (typeof SPLITS)[number]].toLowerCase()}` : "Split the numbers"}
+            </h2>
+            <Filter label="Split by" value={values.split} onChange={(split) => { setQuery({ split }); setAllGroups(false); }} options={SPLITS.map((value) => ({ value, label: SPLIT_LABEL[value] }))} />
+          </div>
+          {values.split && groups.length > 0 && (
+            <>
+              <div className="overflow-x-auto rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{SPLIT_LABEL[values.split as (typeof SPLITS)[number]]}</TableHead>
+                      <TableHead className="w-full min-w-32">Breakdown</TableHead>
+                      <TableHead className="text-right">Seen</TableHead>
+                      <TableHead className="text-right">Read</TableHead>
+                      <TableHead>Confirmed by backend</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shownGroups.map((g) => (
+                      <TableRow key={g.key}>
+                        <TableCell className="whitespace-nowrap">
+                          <Link to={link(groupSlice(g, data.first_day, data.last_day))} className="underline underline-offset-2 focus-visible:outline-2">
+                            {g.label}
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <GroupBar counts={g} top={groupTop} />
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{g.seen}</TableCell>
+                        <TableCell className="text-right tabular-nums">{g.read}</TableCell>
+                        <TableCell>
+                          <Link to={link({ ...groupSlice(g, data.first_day, data.last_day), backend: "found" })} className="underline underline-offset-2 focus-visible:outline-2">
+                            {confirmedLine(g)}
+                            {g.read > 0 && ` (${rateText(g)})`}
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {groups.length > GROUPS_SHOWN && (
+                <Button type="button" size="sm" variant="outline" onClick={() => setAllGroups((all) => !all)}>
+                  {allGroups ? `Show the top ${GROUPS_SHOWN}` : `Show all ${groups.length}`}
+                </Button>
+              )}
+              <p className="text-xs text-muted-foreground">Groups are ordered by plates read. Unknown means the version or release was not recorded.</p>
+            </>
+          )}
+        </section>
+      )}
+
+      {data && !empty && (
         <section aria-labelledby="table-title" className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 id="table-title" className="text-base font-semibold">
-              Day by day
+              {grain === "day" ? "Day by day" : grain === "week" ? "Week by week" : "Month by month"}
             </h2>
             <Button type="button" size="sm" variant="outline" className="md:hidden" aria-expanded={showTable} onClick={() => setShowTable((open) => !open)}>
               {showTable ? "Hide table" : "Show as table"}
@@ -400,7 +478,7 @@ export function CaptureAnalytics() {
                 <TableRow>
                   {(
                     [
-                      ["day", "Day", ""],
+                      ["day", grain === "day" ? "Day" : grain === "week" ? "Week" : "Month", ""],
                       ["seen", "Vehicles seen", "text-right"],
                       ["read", "Plates read", "text-right"],
                       ["confirmed", "Confirmed", "text-right"],
@@ -424,32 +502,32 @@ export function CaptureAnalytics() {
                 {rows.map((b) => (
                   <TableRow key={b.start}>
                     <TableCell className="whitespace-nowrap">
-                      <Link to={dayLink(b.start)} className="underline underline-offset-2 focus-visible:outline-2">
-                        {shortDay(b.start)}
+                      <Link to={spanLink(b.start, b.end)} className="underline underline-offset-2 focus-visible:outline-2">
+                        {grain === "day" ? shortDay(b.start) : bucketLabel(b, grain)}
                       </Link>
-                      {b.partial && <span className="ml-1 text-muted-foreground">so far</span>}
+                      {b.start <= today && today <= b.end && <span className="ml-1 text-muted-foreground">so far</span>}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.seen} to={dayLink(b.start)} />
+                      <Count n={b.seen} to={spanLink(b.start, b.end)} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.read} to={dayLink(b.start, { decision: "read" })} />
+                      <Count n={b.read} to={spanLink(b.start, b.end, { decision: "read" })} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.confirmed} to={dayLink(b.start, { backend: "found" })} />
+                      <Count n={b.confirmed} to={spanLink(b.start, b.end, { backend: "found" })} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{b.read === 0 ? "" : rateText(b)}</TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.not_found} to={dayLink(b.start, { backend: "not_found" })} />
+                      <Count n={b.not_found} to={spanLink(b.start, b.end, { backend: "not_found" })} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.rejected} to={dayLink(b.start, { backend: "rejected" })} />
+                      <Count n={b.rejected} to={spanLink(b.start, b.end, { backend: "rejected" })} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.error} to={dayLink(b.start, { backend: "error" })} />
+                      <Count n={b.error} to={spanLink(b.start, b.end, { backend: "error" })} />
                     </TableCell>
                     <TableCell className="text-right">
-                      <Count n={b.unasked} to={dayLink(b.start, { backend: "unasked" })} />
+                      <Count n={b.unasked} to={spanLink(b.start, b.end, { backend: "unasked" })} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -457,7 +535,7 @@ export function CaptureAnalytics() {
               {totals && (
                 <TableFooter>
                   <TableRow>
-                    <TableCell>All days</TableCell>
+                    <TableCell>All</TableCell>
                     <TableCell className="text-right tabular-nums">{totals.seen}</TableCell>
                     <TableCell className="text-right tabular-nums">{totals.read}</TableCell>
                     <TableCell className="text-right tabular-nums">{totals.confirmed}</TableCell>

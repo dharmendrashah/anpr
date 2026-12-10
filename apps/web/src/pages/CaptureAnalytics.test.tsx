@@ -89,3 +89,77 @@ describe("capture analytics page", () => {
     expect(await screen.findByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/captures/analytics?gate=gate-01");
   });
 });
+
+const weekly = () => {
+  const base = analytics();
+  const week = (start: string, end: string, over = {}) => ({ ...base.buckets[1]!, start, end, partial: false, ...over });
+  return analytics({
+    grain: "week",
+    first_day: "2026-10-03",
+    last_day: "2026-12-05",
+    buckets: [week("2026-10-03", "2026-10-04", { partial: true }), week("2026-10-05", "2026-10-11"), week("2026-11-30", "2026-12-05", { partial: true })],
+  });
+};
+
+describe("capture analytics by week", () => {
+  it("names weeks by their days, opens a week's captures and says weeks start on Monday", async () => {
+    renderAt("/captures/analytics?from=2026-10-03", fakeApi({ edgeAnalytics: vi.fn(async () => weekly()) }));
+    expect(await screen.findByRole("heading", { name: "Vehicles per week" })).toBeInTheDocument();
+    expect(screen.getByText(/Weeks start on Monday/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Week by week" })).toBeInTheDocument();
+    const table = screen.getAllByRole("table").find((t) => within(t).queryByText("Not known"))!;
+    expect(within(table).getByRole("link", { name: "5 Oct to 11 Oct" })).toHaveAttribute("href", "/captures?view=all&from=2026-10-05&to=2026-10-11&twins=hide");
+    expect(within(table).getByRole("link", { name: "3 Oct to 4 Oct" })).toBeInTheDocument();
+    expect(within(table).getByText("so far")).toBeInTheDocument(); // the week with today in it
+  });
+
+  it("asks for all time and does not cap the custom dates at ninety days", async () => {
+    const { api } = renderAt("/captures/analytics?range=all");
+    await screen.findByTestId("big-read");
+    expect(lastQuery(api)).toEqual({ range: "all" });
+    expect(screen.getByRole("button", { name: "All time" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+const groups = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ ...analytics().totals, key: `g${i}`, label: `Gate ${i}`, filter: { gate: `gate-${i}` }, seen: 20 - i, read: 20 - i, confirmed: 10 }));
+
+describe("capture analytics split", () => {
+  it("shows nothing but the choice until a split is asked for", async () => {
+    renderAt("/captures/analytics");
+    await screen.findByTestId("big-read");
+    expect(screen.getByLabelText("Split by")).toHaveValue("");
+    expect(screen.queryByText(/Groups are ordered/)).not.toBeInTheDocument();
+  });
+
+  it("asks the hub for the split chosen in the address and opens a group's captures over the range", async () => {
+    const { api } = renderAt("/captures/analytics?split=gate", fakeApi({ edgeAnalytics: vi.fn(async () => analytics({ groups: groups(2) })) }));
+    expect(await screen.findByRole("heading", { name: "By gate" })).toBeInTheDocument();
+    expect(lastQuery(api)).toEqual({ range: "7d", split: "gate" });
+    expect(screen.getByRole("link", { name: "Gate 0" })).toHaveAttribute("href", "/captures?view=all&from=2026-12-03&to=2026-12-05&gate=gate-0&twins=hide");
+    expect(screen.getByRole("link", { name: /10 of 20 read were confirmed \(50%\)/ })).toHaveAttribute("href", expect.stringContaining("backend=found&decision=read"));
+  });
+
+  it("changes the split in the address", async () => {
+    const { api } = renderAt("/captures/analytics", fakeApi({ edgeAnalytics: vi.fn(async () => analytics({ groups: groups(2) })) }));
+    await screen.findByTestId("big-read");
+    await userEvent.selectOptions(screen.getByLabelText("Split by"), "version");
+    await waitFor(() => expect(lastQuery(api)).toEqual({ range: "7d", split: "version" }));
+    expect(where()).toContain("split=version");
+  });
+
+  it("lists the top eight groups and the rest on request", async () => {
+    renderAt("/captures/analytics?split=camera", fakeApi({ edgeAnalytics: vi.fn(async () => analytics({ groups: groups(11) })) }));
+    await screen.findByRole("heading", { name: "By camera" });
+    expect(screen.getByRole("link", { name: "Gate 7" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Gate 8" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 11" }));
+    expect(screen.getByRole("link", { name: "Gate 10" })).toBeInTheDocument();
+  });
+
+  it("ignores a split it does not know", async () => {
+    const { api } = renderAt("/captures/analytics?split=colour");
+    await screen.findByTestId("big-read");
+    expect(lastQuery(api)).toEqual({ range: "7d" });
+  });
+});
