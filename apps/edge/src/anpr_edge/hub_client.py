@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from anpr_core.camera_control import CameraReport, CameraWork, CameraWorkItem
 from anpr_core.edge import EventIn, HeartbeatIn
 from anpr_core.releases import OfferResponse, ReleaseOffer
 
@@ -71,6 +72,22 @@ class HubClient:
         response = self._call("POST", "/api/edge/heartbeat", body.model_dump(mode="json"))
         release = response.json().get("release")
         return release if isinstance(release, str) else None
+
+    def camera_work(self) -> CameraWork:
+        """The cameras' wanted settings and any change waiting to be made."""
+        data = self._call("GET", "/api/edge/camera-work", None).json()
+        try:
+            return CameraWork.model_validate(data)
+        except ValueError as error:
+            raise RejectedError(f"the camera work is malformed: {error}") from error
+
+    def camera_report(self, report: CameraReport) -> CameraWorkItem:
+        """What was seen on a camera and any change made. Returns the camera as the hub has it."""
+        response = self._call("POST", "/api/edge/camera-report", report.model_dump(mode="json"))
+        try:
+            return CameraWorkItem.model_validate(response.json())
+        except ValueError as error:
+            raise RejectedError(f"the camera report answer is malformed: {error}") from error
 
     def get_release(self) -> ReleaseOffer | None:
         """The release to run, with a short-lived download link for each model file."""

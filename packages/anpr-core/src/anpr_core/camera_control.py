@@ -90,6 +90,49 @@ class CameraVersion(BaseModel):
     expires_at: str | None = None  # only while pending
 
 
+CAMERA_ID_PATTERN = r"^[A-Za-z0-9_.-]{1,64}$"
+
+
+class PendingChange(BaseModel):
+    version: int
+    values: CameraValues
+    expires_at: str
+
+
+class CameraWorkItem(BaseModel):
+    """What the gate needs to know about one camera: the active version, and any change to make."""
+
+    camera_id: str
+    active_version: int | None
+    drift: list[str]
+    pending: PendingChange | None
+
+
+class CameraWork(BaseModel):
+    cameras: list[CameraWorkItem]
+
+
+class Applied(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=0)
+    ok: bool
+    error: str | None = Field(default=None, max_length=300)
+
+
+class CameraReport(BaseModel):
+    """What a gate saw on one camera, and the outcome of a change it was asked to make."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    camera_id: str = Field(pattern=CAMERA_ID_PATTERN)
+    reachable: bool
+    controllable: bool = True
+    error: str | None = Field(default=None, max_length=300)
+    observed: CameraValues | None = None
+    applied: Applied | None = None
+
+
 class Conflict(Exception):
     """The request is fine, but the camera is in a state that does not allow it now."""
 

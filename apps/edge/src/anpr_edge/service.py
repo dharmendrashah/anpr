@@ -12,6 +12,7 @@ import threading
 from collections.abc import Callable
 from datetime import datetime, timezone
 
+from anpr_edge.camera_control import POLL_SECONDS, CameraController
 from anpr_edge.hub_client import AuthError, HubClient, RejectedError, TransientError
 from anpr_edge.runner import GateRunner
 from anpr_edge.sender import Sender
@@ -37,6 +38,7 @@ class Service:
         clock: Callable[[], float],
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         updater: ModelUpdater | None = None,
+        cameras: CameraController | None = None,
     ) -> None:
         self._runner = runner
         self._sources = sources
@@ -48,6 +50,7 @@ class Service:
         self._clock = clock
         self._now = now
         self._updater = updater
+        self._cameras = cameras
         self._next_heartbeat = 0.0
         self.failed: list[str] = []
 
@@ -59,6 +62,8 @@ class Service:
         ]
         for thread in threads:
             thread.start()
+        if self._cameras is not None:
+            threading.Thread(target=self._control, name="camera-control", daemon=True).start()
         while any(t.is_alive() for t in threads) and not self._stop.is_set():
             self.maintain()
             self._stop.wait(self._send_every)
@@ -86,6 +91,16 @@ class Service:
                 self._updater.request(wanted)  # downloads in the background if it differs
         except (TransientError, AuthError, RejectedError) as error:
             logger.warning("heartbeat not delivered: %s", error)
+
+    def _control(self) -> None:
+        """Camera changes run apart from the frames, so a slow camera never stalls a read."""
+        while not self._stop.is_set():
+            try:
+                if self._cameras is not None:
+                    self._cameras.step()
+            except Exception:
+                logger.exception("camera control failed; trying again")
+            self._stop.wait(POLL_SECONDS)
 
     def _watch(self, source: FrameSource) -> None:
         try:

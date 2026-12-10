@@ -14,9 +14,13 @@ from dataclasses import dataclass
 from anpr_core.camera_control import (
     LIMITS,
     CameraControl,
+    CameraReport,
     CameraValues,
     CameraVersion,
+    CameraWork,
+    CameraWorkItem,
     Conflict,
+    PendingChange,
     VersionRef,
     VersionState,
     supports_control,
@@ -58,46 +62,6 @@ class CameraCopy(BaseModel):
     from_camera: str = Field(pattern=f"^{CAMERA_ID}$")
     from_version: int = Field(ge=0)
     note: str = Field(default="", max_length=200)
-
-
-class PendingChange(BaseModel):
-    version: int
-    values: CameraValues
-    expires_at: str
-
-
-class CameraWorkItem(BaseModel):
-    """What the gate needs to know about one camera: the active version, and any change to make."""
-
-    camera_id: str
-    active_version: int | None
-    drift: list[str]
-    pending: PendingChange | None
-
-
-class CameraWork(BaseModel):
-    cameras: list[CameraWorkItem]
-
-
-class Applied(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    version: int = Field(ge=0)
-    ok: bool
-    error: str | None = Field(default=None, max_length=300)
-
-
-class CameraReport(BaseModel):
-    """What a gate saw on one camera, and the outcome of a change it was asked to make."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    camera_id: str = Field(pattern=f"^{CAMERA_ID}$")
-    reachable: bool
-    controllable: bool = True
-    error: str | None = Field(default=None, max_length=300)
-    observed: CameraValues | None = None
-    applied: Applied | None = None
 
 
 class CameraRow(BaseModel):

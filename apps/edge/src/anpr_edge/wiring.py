@@ -18,6 +18,7 @@ from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
 
+from anpr_edge.camera_control import CameraController
 from anpr_edge.capture import open_stream, silence_ffmpeg_once
 from anpr_edge.config import CameraConfig, EdgeConfig, read_backend_token, read_token
 from anpr_edge.hub_client import HubClient
@@ -180,6 +181,12 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         verifier=verifier,
     )
     runner_holder.append(runner)
+    controller = CameraController(
+        cameras=config.cameras,
+        client=client,
+        clock=time.monotonic,
+        undo_dir=config.models_dir.parent / "camera-undo",
+    )
     return Service(
         runner=runner,
         sources=[_source(c, stop) for c in config.cameras],
@@ -190,4 +197,5 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         send_interval_seconds=config.send_interval_seconds,
         clock=time.monotonic,
         updater=updater,
+        cameras=controller,
     )
