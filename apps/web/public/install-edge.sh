@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # Stamped by the release process; a test keeps it equal to the software version.
-DEFAULT_VERSION="1.0.1"
+DEFAULT_VERSION="1.0.2"
 DEFAULT_HUB_URL="https://anpr-hub-fjpq6txaga-el.a.run.app"
 IMAGE_REPO="ghcr.io/dharmendrashah/anpr-edge"
 
@@ -241,6 +241,15 @@ docker compose -f "$INSTALL_DIR/compose.yml" pull </dev/null || fail "could not 
 say "Checking the configuration inside the image"
 docker compose -f "$INSTALL_DIR/compose.yml" run --rm -T edge --config /etc/anpr-edge/config.json --check </dev/null \
   || fail "the gate rejected its configuration (message above)"
+
+say "Installing the anpr-camera command"
+# Not essential: the gate runs without it, so a failure here only warns.
+BIN_DIR="${ANPR_BIN_DIR:-/usr/local/bin}"
+if curl -fsSL -m 30 "$HUB_URL/anpr-camera.sh" -o "$BIN_DIR/anpr-camera" </dev/null 2>/dev/null; then
+  chmod 755 "$BIN_DIR/anpr-camera"
+else
+  echo "WARNING: could not install the anpr-camera command from $HUB_URL/anpr-camera.sh" >&2
+fi
 
 say "Starting the gate"
 docker compose -f "$INSTALL_DIR/compose.yml" up -d </dev/null || fail "the gate did not start"

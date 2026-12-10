@@ -170,3 +170,15 @@ against stand-ins for docker and curl). Run the install on the bench device firs
 - Backend verification and the hand-over to the hardware controller are not part of this service.
 - A gate that processes frames slower than `gap_seconds` apart would split one vehicle into
   several passes; keep `gap_seconds` above the time between looked-at frames.
+
+
+## Changing camera settings from the gate
+
+The installer also puts the `anpr-camera` command on the gate (`/usr/local/bin/anpr-camera`, fetched from `<hub>/anpr-camera.sh`). It runs the tool inside the gate image, so it matches the gate's version.
+
+    anpr-camera show  --camera 172.19.22.2 --camera 172.19.22.5
+    anpr-camera diff  --camera 172.19.22.2 --profile night.json
+    anpr-camera apply --camera 172.19.22.2 --profile night.json --only shutter
+    anpr-camera undo  --camera 172.19.22.2 --file /camera-undo/<saved file>.json
+
+The password is asked for (or taken from `ANPR_CAMERA_PASSWORD`). Old values are saved in `/var/lib/anpr-edge/camera-undo`. On a gate installed earlier, run `sudo curl -fsSL <hub>/anpr-camera.sh -o /usr/local/bin/anpr-camera && sudo chmod 755 /usr/local/bin/anpr-camera`, and update the image (version 1.0.2 or later).

@@ -54,6 +54,10 @@ out=""; write=""; url="$*"
 while [ $# -gt 0 ]; do
   case "$1" in -o) out="$2"; shift ;; -w) write="$2"; shift ;; esac; shift
 done
+case "$url" in *anpr-camera.sh*)
+  [ -n "$FAKE_NO_CAMERA_CMD" ] && exit 22
+  echo "#!/bin/sh" > "$out"; exit 0 ;;
+esac
 case "$url" in *get.docker.com*)
   # the "Docker installer": puts a working docker in place, as the real one would
   printf '#!/bin/sh\\ncp "%s" "%s/docker"\\n' "$FAKE_DOCKER_SOURCE" "$FAKE_BIN" > "$out"
@@ -67,7 +71,7 @@ exit 0
 @pytest.fixture
 def box(tmp_path: Path) -> dict[str, Path]:
     bin_dir, state = tmp_path / "bin", tmp_path / "state"
-    for folder in (bin_dir, state, tmp_path / "install"):
+    for folder in (bin_dir, state, tmp_path / "install", tmp_path / "usrbin"):
         folder.mkdir()
     for name, text in (("docker", DOCKER), ("curl", CURL)):
         path = bin_dir / name
@@ -117,6 +121,7 @@ def run(
         "ANPR_INSTALL_DIR": str(box["install"]),
         "ANPR_STATE_DIR": str(box["state"] / "var"),
         "ANPR_SKIP_ROOT_CHECK": "1",
+        "ANPR_BIN_DIR": str(box["root"] / "usrbin"),
         "ANPR_NONINTERACTIVE": "1" if noninteractive else "0",
         "FAKE_LOG": str(box["state"] / "log"),
         "FAKE_STATE": str(box["state"]),
@@ -497,6 +502,7 @@ def test_the_installer_still_finishes_when_it_is_piped_in_like_curl_pipe_bash(
         "ANPR_INSTALL_DIR": str(box["install"]),
         "ANPR_STATE_DIR": str(box["state"] / "var"),
         "ANPR_SKIP_ROOT_CHECK": "1",
+        "ANPR_BIN_DIR": str(box["root"] / "usrbin"),
         "ANPR_NONINTERACTIVE": "1",
         "FAKE_LOG": str(box["state"] / "log"),
         "FAKE_STATE": str(box["state"]),
@@ -557,3 +563,16 @@ def test_a_token_pasted_with_the_word_bearer_is_stored_without_it(box: dict[str,
         f"ANPR_EDGE_TOKEN={'t' * 30}",
         f"ANPR_BACKEND_TOKEN={'b' * 30}",
     ]
+
+
+def test_the_camera_command_is_installed_and_a_failure_to_fetch_it_only_warns(
+    box: dict[str, Path],
+) -> None:
+    done = run(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    command = box["root"] / "usrbin/anpr-camera"
+    assert command.exists()
+    assert command.stat().st_mode & stat.S_IEXEC
+    failed = run(box, FAKE_NO_CAMERA_CMD="1")
+    assert failed.returncode == 0, failed.stdout + failed.stderr
+    assert "could not install the anpr-camera command" in failed.stderr
