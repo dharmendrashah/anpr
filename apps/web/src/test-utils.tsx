@@ -28,7 +28,7 @@ export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView 
   ],
   timings: { vehicle_ms: 72, plate_ms: 70, ocr_ms: 65, backend_ms: null, total_ms: 211 },
   verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" },
-  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, frames: [], ...over,
+  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, proposal: null, frames: [], ...over,
 });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({
@@ -65,6 +65,8 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
     edgeEvent: vi.fn(async () => detail()),
     trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9 })),
+    proposePlate: vi.fn(async (id: string) => ({ ...capture(id), proposal: { digits: "56880", letters: "KH", readable: true, confidence: 0.9, model: "gemini-x", proposed_at: "2026-12-09T10:00:00Z" } })),
+    proposePlates: vi.fn(async () => ({ proposed: 3, failed: 0, left: 5 })),
     bulkReview: vi.fn(async (body: { ids: string[] }) => ({ done: body.ids.length, skipped: [] })),
     ...extra,
   } as unknown as Api;

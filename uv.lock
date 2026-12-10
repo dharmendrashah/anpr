@@ -130,6 +130,8 @@ dependencies = [
     { name = "anpr-gcp" },
     { name = "flask" },
     { name = "functions-framework" },
+    { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
 
 [package.metadata]
@@ -138,6 +140,7 @@ requires-dist = [
     { name = "anpr-gcp", editable = "packages/anpr-gcp" },
     { name = "flask", specifier = ">=3.0" },
     { name = "functions-framework", specifier = ">=3.5" },
+    { name = "pillow", specifier = ">=10.3" },
 ]
 
 [[package]]

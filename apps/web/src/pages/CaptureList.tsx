@@ -63,6 +63,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const [tally, setTally] = useState<TrainingTally | null>(null);
   const [outcome, setOutcome] = useState<BulkReviewResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState<string | null>(null);
 
   useEffect(() => setTyped(raw.q), [raw.q]);
   useEffect(() => {
@@ -139,6 +140,21 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
       pages.clear();
       await load(true);
     } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const askToRead = async () => {
+    setBusy(true);
+    setError(null);
+    setReading("Reading the plates...");
+    try {
+      const done = await api.proposePlates({ limit: 30 });
+      setReading(`Read ${done.proposed}. ${done.failed > 0 ? `${done.failed} could not be read. ` : ""}${done.left} more waiting.`);
+    } catch (e) {
+      setReading(null);
       setError(message(e));
     } finally {
       setBusy(false);
@@ -224,6 +240,13 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           Checked today: <span className="tabular-nums text-foreground">{tally.added_today}</span>. Waiting for the next training run: <span className="tabular-nums text-foreground">{tally.waiting}</span>.
         </p>
       )}
+
+      <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void askToRead()}>
+          Ask Gemini to read 30 more
+        </Button>
+        <span data-testid="reading-status">{reading ?? "A suggestion helps you type. Only what you save counts."}</span>
+      </p>
 
       {picked.size > 0 && (
         <div role="group" aria-label="Selected captures" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">

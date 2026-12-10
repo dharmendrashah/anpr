@@ -6,10 +6,11 @@ from datetime import datetime
 
 from anpr_core.camera_control import CameraControl
 from anpr_core.capture_filter import captured_within, newest_first
-from anpr_core.edge import EdgeDevice, EdgeEvent
+from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
 from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
+from anpr_core.ports import ProposalError
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import Release, version_key
 
@@ -158,3 +159,19 @@ class FakeUploadSigner:
 class FakeUrlSigner:
     def sign(self, uri: str) -> str:
         return f"https://signed.example/{uri.removeprefix('gs://')}"
+
+
+class FakePlateProposer:
+    """Answers with a fixed read, or fails on request. Remembers what it was asked."""
+
+    def __init__(self, read: ProposedRead | None = None, *, fail: bool = False) -> None:
+        self.model = "fake-vision"
+        self.read = read or ProposedRead(digits="1871", letters="WA", readable=True, confidence=0.9)
+        self.fail = fail
+        self.asked: list[bytes] = []
+
+    def propose(self, plate_png: bytes) -> ProposedRead:
+        self.asked.append(plate_png)
+        if self.fail:
+            raise ProposalError("the vision model is not answering")
+        return self.read

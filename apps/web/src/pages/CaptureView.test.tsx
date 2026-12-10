@@ -223,3 +223,58 @@ describe("checking a capture", () => {
     expect(api.undoCaptureReview).toHaveBeenCalledWith("evt-1");
   });
 });
+
+describe("the vision model's suggestion", () => {
+  const open = async (api = fakeApi()) => {
+    const view = renderAt("/captures?open=evt-1", api);
+    await plateIn();
+    await userEvent.click(screen.getByRole("button", { name: "Check this capture" }));
+    return view;
+  };
+  const proposed = (over = {}) => ({ digits: "56880", letters: "KH", readable: true, confidence: 0.9, model: "m", proposed_at: "2026-12-09T10:00:00Z", ...over });
+
+  it("asks as the check opens and shows the read with its confidence", async () => {
+    const { api } = await open();
+    expect(await within(screen.getByTestId("proposal")).findByText("56880KH")).toBeInTheDocument();
+    expect(screen.getByTestId("proposal")).toHaveTextContent("90% sure");
+    expect(api.proposePlate).toHaveBeenCalledWith("evt-1");
+  });
+
+  it("fills the plate field only when the person presses Use this", async () => {
+    await open();
+    const field = screen.getByLabelText("What does the plate say?");
+    expect(field).toHaveValue("56880");
+    await userEvent.click(await screen.findByRole("button", { name: "Use this" }));
+    expect(field).toHaveValue("56880KH");
+    expect(screen.queryByRole("button", { name: "Use this" })).not.toBeInTheDocument();
+  });
+
+  it("does not ask again when the capture already has a suggestion", async () => {
+    const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { proposal: proposed({ digits: "56881", letters: null }) })) });
+    await open(api);
+    expect(within(screen.getByTestId("proposal")).getByText("56881")).toBeInTheDocument();
+    expect(api.proposePlate).not.toHaveBeenCalled();
+  });
+
+  it("does not ask for a capture a person has already checked", async () => {
+    const review = { outcome: "right", checked_at: "2026-12-09T10:00:00Z", plate: "56880", image_id: "i" } as const;
+    const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { review })) });
+    renderAt("/captures?open=evt-1", api);
+    await plateIn();
+    expect(api.proposePlate).not.toHaveBeenCalled();
+  });
+
+  it("says so when the model cannot read the plate", async () => {
+    await open(fakeApi({ proposePlate: vi.fn(async () => detail("evt-1", { proposal: proposed({ readable: false, digits: null, letters: null, confidence: 0 }) })) }));
+    expect(await screen.findByText("Gemini cannot read this plate.")).toBeInTheDocument();
+  });
+
+  it("shows why it failed, and the person can still type and save", async () => {
+    const reviewCapture = vi.fn(async () => detail());
+    const { api } = await open(fakeApi({ reviewCapture, proposePlate: vi.fn(async () => { throw new Error("the vision model answered 429"); }) }));
+    expect(await screen.findByText("the vision model answered 429")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask Gemini to read it" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    expect(api.reviewCapture).toHaveBeenCalled();
+  });
+});

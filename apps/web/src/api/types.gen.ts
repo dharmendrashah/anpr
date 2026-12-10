@@ -86,6 +86,8 @@ export interface ApiContract {
   ModelRecord: ModelRecord;
   PrelabelParams: PrelabelParams;
   Promotion: Promotion;
+  ProposalBatchBody: ProposalBatchBody;
+  ProposalBatchResult: ProposalBatchResult;
   ReleaseCreate: ReleaseCreate;
   ReleasePage: ReleasePage;
   ReleaseView: ReleaseView;
@@ -694,6 +696,7 @@ export interface EventDetail {
   plate_width_px: number | null;
   position: number | null;
   previous_id: string | null;
+  proposal: PlateProposal | null;
   reasons: string[];
   received_at: string | null;
   release_version: string;
@@ -729,6 +732,18 @@ export interface FrameRead {
   digits: string | null;
   sharpness: number | null;
   t_ms: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "PlateProposal".
+ */
+export interface PlateProposal {
+  confidence: number;
+  digits: string | null;
+  letters: string | null;
+  model: string;
+  proposed_at: string;
+  readable: boolean;
 }
 /**
  * A person's decision on one capture, and the training image it became.
@@ -813,6 +828,7 @@ export interface EventView {
   other_vehicles: number;
   plate_sharpness: number | null;
   plate_width_px: number | null;
+  proposal: PlateProposal | null;
   reasons: string[];
   received_at: string | null;
   release_version: string;
@@ -1040,6 +1056,22 @@ export interface PrelabelParams {
 export interface Promotion {
   promoted: boolean;
   reasons: string[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ProposalBatchBody".
+ */
+export interface ProposalBatchBody {
+  limit: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ProposalBatchResult".
+ */
+export interface ProposalBatchResult {
+  failed: number;
+  left: number;
+  proposed: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

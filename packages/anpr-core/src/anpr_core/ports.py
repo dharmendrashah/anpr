@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Protocol
 
 from anpr_core.camera_control import CameraControl
-from anpr_core.edge import EdgeDevice, EdgeEvent
+from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
 from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
@@ -16,6 +16,18 @@ from anpr_core.releases import Release
 
 class DetectionError(RuntimeError):
     """One image could not be analysed (unreadable file or model failure). The run can go on."""
+
+
+class ProposalError(RuntimeError):
+    """The vision model could not give an answer for this plate."""
+
+
+class PlateProposer(Protocol):
+    """A second pair of eyes on a plate picture. It suggests; a person decides."""
+
+    model: str
+
+    def propose(self, plate_png: bytes) -> ProposedRead: ...
 
 
 class ObjectStore(Protocol):

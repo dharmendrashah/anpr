@@ -26,6 +26,7 @@ from anpr_core.edge import (
     EdgeEvent,
     EventIn,
     HeartbeatIn,
+    PlateProposal,
     VerificationStatus,
     VideoSource,
     hash_token,
@@ -44,6 +45,8 @@ from anpr_core.ports import (
     EdgeEventRepository,
     JobRepository,
     ObjectStore,
+    PlateProposer,
+    ProposalError,
     RecordRepository,
     ReleaseRepository,
     UploadSigner,
@@ -57,6 +60,7 @@ from anpr_hub.analytics_api import EVENT_CAP, build_analytics
 from anpr_hub.capture_query import MAX_ANALYTICS_DAYS as MAX_LIST_DAYS
 from anpr_hub.capture_query import analytics_spec, list_spec
 from anpr_hub.http import HttpError, Request, Response
+from anpr_hub.plate_crop import CropError, plate_png
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 logger = logging.getLogger(__name__)
@@ -67,6 +71,9 @@ DEFAULT_HOURS = 24
 MAX_HOURS = 24 * 90
 FUTURE_TOLERANCE = timedelta(minutes=10)  # more than this ahead means the device clock is wrong
 SIGNING_THREADS = 10
+PROPOSAL_THREADS = 6
+PROPOSAL_BATCH_MAX = 30  # one call must finish well inside the hub's request time limit
+PROPOSAL_LOOKBACK = timedelta(days=14)
 LOW_CONFIDENCE = 0.8  # a read below this is counted as shaky in the statistics
 
 _Auth = str  # "none", "admin" or "device"
@@ -176,6 +183,18 @@ class EventAccepted(BaseModel):
     content_type: str = IMAGE_TYPE
 
 
+class ProposalBatchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(default=PROPOSAL_BATCH_MAX, ge=1, le=PROPOSAL_BATCH_MAX)
+
+
+class ProposalBatchResult(BaseModel):
+    proposed: int  # captures that now have a suggestion
+    failed: int  # captures the model could not read this time; they are tried again next time
+    left: int  # captures still waiting after this call
+
+
 class EventView(EdgeEvent):
     image_url: str | None
     reasons: list[str]  # why a person should look; empty when nobody needs to
@@ -273,6 +292,7 @@ class EdgeStats(BaseModel):
 
 
 _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
+_PLATE = HUB_CLASSES.id_of("plate")
 MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
 TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
@@ -405,6 +425,7 @@ class EdgeService:
     releases: ReleaseRepository | None = None
     jobs: JobRepository | None = None  # when training last started
     records: RecordRepository | None = None  # where reviewed captures become training images
+    proposer: PlateProposer | None = None  # a vision model that suggests what a plate says
 
     # --- routes -------------------------------------------------------------------------
 
@@ -430,6 +451,13 @@ class EdgeService:
                 "admin",
             ),
             ("POST", re.compile(r"/api/edge/review-bulk"), self._bulk_review, "admin"),
+            (
+                "POST",
+                re.compile(rf"/api/edge/events/{event_id}/proposal"),
+                self._propose,
+                "admin",
+            ),
+            ("POST", re.compile(r"/api/edge/proposals"), self._propose_batch, "admin"),
             ("GET", re.compile(r"/api/edge/training-tally"), self._training_tally, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/analytics"), self._analytics, "admin"),
@@ -633,6 +661,74 @@ class EdgeService:
         return Response(200, detail.model_dump(mode="json"))
 
     # --- checking a capture: the person's decision becomes a training image ------------------
+
+    def _plate_box(self, event: EdgeEvent) -> Box | None:
+        plates = [d for d in event.detections if d.class_id == _PLATE]
+        return max(plates, key=lambda d: d.box.w * d.box.h).box if plates else None
+
+    def _read_plate(self, event: EdgeEvent) -> EdgeEvent:
+        """Ask the vision model what the plate says and keep the answer on the capture."""
+        if self.proposer is None:
+            raise HttpError(501, "this hub has no vision model set up")
+        box = self._plate_box(event)
+        if box is None:
+            raise HttpError(409, "this capture has no plate box to read")
+        if not event.image_uploaded or event.image_uri is None:
+            raise HttpError(409, "the picture has not arrived yet")
+        try:
+            picture = plate_png(self.store.read_bytes(event.image_uri), box)
+        except FileNotFoundError as error:
+            raise HttpError(409, "the picture is missing from storage") from error
+        except CropError as error:
+            raise HttpError(409, str(error)) from error
+        try:
+            read = self.proposer.propose(picture)
+        except ProposalError as error:
+            logger.warning("vision model failed for capture %s: %s", event.id, error)
+            raise HttpError(502, str(error)) from error
+        proposal = PlateProposal(
+            **read.model_dump(), model=self.proposer.model, proposed_at=self.clock()
+        )
+        # Read again: a person may have checked the capture while the model was thinking.
+        fresh = self.events.get(event.id) or event
+        saved = fresh.model_copy(update={"proposal": proposal})
+        self.events.save(saved)
+        return saved
+
+    def _propose(self, request: Request, event_id: str) -> Response:
+        event = self.events.get(event_id)
+        if event is None:
+            raise HttpError(404, f"unknown capture {event_id!r}")
+        return Response(200, self._event_view(self._read_plate(event)).model_dump(mode="json"))
+
+    def _propose_batch(self, request: Request) -> Response:
+        """Read the newest captures that have a plate box, a picture and no suggestion yet."""
+        body = ProposalBatchBody.model_validate(request.body or {})
+        since = parse_time(self.clock()) - PROPOSAL_LOOKBACK
+        waiting = [
+            e
+            for e in self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
+            if e.proposal is None
+            and e.review is None
+            and e.image_uploaded
+            and self._plate_box(e) is not None
+        ]
+        waiting.sort(key=lambda e: e.captured_at, reverse=True)
+        chosen = waiting[: body.limit]
+
+        def one(event: EdgeEvent) -> bool:
+            try:
+                self._read_plate(event)
+            except HttpError:
+                return False
+            return True
+
+        with ThreadPoolExecutor(max_workers=PROPOSAL_THREADS) as pool:
+            done = list(pool.map(one, chosen))
+        result = ProposalBatchResult(
+            proposed=sum(done), failed=len(done) - sum(done), left=len(waiting) - len(chosen)
+        )
+        return Response(200, result.model_dump())
 
     def _capture_for_review(self, event_id: str) -> tuple[EdgeEvent, RecordRepository]:
         if self.records is None:

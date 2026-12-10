@@ -20,6 +20,7 @@ from anpr_gcp.clients import (
     create_url_signer,
 )
 from anpr_gcp.compute import VmLauncher, vm_exists
+from anpr_gcp.gemini import DEFAULT_MODEL, GeminiProposer
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
@@ -84,6 +85,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         releases=releases,
         records=records,
         jobs=jobs,
+        proposer=GeminiProposer(session, project, os.environ.get("ANPR_VLM_MODEL", DEFAULT_MODEL)),
     )
     release_service = ReleaseService(
         releases=releases, models=models, store=store, download_signer=signer, clock=clock

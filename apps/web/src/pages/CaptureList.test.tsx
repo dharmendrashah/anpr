@@ -239,3 +239,20 @@ describe("the same truck seen by two cameras", () => {
   });
 });
 
+
+describe("asking Gemini for suggestions", () => {
+  it("reads a batch and says how many are still waiting", async () => {
+    const { api } = renderAt("/captures");
+    await screen.findAllByRole("row");
+    await userEvent.click(screen.getByRole("button", { name: "Ask Gemini to read 30 more" }));
+    expect(api.proposePlates).toHaveBeenCalledWith({ limit: 30 });
+    expect(await screen.findByText("Read 3. 5 more waiting.")).toBeInTheDocument();
+  });
+
+  it("shows the hub's refusal instead of a result", async () => {
+    renderAt("/captures", fakeApi({ proposePlates: vi.fn(async () => { throw new Error("this hub has no vision model set up"); }) }));
+    await screen.findAllByRole("row");
+    await userEvent.click(screen.getByRole("button", { name: "Ask Gemini to read 30 more" }));
+    expect(await screen.findByText("this hub has no vision model set up")).toBeInTheDocument();
+  });
+});

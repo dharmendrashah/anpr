@@ -26,6 +26,7 @@ uv build --package anpr-hub --wheel --out-dir "$SRC/wheels" >/dev/null
   for wheel in "$SRC"/wheels/*.whl; do echo "./wheels/$(basename "$wheel")"; done
   echo "google-cloud-storage>=2.16"
   echo "google-cloud-firestore>=2.16"
+  echo "pillow>=10.3"
 } > "$SRC/requirements.txt"
 
 cat > "$SRC/main.py" <<'PY'

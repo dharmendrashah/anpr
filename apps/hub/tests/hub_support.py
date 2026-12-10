@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from anpr_core.fakes import (
+    FakePlateProposer,
     FakeUploadSigner,
     FakeUrlSigner,
     MemoryCameraControlRepository,
@@ -43,6 +44,7 @@ class World:
     controls: MemoryCameraControlRepository = field(default_factory=MemoryCameraControlRepository)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
+    proposer: FakePlateProposer = field(default_factory=FakePlateProposer)
 
     def call(
         self,
@@ -57,7 +59,7 @@ class World:
         return self.hub.handle(Request(method, path, query or {}, body, headers))
 
 
-def build_hub(token: str = TOKEN) -> World:
+def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
     records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
     state: dict[str, int] = {"n": 0}
 
@@ -85,6 +87,7 @@ def build_hub(token: str = TOKEN) -> World:
     store = MemoryObjectStore()
     releases = MemoryReleaseRepository()
     controls = MemoryCameraControlRepository()
+    proposer = FakePlateProposer()
     edge = EdgeService(
         devices=devices,
         events=events,
@@ -96,6 +99,7 @@ def build_hub(token: str = TOKEN) -> World:
         releases=releases,
         records=records,
         jobs=jobs,
+        proposer=proposer if with_proposer else None,
     )
     release_service = ReleaseService(
         releases=releases,
@@ -142,6 +146,7 @@ def build_hub(token: str = TOKEN) -> World:
         store=store,
         releases=releases,
         controls=controls,
+        proposer=proposer,
     )
     holder["w"] = created
     return created

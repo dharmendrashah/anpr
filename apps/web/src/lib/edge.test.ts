@@ -12,7 +12,7 @@ const event = (over: Partial<EventView> = {}): EventView => ({
   ],
   timings: { vehicle_ms: 120, plate_ms: 100, ocr_ms: 80, backend_ms: 130, total_ms: 430 },
   verification: { status: "verified", queried: "1871", match_type: "ALL_DIGITS", matched_value: "1871", next_action: "TARE_WEIGHT", http_status: 200, message: null },
-  image_uri: null, image_uploaded: true, image_url: null, reasons: [], review: null, twin_of: null, frames: [],
+  image_uri: null, image_uploaded: true, image_url: null, reasons: [], review: null, proposal: null, twin_of: null, frames: [],
   ...over,
 });
 

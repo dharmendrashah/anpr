@@ -50,6 +50,8 @@ from anpr_hub.edge_api import (
     EdgeStats,
     EventDetail,
     EventPage,
+    ProposalBatchBody,
+    ProposalBatchResult,
     TrainingTally,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
@@ -95,6 +97,8 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     EventDetail,
     BulkReviewBody,
     BulkReviewResult,
+    ProposalBatchBody,
+    ProposalBatchResult,
     TrainingTally,
     VideoPlan,
     CaptureReviewBody,

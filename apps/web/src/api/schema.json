@@ -1634,6 +1634,17 @@
             }
           ]
         },
+        "proposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlateProposal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "reasons": {
           "items": {
             "type": "string"
@@ -1757,6 +1768,7 @@
         "plate_width_px",
         "position",
         "previous_id",
+        "proposal",
         "reasons",
         "received_at",
         "release_version",
@@ -1945,6 +1957,17 @@
           ],
           "default": null
         },
+        "proposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlateProposal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "reasons": {
           "items": {
             "type": "string"
@@ -2064,6 +2087,7 @@
         "other_vehicles",
         "plate_sharpness",
         "plate_width_px",
+        "proposal",
         "reasons",
         "received_at",
         "release_version",
@@ -2783,6 +2807,58 @@
       ],
       "type": "object"
     },
+    "PlateProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "letters": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{1,3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "model": {
+          "type": "string"
+        },
+        "proposed_at": {
+          "type": "string"
+        },
+        "readable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "confidence",
+        "digits",
+        "letters",
+        "model",
+        "proposed_at",
+        "readable"
+      ],
+      "type": "object"
+    },
     "PrelabelParams": {
       "additionalProperties": false,
       "properties": {
@@ -2852,6 +2928,40 @@
       "required": [
         "promoted",
         "reasons"
+      ],
+      "type": "object"
+    },
+    "ProposalBatchBody": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 30,
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "limit"
+      ],
+      "type": "object"
+    },
+    "ProposalBatchResult": {
+      "properties": {
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "proposed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "failed",
+        "left",
+        "proposed"
       ],
       "type": "object"
     },
@@ -3926,6 +4036,12 @@
     "Promotion": {
       "$ref": "#/$defs/Promotion"
     },
+    "ProposalBatchBody": {
+      "$ref": "#/$defs/ProposalBatchBody"
+    },
+    "ProposalBatchResult": {
+      "$ref": "#/$defs/ProposalBatchResult"
+    },
     "ReleaseCreate": {
       "$ref": "#/$defs/ReleaseCreate"
     },
@@ -3994,6 +4110,8 @@
     "EventDetail",
     "BulkReviewBody",
     "BulkReviewResult",
+    "ProposalBatchBody",
+    "ProposalBatchResult",
     "TrainingTally",
     "VideoPlan",
     "CaptureReviewBody",

@@ -8,6 +8,8 @@ import type {
   CameraSchedule,
   CameraSave,
   BulkReviewResult,
+  ProposalBatchBody,
+  ProposalBatchResult,
   TrainingTally,
   CaptureReviewBody,
   DeviceCreate,
@@ -109,6 +111,9 @@ export interface Api {
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
   videoPlan(query: VideoQuery): Promise<VideoPlan>;
   reviewCapture(id: string, body: CaptureReviewBody): Promise<EventView>;
+  /** Ask the vision model what this capture's plate says; the answer is a suggestion only. */
+  proposePlate(id: string): Promise<EventView>;
+  proposePlates(body?: ProposalBatchBody): Promise<ProposalBatchResult>;
   undoCaptureReview(id: string): Promise<EventView>;
   bulkReview(body: BulkReviewBody): Promise<BulkReviewResult>;
   trainingTally(): Promise<TrainingTally>;
@@ -199,6 +204,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     edgeEvent: (id, query = {}) => call("GET", `/api/edge/events/${encodeURIComponent(id)}${queryString(query)}`),
     reviewCapture: (id, body) => call("PUT", `/api/edge/events/${encodeURIComponent(id)}/review`, body),
     bulkReview: (body) => call("POST", "/api/edge/review-bulk", body),
+    proposePlate: (id) => call("POST", `/api/edge/events/${encodeURIComponent(id)}/proposal`),
+    proposePlates: (body = { limit: 30 }) => call("POST", "/api/edge/proposals", body),
     trainingTally: () => call("GET", "/api/edge/training-tally"),
     undoCaptureReview: (id) => call("DELETE", `/api/edge/events/${encodeURIComponent(id)}/review`),
     videoPlan: (query) => call("GET", `/api/edge/video${queryString(query)}`),

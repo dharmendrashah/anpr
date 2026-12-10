@@ -48,6 +48,22 @@ class CaptureOutcome(str, Enum):
     UNREADABLE = "unreadable"  # a front, but the plate cannot be read
 
 
+class ProposedRead(BaseModel):
+    """What a vision model says a plate reads. A suggestion for a person, never a label."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
+    letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
+    readable: bool
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class PlateProposal(ProposedRead):
+    model: str  # the vision model that read it
+    proposed_at: str
+
+
 class CaptureReview(BaseModel):
     """A person's decision on one capture, and the training image it became."""
 
@@ -217,6 +233,7 @@ class EdgeEvent(BaseModel):
     image_uri: str | None = None  # the vehicle frame in the hub bucket
     image_uploaded: bool = False  # the device confirmed it sent the picture
     review: CaptureReview | None = None  # set when a person has checked it
+    proposal: PlateProposal | None = None  # a vision model's read, shown to the person who types
 
 
 def parse_time(value: str) -> datetime:

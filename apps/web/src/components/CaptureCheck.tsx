@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import type { EventDetail } from "../api/types.gen";
+import type { EventDetail, PlateProposal } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "./BoxEditor";
 import { PlateZoom } from "./PlateZoom";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { boxesFromDetections, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
 import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
+import { percent } from "../lib/captures";
 
 const PLATE = HUB_CLASSES.indexOf("plate");
 const FRONT = HUB_CLASSES.indexOf("truck_front");
@@ -43,7 +44,28 @@ export function CaptureCheck({ event, onDone }: Props) {
   const [plate, setPlate] = useState<PlateEntry>(() => startingPlate(event));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<PlateProposal | null>(event.proposal);
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
   const size = usePictureSize(event.image_url);
+
+  const hasPlateBox = boxes.some((b) => b.classId === PLATE);
+  const ask = async () => {
+    setAsking(true);
+    setAskError(null);
+    try {
+      setProposal((await api.proposePlate(event.id)).proposal);
+    } catch (e) {
+      setAskError(e instanceof Error ? e.message : "could not ask");
+    } finally {
+      setAsking(false);
+    }
+  };
+  // A capture nobody has checked yet gets a suggestion as it opens.
+  useEffect(() => {
+    if (!proposal && !event.review && event.image_uploaded && hasPlateBox) void ask();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.id]);
 
   const problem = problemWith(front, boxes, plate);
   const shown = plateToShow(boxes, selected);
@@ -166,6 +188,31 @@ export function CaptureCheck({ event, onDone }: Props) {
                 />
                 Can't read it
               </label>
+              <div className="text-sm" data-testid="proposal">
+                {proposal?.readable && proposal.digits ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>
+                      Gemini reads <span className="font-mono font-semibold">{`${proposal.digits}${proposal.letters ?? ""}`}</span> ({percent(proposal.confidence)} sure)
+                    </span>
+                    {plate.text !== `${proposal.digits}${proposal.letters ?? ""}` && (
+                      <Button type="button" size="sm" variant="outline" onClick={() => setPlate({ text: `${proposal.digits}${proposal.letters ?? ""}`, unreadable: false })}>
+                        Use this
+                      </Button>
+                    )}
+                  </div>
+                ) : proposal ? (
+                  <span className="text-muted-foreground">Gemini cannot read this plate.</span>
+                ) : asking ? (
+                  <span className="text-muted-foreground">Asking Gemini...</span>
+                ) : (
+                  hasPlateBox && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => void ask()}>
+                      Ask Gemini to read it
+                    </Button>
+                  )
+                )}
+                {askError && <p className="text-xs text-amber-700">{askError}</p>}
+              </div>
               {!plate.unreadable && plate.text !== "" && tidyPlate(plate.text) !== plate.text && (
                 <p className="text-xs text-muted-foreground">Saved as {tidyPlate(plate.text)}</p>
               )}
