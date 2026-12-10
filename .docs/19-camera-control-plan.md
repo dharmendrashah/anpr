@@ -21,7 +21,9 @@ Change the picture settings of each gate camera from the hub, see which settings
 - The gate talks to the hub every heartbeat (about a minute). That is too slow for "applies when I save", so there is a second, short poll (below).
 - The camera takes the whole settings object back on a write; a part is refused. `camera_settings.py` already handles this, reads back after a write, and saves the old object.
 - Tested on one real camera: exposure mode, shutter, gain, 2D/3D noise, sharpness, main-stream bitrate (read; the exposure write too). Not tested: IR level, the camera's own "reset image parameters", the clock.
-- Two weighbridges, four cameras, all showing factory values today.
+- Two weighbridges, four cameras, all showing factory values today. Confirmed Uniview IPC2324LB-ADEZK-H (firmware DIPC-B1230.8.78.250923) on 172.19.22.16 and .17; .2 answered through the tunnel; .5 and .2 not yet checked from a gate. One Uniview driver is enough for now.
+- The camera is a 4 MP general bullet camera, not a plate camera: 2688x1520, manual shutter 1 s to 1/100000 s, 120 dB WDR, motorized 2.8 to 12 mm lens with auto-focus, smart IR to about 50 m, H.265, bitrate to 16 Mbps. Weak points: small 1/3" sensor (noise at night), fixed iris, no plate mode.
+- The poor night pictures come from factory settings (automatic exposure, shutter 1/100, gain 0, center-weighted metering, bitrate 4352), not from the hardware. The settings below are what the hub must be able to change to fix that.
 
 ## Where the camera login comes from
 
@@ -49,9 +51,43 @@ Change the picture settings of each gate camera from the hub, see which settings
 | Exposure | mode (automatic / manual), shutter, gain | manual only with a shutter |
 | Image | 2D noise, 3D noise, sharpness | 0 to 255 |
 | Stream | main-stream bitrate | storage warning |
-| Later | IR level (`LampCtrl`), WDR, metering | each needs a real-camera test first |
+| Light | IR level (`LampCtrl`, manual level or smart), WDR on/off and level | needs a read-only probe on a real camera first |
+| Metering | metering mode (center-weighted, spot, ...), exposure compensation | needs the probe |
+| Lens | zoom and focus of the motorized lens | later release, see ANPR below |
 
 Only whitelisted settings can be sent. No reboot, firmware, network, user or time changes.
+
+## ANPR: what the settings are for
+
+The aim is a plate that reads at night and by day. The hub does not tune itself; it makes the right tries easy and measures them.
+
+### What matters, in order
+1. **Plate width in pixels** where the truck stops. About 130 px or more reads; under about 100 px no setting rescues it, and the fix is zoom or mounting. The hub shows this per camera (see Plate size below), so the first question is answered with data.
+2. **Night exposure:** manual exposure, short shutter (1/250 to 1/500), gain capped, so headlights do not bloom and the plate is not smeared.
+3. **Noise vs detail:** 3D noise about 80, 2D about 100, sharpness left near default, so the small sensor's noise does not eat the characters.
+4. **Bitrate:** main stream 6144 to 8192 Kbps. The gate must read the main stream (2688x1520); the sub stream is 720x576 and useless for plates. Higher bitrate roughly doubles recording storage in the backend bucket; the editor warns about it.
+5. **IR and WDR:** IR level capped so a near plate does not white out; WDR as the probe shows it behaves. These come after the probe.
+
+### Presets (starting points, saved as normal versions)
+- Presets are **templates in the editor**, not a separate feature. Choosing one fills the form; the user still reviews and saves, and the save is a normal version with a note ("from preset Night plate").
+- **Day plate:** automatic exposure, shutter limit short if the camera offers a maximum, noise at default, bitrate 6144.
+- **Night plate:** manual exposure, shutter 1/250, gain 40, 2D noise 100, 3D noise 80, bitrate 8192 (IR and WDR added after the probe).
+- Preset values live in one place in `anpr-core` with tests for the ranges. They are first guesses; the hub is how we correct them.
+- With the schedule: Day plate from sunrise plus 30, Night plate from sunset minus 30. This is the suggested first schedule, offered as one button on an empty schedule, never applied without a save.
+
+### Plate size (so the choice is not a guess)
+- The gate already detects the plate box. The hub shows, per camera and per settings version, the median plate width in pixels of captures where a plate was found, in the Performance tab and the camera page header: "Plate width: 142 px (median, 31 captures)".
+- A warning row when the median is under 100 px: "Plates are small. Zoom in or move the camera; settings will not fix this."
+- It needs `plate_width_px` on the event (a small field next to `settings_version`; old events have none).
+
+### Zoom and focus
+- The lens is motorized, so zoom could be set from the hub, which saves climbing the pole. It is a physical move, risky to automate, and untested. **Not in the first release.** When added: step buttons (zoom in/out a little), a live frame next to them, and the same version, read-back and revert rules. Until then, set zoom on site and note it.
+
+### How we find out what works (the trial)
+1. Pick one gate with a twin (two cameras on one weighbridge see the same truck).
+2. Save Night plate on one camera only, leave the twin on its old version. Same trucks, same time, so the comparison is fair.
+3. The Performance tab compares read rate and plate width by settings version per camera. After a few nights, keep what wins, copy it to the other cameras, and write the result in the version note.
+4. The reset to v0 button is the way back at any step.
 
 ## How a change travels (apply at save)
 
@@ -189,12 +225,14 @@ Build order: after step 3 (manual versions) and before step 4, as step 3b.
 ## Build order
 
 0. **Site settings first** (time zone, latitude, longitude, sun times in `anpr-core`, hub field and the Settings tab table). It stands alone and the schedules need it.
-1. Core models and hub (versions, state, API, long poll), with tests.
+0b. **Read-only probe** on a real camera at a gate: read IR (`LampCtrl`), WDR, metering and exposure compensation paths and values with `anpr-camera`/curl, no writes. It decides which of those settings go in the first release. No code lands without the real response.
+1. Core models and hub (versions, state, API, long poll), with tests. Include the ANPR presets and ranges.
 2. Gate controller and the heartbeat/event stamping, with fake-camera tests. Release 1.1.0.
 3. Cameras page and camera page (settings, versions, copy, reset).
 3b. Schedules (gate and hub, then the Schedule tab).
 4. Capture list, capture page and Performance tab show the version.
-5. Real-camera smoke test, then roll to the four cameras one at a time.
+4b. `plate_width_px` on events, and the plate width columns and warning.
+5. Real-camera smoke test, then the trial above on one gate (night, one camera, twin as control), then the other cameras one at a time.
 
 Each step is a gated push with its own tests and a lessons entry for any bug.
 
