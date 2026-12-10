@@ -101,7 +101,14 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
             releases=release_service,
-            cameras=CameraService(devices=devices, controls=controls, clock=clock),
+            cameras=CameraService(
+                devices=devices,
+                controls=controls,
+                clock=clock,
+                upload_signer=signer,
+                url_signer=signer,
+                bucket=bucket,
+            ),
             video=VideoService(
                 devices=devices,
                 store=store,

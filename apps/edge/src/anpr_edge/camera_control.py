@@ -22,6 +22,8 @@ from anpr_core.camera_control import (
     CameraValues,
     CameraWork,
     CameraWorkItem,
+    SnapshotJob,
+    SnapshotResult,
 )
 from anpr_core.camera_schedule import in_effect
 
@@ -71,9 +73,13 @@ class CameraController:
         clock: Callable[[], float],
         undo_dir: Path,
         session_factory: SessionFactory = make_session,
+        picture: Callable[[str], bytes | None] = lambda camera_id: None,
+        upload: Callable[[str, bytes], None] = lambda url, jpeg: None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
         self._now = now
+        self._picture = picture
+        self._upload = upload
         self._slots: dict[str, tuple[str, float, float]] = {}  # slot id, first try, last try
         self._slot_done: dict[str, str] = {}
         self._client = client
@@ -108,8 +114,9 @@ class CameraController:
             return
         waiting = None if item is None else item.pending
         switch = self._switch_due(camera_id, item) if waiting is None else None
+        photo = None if item is None else item.snapshot
         due = self._clock() >= self._next_read.get(camera_id, 0.0)
-        if waiting is None and switch is None and not due:
+        if waiting is None and switch is None and photo is None and not due:
             return
         camera = Camera(login.host, self._factory(login.user, login.password))
         applied: Applied | None = None
@@ -120,7 +127,8 @@ class CameraController:
             applied = self._apply(camera, version, values, scheduled=True)
             if applied.ok:
                 self._slot_done[camera_id] = slot_id
-        report = self._observe(camera, camera_id, applied)
+        taken = None if photo is None else self._take(camera_id, photo)
+        report = self._observe(camera, camera_id, applied).model_copy(update={"snapshot": taken})
         self._next_read[camera_id] = self._clock() + READ_EVERY_SECONDS
         self._send(report)
 
@@ -170,6 +178,17 @@ class CameraController:
             logger.warning("camera change v%d failed: %s", version, error)
             self._put_back(camera, before)
             return Applied(version=version, ok=False, error=_short(str(error)), scheduled=scheduled)
+
+    def _take(self, camera_id: str, job: SnapshotJob) -> SnapshotResult:
+        """Send the newest picture the gate has from this camera, after any change was applied."""
+        jpeg = self._picture(camera_id)
+        if jpeg is None:
+            return SnapshotResult(ok=False, error="The gate has no recent picture from this camera")
+        try:
+            self._upload(job.upload_url, jpeg)
+        except TransientError as error:
+            return SnapshotResult(ok=False, error=_short(f"The picture was not sent: {error}"))
+        return SnapshotResult(ok=True)
 
     def _put_back(self, camera: Camera, before: dict[str, object] | None) -> None:
         if before is None:

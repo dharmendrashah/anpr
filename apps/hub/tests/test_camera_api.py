@@ -251,3 +251,57 @@ def test_a_failed_scheduled_switch_keeps_the_version_and_says_why(world: World) 
     detail: Any = world.call("GET", BASE).body
     assert detail["camera"]["active_version"] == 1
     assert detail["switches"][0]["error"] == "gain stayed 40"
+
+
+SNAP = "/api/edge/devices/gate-01/cameras/left/snapshot"
+
+
+def _snap_ready(world: World) -> str:
+    token = _gate(world, "1.3.0")
+    assert _report(world, token).status == 200
+    return token
+
+
+def test_asking_for_a_picture_hands_the_gate_an_upload_link_and_shows_it_when_sent(
+    world: World,
+) -> None:
+    token = _snap_ready(world)
+    asked = world.call("POST", SNAP)
+    assert asked.status == 202
+    asked_body: Any = asked.body
+    assert asked_body["snapshot_waiting"] is True
+    work: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    assert work["cameras"][0]["snapshot"]["upload_url"]
+    done = _report(world, token, snapshot={"ok": True})
+    assert done.status == 200
+    detail: Any = world.call("GET", BASE).body
+    assert detail["snapshot_waiting"] is False
+    assert (detail["snapshot"]["settings_version"], detail["snapshot"]["error"]) == (0, None)
+    assert detail["snapshot"]["url"]
+    again: Any = world.call("GET", "/api/edge/camera-work", token=token).body
+    assert again["cameras"][0]["snapshot"] is None
+
+
+def test_a_picture_the_gate_could_not_take_shows_why(world: World) -> None:
+    token = _snap_ready(world)
+    world.call("POST", SNAP)
+    _report(world, token, snapshot={"ok": False, "error": "no recent picture"})
+    detail: Any = world.call("GET", BASE).body
+    assert detail["snapshot"]["error"] == "no recent picture"
+    assert detail["snapshot"]["url"] is None
+
+
+def test_a_picture_the_gate_never_sends_fails_on_the_hub(world: World) -> None:
+    _snap_ready(world)
+    world.call("POST", SNAP)
+    world.now = "2026-12-04T20:05:00Z"
+    detail: Any = world.call("GET", BASE).body
+    assert "did not answer" in detail["snapshot"]["error"]
+    assert detail["snapshot_waiting"] is False
+
+
+def test_an_old_gate_or_a_recording_cannot_be_asked_for_a_picture(world: World) -> None:
+    _ready(world)  # software 1.1.0
+    old = world.call("POST", SNAP)
+    assert old.status == 409
+    assert "Update the gate software" in str(old.body)

@@ -116,7 +116,14 @@ def build_hub(token: str = TOKEN) -> World:
         token=token,
         edge=edge,
         releases=release_service,
-        cameras=CameraService(devices=devices, controls=controls, clock=lambda: holder["w"].now),
+        cameras=CameraService(
+            devices=devices,
+            controls=controls,
+            clock=lambda: holder["w"].now,
+            upload_signer=FakeUploadSigner(),
+            url_signer=FakeUrlSigner(),
+            bucket="hub",
+        ),
         video=VideoService(
             devices=devices,
             store=store,

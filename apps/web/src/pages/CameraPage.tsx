@@ -135,6 +135,24 @@ export function CameraPage() {
           <AlertDescription>The gate could not use the camera: {row.last_error}</AlertDescription>
         </Alert>
       )}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={detail.snapshot_waiting}
+            onClick={() => void act(() => api.askForPicture(gateId, cameraId), "Asked the gate for a picture. It arrives within a minute.")}
+          >
+            {detail.snapshot_waiting ? "Waiting for the gate" : "Take a picture"}
+          </Button>
+          {detail.snapshot && (
+            <span className="text-sm text-muted-foreground">
+              Taken at {clock(detail.snapshot.taken_at)}, settings {detail.snapshot.settings_version === null ? "not known (changed outside this page)" : `v${detail.snapshot.settings_version}`}
+            </span>
+          )}
+        </div>
+        {detail.snapshot?.error && <p className="text-sm text-destructive">{detail.snapshot.error}</p>}
+        {detail.snapshot?.url && <img alt={`Latest picture from ${row.camera_id}`} className="max-h-[480px] rounded-md border" src={detail.snapshot.url} />}
+      </div>
       {busy && <p className="text-sm text-muted-foreground">v{row.pending_version} is being applied. The gate reports within a minute.</p>}
 
       <div className="overflow-x-auto rounded-md border">

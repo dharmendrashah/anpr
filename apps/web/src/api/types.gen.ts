@@ -147,6 +147,8 @@ export interface CameraDetail {
     [k: string]: Limit;
   };
   schedule: CameraSchedule;
+  snapshot: SnapshotView | null;
+  snapshot_waiting: boolean;
   switches: Switch[];
   versions: CameraVersion[];
 }
@@ -270,6 +272,16 @@ export interface ScheduleRow {
   offset_minutes: number;
   time: string | null;
   version: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "SnapshotView".
+ */
+export interface SnapshotView {
+  error: string | null;
+  settings_version: number | null;
+  taken_at: string;
+  url: string | null;
 }
 /**
  * The schedule moved the camera to an existing version, or tried and failed.

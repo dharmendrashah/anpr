@@ -8,6 +8,7 @@ from anpr_core.camera_control import (
     VersionState,
     differences,
     supports_control,
+    supports_snapshot,
 )
 from pydantic import ValidationError
 
@@ -193,3 +194,35 @@ def test_only_new_enough_gate_software_can_carry_out_changes(
     software: str | None, ok: bool
 ) -> None:
     assert supports_control(software) is ok
+
+
+def test_a_picture_is_waited_for_then_tagged_with_the_version_it_was_taken_under() -> None:
+    asked = seen().want_snapshot(T1)
+    assert asked.snapshot_waiting(T1)
+    done = asked.take_snapshot(ok=True, error=None, now=T1)
+    assert not done.snapshot_waiting(T1)
+    assert done.snapshot is not None
+    assert (done.snapshot.settings_version, done.snapshot.error) == (0, None)
+
+
+def test_a_picture_taken_while_the_camera_drifted_has_no_version() -> None:
+    drifted = seen().observe(night(), reachable=True, error=None, controllable=True, now=T1)
+    done = drifted.want_snapshot(T1).take_snapshot(ok=True, error=None, now=T1)
+    assert done.snapshot is not None
+    assert done.snapshot.settings_version is None
+
+
+def test_a_picture_the_gate_never_sends_fails_after_the_wait() -> None:
+    late = seen().want_snapshot(T1).expire(T2)
+    assert late.snapshot is not None
+    assert "did not answer" in str(late.snapshot.error)
+    assert late.snapshot_until is None
+
+
+def test_snapshots_need_gate_software_1_3_0() -> None:
+    assert [supports_snapshot(v) for v in ("1.2.0", "1.3.0", "1.10.0", None)] == [
+        False,
+        True,
+        True,
+        False,
+    ]

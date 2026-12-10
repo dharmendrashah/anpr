@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import threading
 from collections.abc import Callable
@@ -47,6 +48,7 @@ class GateRunner:
         self._trackers = {camera: PassTracker(settings) for camera in camera_ids}
         self._last_frame: dict[str, float | None] = dict.fromkeys(camera_ids)
         self._errors: dict[str, str] = {}
+        self._newest: dict[str, Frame] = {}
         self.update_status = ""  # how the last model update went, told to the hub
         self._lock = threading.Lock()  # guards the pass trackers: cameras run in their own threads
         self._spool_lock = threading.Lock()  # a slow backend call must not hold either lock
@@ -54,6 +56,16 @@ class GateRunner:
     @property
     def pipeline(self) -> FramePipeline:
         return self._pipeline
+
+    def newest_jpeg(self, camera_id: str) -> bytes | None:
+        """The latest frame of a camera as a picture, or None if it has been silent for a while."""
+        seen = self._last_frame.get(camera_id)
+        frame = self._newest.get(camera_id)
+        if seen is None or frame is None or self._clock() - seen > SILENT_AFTER_SECONDS:
+            return None
+        buffer = io.BytesIO()
+        frame.image.convert("RGB").save(buffer, format="JPEG", quality=self._quality)
+        return buffer.getvalue()
 
     def swap_pipeline(self, pipeline: FramePipeline) -> None:
         """Use new models from the next frame on. A frame already being analysed finishes with
@@ -66,6 +78,7 @@ class GateRunner:
         if tracker is None:
             raise KeyError(f"unknown camera {frame.camera_id!r}")
         self._last_frame[frame.camera_id] = self._clock()
+        self._newest[frame.camera_id] = frame
         try:
             observation = self._pipeline.observe(frame)  # the slow part: outside the lock
         except Exception as error:  # a bad frame must never stop the camera

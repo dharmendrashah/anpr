@@ -19,7 +19,7 @@ const row = (over: Partial<CameraRow> = {}): CameraRow => ({
 });
 
 const detail = (over: Partial<CameraDetail> = {}): CameraDetail => ({
-  camera: row(), active: FOUND, last_read: FOUND, versions: [version(0, FOUND)], limits, schedule: { paused: false, rows: [] }, switches: [], has_place: true, ...over,
+  camera: row(), active: FOUND, last_read: FOUND, versions: [version(0, FOUND)], limits, schedule: { paused: false, rows: [] }, switches: [], has_place: true, snapshot: null, snapshot_waiting: false, ...over,
 });
 
 const URL = "/cameras/gate-01/cam-1";
@@ -169,5 +169,23 @@ describe("the schedule", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add a row" }));
     await userEvent.click(screen.getByRole("button", { name: "Save the schedule" }));
     expect(await screen.findByText(/v7 has not been applied/)).toBeInTheDocument();
+  });
+
+  it("asks for a picture and shows the one that came with its settings version", async () => {
+    const asked = vi.fn(async () => detail({ snapshot_waiting: true }));
+    const camera = vi.fn(async () => detail({ snapshot: { taken_at: "2026-12-10T10:00:00Z", settings_version: 3, error: null, url: "https://pics/cam-1.jpg" } }));
+    renderAt(URL, fakeApi({ camera, askForPicture: asked }));
+    expect(await screen.findByAltText("Latest picture from cam-1")).toHaveAttribute("src", "https://pics/cam-1.jpg");
+    expect(screen.getByText(/settings v3/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Take a picture" }));
+    expect(asked).toHaveBeenCalledWith("gate-01", "cam-1");
+    expect(await screen.findByRole("button", { name: "Waiting for the gate" })).toBeDisabled();
+  });
+
+  it("shows why a picture could not be taken", async () => {
+    const camera = vi.fn(async () => detail({ snapshot: { taken_at: "2026-12-10T10:00:00Z", settings_version: null, error: "The gate has no recent picture from this camera", url: null } }));
+    renderAt(URL, fakeApi({ camera }));
+    expect(await screen.findByText(/no recent picture/)).toBeInTheDocument();
+    expect(screen.queryByRole("img")).toBeNull();
   });
 });

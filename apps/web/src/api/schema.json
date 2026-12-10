@@ -207,6 +207,19 @@
         "schedule": {
           "$ref": "#/$defs/CameraSchedule"
         },
+        "snapshot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshot_waiting": {
+          "type": "boolean"
+        },
         "switches": {
           "items": {
             "$ref": "#/$defs/Switch"
@@ -227,6 +240,8 @@
         "last_read",
         "limits",
         "schedule",
+        "snapshot",
+        "snapshot_waiting",
         "switches",
         "versions"
       ],
@@ -2859,6 +2874,50 @@
       "required": [
         "id",
         "reason"
+      ],
+      "type": "object"
+    },
+    "SnapshotView": {
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "taken_at": {
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "error",
+        "settings_version",
+        "taken_at",
+        "url"
       ],
       "type": "object"
     },

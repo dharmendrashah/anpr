@@ -174,6 +174,10 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         client=client,
         clock=time.monotonic,
         undo_dir=config.models_dir.parent / "camera-undo",
+        picture=lambda camera_id: (
+            runner_holder[0].newest_jpeg(camera_id) if runner_holder else None
+        ),
+        upload=client.upload_picture,
     )
     runner = GateRunner(
         pipeline=first[0],

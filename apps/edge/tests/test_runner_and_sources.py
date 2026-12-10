@@ -230,3 +230,16 @@ def test_each_event_carries_the_settings_version_the_camera_had(tmp_path: Path) 
     gate.flush(at(5))
     event, _ = spool.load("evt-0")
     assert event.settings_version == 4
+
+
+def test_the_newest_picture_of_a_camera_is_given_unless_it_has_gone_silent(
+    tmp_path: Path,
+) -> None:
+    gate, _, clock = runner(tmp_path, FakeDetector(script=[[]]))
+    assert gate.newest_jpeg("cam-1") is None
+    gate.process(frame(0))
+    jpeg = gate.newest_jpeg("cam-1")
+    assert jpeg is not None
+    assert jpeg[:2] == b"\xff\xd8"
+    clock.now += SILENT_AFTER_SECONDS + 1
+    assert gate.newest_jpeg("cam-1") is None

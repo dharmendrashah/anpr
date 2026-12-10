@@ -21,6 +21,8 @@ PENDING_FOR = timedelta(seconds=60)  # the gate must pick a change up and report
 MAX_VERSIONS = 500
 MAX_SWITCHES = 50
 MIN_CONTROL_SOFTWARE = (1, 1, 0)  # the first gate release that can carry out camera changes
+MIN_SNAPSHOT_SOFTWARE = (1, 3, 0)  # the first gate release that can take a picture on request
+SNAPSHOT_FOR = timedelta(seconds=45)  # the gate polls every 5 s; it must answer within this time
 
 SHUTTER = (30, 100_000)  # 250 means 1/250 s
 GAIN = (0, 100)
@@ -102,6 +104,27 @@ class PendingChange(BaseModel):
     expires_at: str
 
 
+class SnapshotJob(BaseModel):
+    """A picture the dashboard asked for: the gate sends it to this link."""
+
+    upload_url: str
+
+
+class SnapshotResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    error: str | None = Field(default=None, max_length=300)
+
+
+class Snapshot(BaseModel):
+    """The last picture asked for. `settings_version` is what the camera had when it was taken."""
+
+    taken_at: str
+    settings_version: int | None
+    error: str | None = Field(default=None, max_length=300)
+
+
 class CameraWorkItem(BaseModel):
     """What the gate needs to know about one camera: the active version, and any change to make."""
 
@@ -112,6 +135,7 @@ class CameraWorkItem(BaseModel):
     schedule: CameraSchedule = Field(default_factory=CameraSchedule)
     site: Site | None = None
     scheduled_values: dict[int, CameraValues] = Field(default_factory=dict)  # what each row needs
+    snapshot: SnapshotJob | None = None
 
 
 class CameraWork(BaseModel):
@@ -138,6 +162,7 @@ class CameraReport(BaseModel):
     error: str | None = Field(default=None, max_length=300)
     observed: CameraValues | None = None
     applied: Applied | None = None
+    snapshot: SnapshotResult | None = None
 
 
 class Switch(BaseModel):
@@ -165,14 +190,22 @@ def control_id(device_id: str, camera_id: str) -> str:
     return f"{device_id}__{camera_id}"
 
 
-def supports_control(software_version: str | None) -> bool:
-    """Whether a gate's software is new enough to carry out camera changes."""
+def _at_least(software_version: str | None, minimum: tuple[int, ...]) -> bool:
     parts: list[int] = []
     for piece in (software_version or "").split("-")[0].split("."):
         if not piece.isdigit():
             return False
         parts.append(int(piece))
-    return tuple(parts) >= MIN_CONTROL_SOFTWARE
+    return tuple(parts) >= minimum
+
+
+def supports_control(software_version: str | None) -> bool:
+    """Whether a gate's software is new enough to carry out camera changes."""
+    return _at_least(software_version, MIN_CONTROL_SOFTWARE)
+
+
+def supports_snapshot(software_version: str | None) -> bool:
+    return _at_least(software_version, MIN_SNAPSHOT_SOFTWARE)
 
 
 class CameraControl(BaseModel):
@@ -192,6 +225,8 @@ class CameraControl(BaseModel):
     drift: list[str] = Field(default_factory=list)  # settings changed outside the hub
     schedule: CameraSchedule = Field(default_factory=CameraSchedule)
     switches: list[Switch] = Field(default_factory=list)  # newest last, the last few kept
+    snapshot_until: str | None = None  # a picture was asked for and the gate may still send it
+    snapshot: Snapshot | None = None
 
     @property
     def id(self) -> str:
@@ -206,8 +241,30 @@ class CameraControl(BaseModel):
     def pending(self) -> CameraVersion | None:
         return next((v for v in self.versions if v.state is VersionState.PENDING), None)
 
+    def snapshot_waiting(self, now: str) -> bool:
+        return self.snapshot_until is not None and parse_time(now) < parse_time(self.snapshot_until)
+
+    def want_snapshot(self, now: str) -> CameraControl:
+        until = (parse_time(now) + SNAPSHOT_FOR).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self.model_copy(update={"snapshot_until": until})
+
+    def take_snapshot(self, *, ok: bool, error: str | None, now: str) -> CameraControl:
+        """The gate's answer. The picture is tagged with the settings version it was taken under."""
+        shown = None if self.drift else self.active_version
+        result = Snapshot(
+            taken_at=now,
+            settings_version=shown if ok else None,
+            error=None if ok else (error or "the gate could not take a picture")[:300],
+        )
+        return self.model_copy(update={"snapshot": result, "snapshot_until": None})
+
     def expire(self, now: str) -> CameraControl:
-        """A change the gate did not report on in time becomes a failure, so nothing hangs."""
+        """A change or picture the gate did not answer in time fails, so nothing hangs."""
+        if self.snapshot_until is not None and not self.snapshot_waiting(now):
+            missed = self.take_snapshot(
+                ok=False, error="The gate did not answer in time. No picture was taken.", now=now
+            )
+            return missed.expire(now)
         late = self.pending()
         if late is None or late.expires_at is None or parse_time(now) < parse_time(late.expires_at):
             return self

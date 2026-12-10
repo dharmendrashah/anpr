@@ -8,6 +8,7 @@ from anpr_core.camera_control import (
     CameraWork,
     CameraWorkItem,
     PendingChange,
+    SnapshotJob,
 )
 from anpr_core.camera_schedule import CameraSchedule, ScheduleRow
 from anpr_core.site import Site
@@ -40,6 +41,7 @@ class FakeHub:
         self.schedule = CameraSchedule()
         self.site: Site | None = None
         self.active = 0
+        self.snapshot: SnapshotJob | None = None
 
     def camera_work(self) -> CameraWork:
         if self.down:
@@ -53,6 +55,7 @@ class FakeHub:
                 schedule=self.schedule,
                 site=self.site,
                 scheduled_values={0: FOUND, 1: NIGHT},
+                snapshot=self.snapshot,
             )
             for c in ["left"]
         ]
@@ -81,6 +84,14 @@ class Rig:
         self.clock = Clock()
         self.logins: list[tuple[str, str]] = []
         self.wall = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+        self.jpeg: bytes | None = b"jpeg"
+        self.sent: list[tuple[str, bytes]] = []
+        self.upload_down = False
+
+        def upload(url: str, jpeg: bytes) -> None:
+            if self.upload_down:
+                raise TransientError("storage down")
+            self.sent.append((url, jpeg))
 
         def factory(user: str, password: str) -> Session:
             self.logins.append((user, password))
@@ -94,6 +105,8 @@ class Rig:
             undo_dir=tmp_path,
             session_factory=factory,
             now=lambda: self.wall,
+            picture=lambda camera_id: self.jpeg,
+            upload=upload,
         )
 
     def ask(self, version: int, values: CameraValues) -> None:
@@ -300,3 +313,33 @@ def test_the_next_day_brings_a_new_slot(rig: Rig) -> None:
     report = rig.hub.reports[-1]
     assert report.applied is not None
     assert (report.applied.version, report.applied.scheduled) == (0, True)
+
+
+def test_a_asked_for_picture_is_sent_to_the_link_and_reported(rig: Rig) -> None:
+    rig.controller.step()
+    rig.clock.now = 10
+    rig.hub.snapshot = SnapshotJob(upload_url="https://up/1")
+    rig.controller.step()
+    assert rig.sent == [("https://up/1", b"jpeg")]
+    snap = rig.hub.reports[-1].snapshot
+    assert snap is not None
+    assert snap.ok
+
+
+def test_no_recent_frame_is_reported_as_a_failed_picture(rig: Rig) -> None:
+    rig.jpeg = None
+    rig.hub.snapshot = SnapshotJob(upload_url="https://up/1")
+    rig.controller.step()
+    snap = rig.hub.reports[-1].snapshot
+    assert snap is not None
+    assert (snap.ok, rig.sent) == (False, [])
+    assert "no recent picture" in str(snap.error).lower()
+
+
+def test_a_failed_upload_is_reported_not_raised(rig: Rig) -> None:
+    rig.upload_down = True
+    rig.hub.snapshot = SnapshotJob(upload_url="https://up/1")
+    rig.controller.step()
+    snap = rig.hub.reports[-1].snapshot
+    assert snap is not None
+    assert snap.ok is False
