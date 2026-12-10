@@ -671,6 +671,10 @@ export interface EventDetail {
   detections: Annotation[];
   device_id: string;
   digits: string | null;
+  /**
+   * @maxItems 30
+   */
+  frames: FrameRead[];
   frames_seen: number;
   gate: string;
   id: string;
@@ -712,6 +716,19 @@ export interface Annotation {
   class_id: number;
   confidence: number | null;
   origin: "ai" | "human";
+}
+/**
+ * What the reader said about one frame of a pass. The pass keeps them so a rule for when to
+ * accept a plate can be tested later on the frames the device really saw.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "FrameRead".
+ */
+export interface FrameRead {
+  confidence: number | null;
+  digits: string | null;
+  sharpness: number | null;
+  t_ms: number;
 }
 /**
  * A person's decision on one capture, and the training image it became.
@@ -777,6 +794,10 @@ export interface EventView {
   detections: Annotation[];
   device_id: string;
   digits: string | null;
+  /**
+   * @maxItems 30
+   */
+  frames: FrameRead[];
   frames_seen: number;
   gate: string;
   id: string;

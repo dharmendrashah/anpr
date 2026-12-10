@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from anpr_core.edge import EdgeDecision
+from anpr_core.edge import EdgeDecision, EventIn, FrameRead
 from anpr_edge.config import ConfigError, load_config, read_token
 from anpr_edge.events import build_event, encode_picture
 from anpr_edge.models import model_id
@@ -120,6 +120,15 @@ def test_the_event_carries_the_plate_width_in_pixels_and_the_camera_version() ->
     assert event.settings_version == 3
     unknown, _ = build_event(_judgement(), software_version="0.1.0", event_id="e", jpeg_quality=80)
     assert unknown.settings_version is None
+
+
+def test_the_event_carries_the_frame_reads_and_the_hub_contract_accepts_them() -> None:
+    frames = (FrameRead(t_ms=0, digits="1871", confidence=0.9, sharpness=1.5), FrameRead(t_ms=300))
+    event, _ = build_event(
+        _judgement(frames=frames), software_version="0.1.0", event_id="e", jpeg_quality=80
+    )
+    assert [f.t_ms for f in event.frames] == [0, 300]
+    assert EventIn.model_validate(event.model_dump(mode="json")).frames == event.frames
 
 
 def test_a_vehicle_filling_the_frame_does_not_break_the_area_limit() -> None:

@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from anpr_core.edge import EdgeDecision
+from anpr_core.edge import EdgeDecision, FrameRead
 from anpr_core.labels import Annotation
 from PIL import Image
 
@@ -81,3 +81,4 @@ class Judgement:
     stages: StageTimes = field(default_factory=StageTimes)
     models: Mapping[str, str] = field(default_factory=dict)
     release_version: str = ""
+    frames: tuple[FrameRead, ...] = ()  # what the reader said about each frame of the pass

@@ -19,6 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # Anchored: a pydantic `pattern` matches anywhere in the text, so without ^ and $ "../x" would pass.
 ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 ONLINE_WITHIN = timedelta(minutes=3)  # a device that has not been heard from for longer is stale
+MAX_FRAMES = (
+    30  # frame reads one pass reports: a vehicle in view for ten seconds at 3 frames a second
+)
 MAX_LABELS = 12  # short maps a device sends (models in use, camera status)
 
 
@@ -89,6 +92,18 @@ def look_reasons(event: EdgeEvent) -> list[str]:
     ):
         reasons.append("frames_disagree")
     return reasons
+
+
+class FrameRead(BaseModel):
+    """What the reader said about one frame of a pass. The pass keeps them so a rule for when to
+    accept a plate can be tested later on the frames the device really saw."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    t_ms: int = Field(ge=0, le=600_000)  # milliseconds since the first frame of the pass
+    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")  # None: no read
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    sharpness: float | None = Field(default=None, ge=0.0, le=50.0)  # edge strength of the plate
 
 
 class Timings(BaseModel):
@@ -195,6 +210,7 @@ class EdgeEvent(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0)  # from the best frame to the judgement
     timings: Timings | None = None
     verification: Verification | None = None
+    frames: list[FrameRead] = Field(default_factory=list, max_length=MAX_FRAMES)  # per frame reads
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id used for this event
     software_version: str = Field(default="", max_length=64)
     release_version: str = Field(default="", max_length=16)  # the model release in use
@@ -270,6 +286,7 @@ class EventIn(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0, le=600_000)
     timings: Timings | None = None
     verification: Verification | None = None
+    frames: list[FrameRead] = Field(default_factory=list, max_length=MAX_FRAMES)
     models: dict[str, str] = Field(default_factory=dict)
     software_version: str = Field(default="", max_length=64)
     release_version: str = Field(default="", max_length=16)

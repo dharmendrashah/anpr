@@ -1486,6 +1486,13 @@
           ],
           "default": null
         },
+        "frames": {
+          "items": {
+            "$ref": "#/$defs/FrameRead"
+          },
+          "maxItems": 30,
+          "type": "array"
+        },
         "frames_seen": {
           "default": 1,
           "minimum": 1,
@@ -1732,6 +1739,7 @@
         "detections",
         "device_id",
         "digits",
+        "frames",
         "frames_seen",
         "gate",
         "id",
@@ -1821,6 +1829,13 @@
             }
           ],
           "default": null
+        },
+        "frames": {
+          "items": {
+            "$ref": "#/$defs/FrameRead"
+          },
+          "maxItems": 30,
+          "type": "array"
         },
         "frames_seen": {
           "default": 1,
@@ -2035,6 +2050,7 @@
         "detections",
         "device_id",
         "digits",
+        "frames",
         "frames_seen",
         "gate",
         "id",
@@ -2058,6 +2074,62 @@
         "twin_of",
         "vehicle_area",
         "verification"
+      ],
+      "type": "object"
+    },
+    "FrameRead": {
+      "additionalProperties": false,
+      "description": "What the reader said about one frame of a pass. The pass keeps them so a rule for when to\naccept a plate can be tested later on the frames the device really saw.",
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,6}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sharpness": {
+          "anyOf": [
+            {
+              "maximum": 50.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "t_ms": {
+          "maximum": 600000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "confidence",
+        "digits",
+        "sharpness",
+        "t_ms"
       ],
       "type": "object"
     },

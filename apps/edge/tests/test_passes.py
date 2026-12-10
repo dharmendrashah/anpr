@@ -1,5 +1,5 @@
 import pytest
-from anpr_core.edge import EdgeDecision
+from anpr_core.edge import MAX_FRAMES, EdgeDecision
 from anpr_edge.passes import MAX_PICTURES, PassSettings, PassTracker
 from anpr_edge.types import Observation, PlateRead
 from edge_support import ITS_PLATE, NEAR_TRUCK, at, picture
@@ -210,3 +210,40 @@ def test_a_vehicle_that_stayed_past_the_limit_is_not_reported_again_after_a_gap(
     assert tracker.add(obs(5.5)) is not None  # reported while still there
     assert tracker.add(obs(100)) is None  # a gap: the old pass closes silently, a new one starts
     assert tracker.finish() is not None  # and the new vehicle is reported on its own
+
+
+def test_every_frame_read_is_kept_in_order_with_its_time_since_the_first_frame() -> None:
+    tracker = PassTracker(SETTINGS)
+    _pass(
+        tracker,
+        obs(0, "1871", 0.95, sharp=2.0),
+        obs(0.2, None, plate=False),
+        obs(0.5, "1877", 0.40, sharp=0.7),
+    )
+    judgement = tracker.tick(at(3.0))
+    assert judgement is not None
+    assert [(f.t_ms, f.digits, f.confidence, f.sharpness) for f in judgement.frames] == [
+        (0, "1871", 0.95, 2.0),
+        (200, None, None, None),
+        (500, "1877", 0.40, 0.7),
+    ]
+
+
+def test_the_frame_log_is_capped_and_a_wild_sharpness_cannot_break_the_event() -> None:
+    tracker = PassTracker(SETTINGS)
+    _pass(tracker, *[obs(n * 0.1, sharp=99.0) for n in range(MAX_FRAMES + 5)])
+    judgement = tracker.tick(at(20.0))
+    assert judgement is not None
+    assert len(judgement.frames) == MAX_FRAMES
+    assert judgement.frames_seen == MAX_FRAMES + 5  # the counts still cover every frame
+    assert {f.sharpness for f in judgement.frames} == {50.0}
+
+
+def test_a_new_pass_starts_a_new_frame_log() -> None:
+    tracker = PassTracker(SETTINGS)
+    _pass(tracker, obs(0), obs(0.2))
+    assert tracker.tick(at(3.0)) is not None
+    _pass(tracker, obs(10, "2222"))
+    judgement = tracker.tick(at(14.0))
+    assert judgement is not None
+    assert [(f.t_ms, f.digits) for f in judgement.frames] == [(0, "2222")]

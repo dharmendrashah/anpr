@@ -732,3 +732,40 @@ def test_a_bad_site_is_refused_and_nothing_changes(world: World, site: dict[str,
     assert world.call("PUT", "/api/edge/devices/gate-01", {"site": site}).status == 422
     listing: Any = world.call("GET", "/api/edge/devices").body
     assert listing["items"][0]["site"] is None
+
+
+def test_the_frame_reads_of_a_pass_are_stored_with_the_event(world: World) -> None:
+    token = _register(world)
+    frames = [
+        {"t_ms": 0, "digits": "1871", "confidence": 0.95, "sharpness": 1.9},
+        {"t_ms": 250},
+    ]
+    response = _device_call(world, token, "POST", "/api/edge/events", _event(frames=frames))
+    assert response.status == 201, response.body
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    assert [(f.t_ms, f.digits) for f in stored.frames] == [(0, "1871"), (250, None)]
+
+
+def test_an_event_without_frame_reads_still_loads_as_before(world: World) -> None:
+    token = _register(world)
+    assert _device_call(world, token, "POST", "/api/edge/events", _event()).status == 201
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    assert stored.frames == []
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [
+        [{"t_ms": n} for n in range(31)],
+        [{"t_ms": -1}],
+        [{"t_ms": 0, "digits": "12345678"}],
+        [{"t_ms": 0, "confidence": 1.5}],
+        [{"t_ms": 0, "plate": "1871"}],
+    ],
+)
+def test_bad_frame_reads_are_refused(world: World, frames: list[dict[str, Any]]) -> None:
+    token = _register(world)
+    response = _device_call(world, token, "POST", "/api/edge/events", _event(frames=frames))
+    assert response.status == 422

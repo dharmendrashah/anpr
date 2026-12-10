@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from anpr_core.edge import EdgeDecision
+from anpr_core.edge import MAX_FRAMES, EdgeDecision, FrameRead
 
 from anpr_edge.types import Judgement, Observation
 
@@ -42,6 +42,7 @@ class PassTracker:
         self._plates = 0
         self._others = 0
         self._reads: list[tuple[str, float]] = []
+        self._frames: list[FrameRead] = []
         self._pictures: dict[str | None, Observation] = {}  # the best frame per digit string
 
     @property
@@ -64,6 +65,7 @@ class PassTracker:
         self._seen += 1
         self._plates += observation.plate_seen
         self._others = max(self._others, observation.other_vehicles)
+        self._log_frame(observation)
         key = observation.read.digits if observation.read else None
         if observation.read is not None:
             self._reads.append((observation.read.digits, observation.read.confidence))
@@ -92,6 +94,21 @@ class PassTracker:
         judgement = self._judge() if self._active and not self._reported else None
         self._reset()
         return judgement
+
+    def _log_frame(self, observation: Observation) -> None:
+        if len(self._frames) >= MAX_FRAMES:
+            return
+        assert self._first is not None
+        read = observation.read
+        sharpness = observation.plate_sharpness
+        self._frames.append(
+            FrameRead(
+                t_ms=round((observation.captured_at - self._first).total_seconds() * 1000),
+                digits=read.digits if read else None,
+                confidence=min(1.0, max(0.0, read.confidence)) if read else None,
+                sharpness=None if sharpness is None else min(50.0, max(0.0, sharpness)),
+            )
+        )
 
     def _trim_pictures(self) -> None:
         while len(self._pictures) > MAX_PICTURES:
@@ -129,6 +146,7 @@ class PassTracker:
             stages=best.stages,
             models=best.models,
             release_version=best.release_version,
+            frames=tuple(self._frames),
         )
 
     def _winner(self) -> tuple[str, float, int] | None:
