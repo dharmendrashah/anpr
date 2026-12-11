@@ -136,3 +136,43 @@ def test_the_order_and_each_change_of_update_state_are_logged_once(
     lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("update:")]
     assert lines[0].startswith("update: hub asks for 1.7.0; state")
     assert len(lines) == len(set(lines))  # the same line is never repeated back to back
+
+
+def test_old_images_are_cleaned_only_when_no_update_is_under_way() -> None:
+    from anpr_agent.cleanup import Cleaner
+
+    class Counting:
+        pruned = 0
+
+        def of_repo(self, repo: str) -> list[str]:
+            return []
+
+        def remove(self, image: str) -> bool:
+            return True
+
+        def prune_unnamed(self) -> bool:
+            self.pruned += 1
+            return True
+
+    images = Counting()
+    world = World()
+    cleaner = Cleaner(images, lambda: f"{IMAGE_REPO}:1.6.0", IMAGE_REPO, lambda: 1.0)
+    busy = Agent(
+        _collector(FakeDocker(RUNNING), FakeClock()),
+        FakeHub(world.ack("1.7.0")),
+        lambda _: None,
+        world.updater(),
+        cleaner,
+    )
+    busy.step()
+    assert images.pruned == 0  # an image is being fetched for a switch
+    idle_world = World()
+    idle = Agent(
+        _collector(FakeDocker(RUNNING), FakeClock()),
+        FakeHub(idle_world.ack(None)),
+        lambda _: None,
+        idle_world.updater(),
+        cleaner,
+    )
+    idle.step()
+    assert images.pruned == 1

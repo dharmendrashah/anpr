@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 
+from anpr_agent.cleanup import Cleaner
 from anpr_agent.collect import Collector
 from anpr_agent.hub import DEFAULT_POLL_S, Hub, HubError
 from anpr_agent.report import Report
@@ -22,11 +23,13 @@ class Agent:
         hub: Hub,
         sleep: Callable[[float], None],
         updater: Updater | None = None,
+        cleaner: Cleaner | None = None,
     ) -> None:
         self._collector = collector
         self._hub = hub
         self._sleep = sleep
         self._updater = updater
+        self._cleaner = cleaner
         self._failures = 0
         self._told: tuple[str | None, tuple[str, str]] | None = None
 
@@ -52,6 +55,8 @@ class Agent:
             return wait
         self._updater.advance(ack)
         self._tell(ack.update.target if ack.update else None)
+        if self._cleaner is not None and self._updater.settled():
+            self._cleaner.run_if_due()
         hint = self._updater.wait_hint()
         return wait if hint is None else min(wait, hint)
 

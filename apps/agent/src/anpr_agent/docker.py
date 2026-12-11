@@ -13,6 +13,7 @@ from anpr_agent.shell import Running, Shell, ShellResult
 DOCKER_TIMEOUT_S = 30.0
 CHECK_TIMEOUT_S = 120.0  # the new image's own configuration check
 UP_TIMEOUT_S = 120.0  # stopping the old container and starting the new one
+REMOVE_TIMEOUT_S = 120.0  # removing a large image
 NEVER_STARTED = "0001-01-01"  # what Docker writes for a container that has not run
 
 
@@ -95,6 +96,26 @@ class ComposeDocker:
             ["docker", "compose", "-f", str(self._compose_file), "up", "-d", self._service],
             UP_TIMEOUT_S,
         )
+
+
+class DockerImages:
+    """The gate machine's images, asked of the docker program."""
+
+    def __init__(self, shell: Shell) -> None:
+        self._shell = shell
+
+    def of_repo(self, repo: str) -> list[str] | None:
+        listed = self._shell.run(
+            ["docker", "image", "ls", repo, "--format", "{{.Repository}}:{{.Tag}}"],
+            DOCKER_TIMEOUT_S,
+        )
+        return listed.out.split() if listed.ok else None
+
+    def remove(self, image: str) -> bool:
+        return self._shell.run(["docker", "rmi", image], REMOVE_TIMEOUT_S).ok
+
+    def prune_unnamed(self) -> bool:
+        return self._shell.run(["docker", "image", "prune", "-f"], REMOVE_TIMEOUT_S).ok
 
 
 def parse_inspect(text: str) -> ContainerInfo | None:

@@ -188,6 +188,10 @@ class Updater:
             return "updating", f"going back to {_version_of(self._state.previous_image)}"
         return self._live or (self._state.last_state, self._state.last_note)
 
+    def settled(self) -> bool:
+        """True when no update is under way and no image has been fetched for one."""
+        return self._state.phase == IDLE and self._pull is None and self._pulled is None
+
     def wait_hint(self) -> float | None:
         """A shorter wait while a switch is being watched."""
         busy = self._state.phase != IDLE or self._pull is not None

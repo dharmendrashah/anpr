@@ -11,14 +11,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from anpr_agent import __version__
+from anpr_agent.cleanup import Cleaner
 from anpr_agent.collect import Collector, TcpProber
 from anpr_agent.config import AgentConfig, ConfigError, load_config
-from anpr_agent.docker import ComposeDocker
+from anpr_agent.docker import ComposeDocker, DockerImages
 from anpr_agent.host import LinuxHost
 from anpr_agent.hub import HttpHub, HubError
 from anpr_agent.loop import Agent
 from anpr_agent.shell import SubprocessShell
-from anpr_agent.update import Updater
+from anpr_agent.update import IMAGE_REPO, Updater
 from anpr_agent.update_files import EnvFileImage, JsonStateStore
 
 DEFAULT_INSTALL_DIR = "/opt/anpr-edge"
@@ -43,6 +44,11 @@ def build_updater(config: AgentConfig) -> Updater:
         JsonStateStore(config.state_dir / "agent-update.json"),
         time.monotonic,
     )
+
+
+def build_cleaner(config: AgentConfig) -> Cleaner:
+    current = EnvFileImage(config.compose_file.with_name(".env"), config.compose_file).current
+    return Cleaner(DockerImages(SubprocessShell()), current, IMAGE_REPO, time.monotonic)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -73,5 +79,5 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         return 0
     log.info("anpr-agent %s reporting to %s", __version__, config.hub_url)
-    Agent(collector, hub, time.sleep, build_updater(config)).run()
+    Agent(collector, hub, time.sleep, build_updater(config), build_cleaner(config)).run()
     return 0
