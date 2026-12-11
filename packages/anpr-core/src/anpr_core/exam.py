@@ -9,7 +9,7 @@ image taken at the same gate within ten minutes of an exam image (the same truck
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.edge import parse_time
@@ -47,11 +47,22 @@ def taken_at(record: ImageRecord) -> datetime | None:
     return naive.replace(tzinfo=timezone.utc if _EDGE_FOLDER in record.uri else OMAN)
 
 
-class ExamKeys:
-    """The groups, plate digits and capture times of the exam images, built once for a list."""
+def _in_exam(record: ImageRecord) -> bool:
+    return record.exam
 
-    def __init__(self, records: Iterable[ImageRecord]) -> None:
-        exam = [r for r in records if r.exam]
+
+class ExamKeys:
+    """The groups, plate digits and capture times of the exam images, built once for a list.
+
+    `member` picks which records the keys describe (the exam by default), so the same rule can ask
+    whether a picture touches the golden set or the pictures a training run has seen.
+    """
+
+    def __init__(
+        self, records: Iterable[ImageRecord], member: Callable[[ImageRecord], bool] = _in_exam
+    ) -> None:
+        self._member = member
+        exam = [r for r in records if member(r)]
         self.groups = frozenset(r.group for r in exam)
         self.digits = frozenset(d for d in map(_digits, exam) if d)
         self.times: dict[str, list[datetime]] = {}
@@ -67,8 +78,8 @@ class ExamKeys:
         return any(abs(when - t) <= SAME_TRUCK_WINDOW for t in self.times.get(_gate(record), ()))
 
     def touches(self, record: ImageRecord) -> bool:
-        """True when this record is in the exam or could show a model an exam truck or plate."""
-        if record.exam or record.group in self.groups:
+        """True when this record is a member or could show a model a member's truck or plate."""
+        if self._member(record) or record.group in self.groups:
             return True
         digits = _digits(record)
         if digits is not None and digits in self.digits:

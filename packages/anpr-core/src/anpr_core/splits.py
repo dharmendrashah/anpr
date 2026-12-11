@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Literal
 
+from anpr_core.edge import parse_time
 from anpr_core.exam import ExamKeys
 from anpr_core.records import ImageRecord, ReviewStatus
 
@@ -69,19 +70,51 @@ def _hashed_split(group: str, seed: str, val_fraction: float) -> Split:
     return "val" if bucket < val_fraction * _BUCKETS else "train"
 
 
+def _unseen_since(
+    records: Sequence[ImageRecord], since: str | None
+) -> Callable[[ImageRecord], bool]:
+    """A test for pictures no training run is known to have seen, given when the last run started.
+
+    A picture passes when a person checked it after `since` and it does not touch (same group, same
+    plate digits, same gate within ten minutes) a trainable picture that was checked earlier, or
+    never by a person (an auto-accepted one). With no `since` every picture passes.
+    """
+    if since is None:
+        return lambda record: True
+    cutoff = parse_time(since)
+
+    def checked_after(record: ImageRecord) -> bool:
+        return record.reviewed_at is not None and parse_time(record.reviewed_at) > cutoff
+
+    seen = ExamKeys(
+        records,
+        lambda r: (
+            not (r.exam or r.golden) and r.training_labels() is not None and not checked_after(r)
+        ),
+    )
+    return lambda record: checked_after(record) and not seen.touches(record)
+
+
 def choose_golden(
-    records: Sequence[ImageRecord], count: int, *, seed: str = "golden-v1"
+    records: Sequence[ImageRecord],
+    count: int,
+    *,
+    seed: str = "golden-v1",
+    since: str | None = None,
 ) -> list[str]:
     """Pick up to `count` human-reviewed images for the golden test set.
 
     One image per vehicle (group), so the set is not many copies of the same truck, taken in turn
     from each device so every camera is represented. The choice depends only on the seed and the
     ids, so asking again gives the same images. Images already golden are not picked again, and a
-    vehicle that already has a golden image is skipped.
+    vehicle that already has a golden image is skipped. With `since` only pictures no training run
+    is known to have seen are taken, and none that would push an exam picture's vehicle out.
     """
     if count < 0:
         raise ValueError("count must not be negative")
     taken_groups = {r.group for r in records if r.golden}
+    unseen = _unseen_since(records, since)
+    exam = ExamKeys(records)
     candidates = [
         r
         for r in records
@@ -90,6 +123,8 @@ def choose_golden(
         and not r.exam
         and not r.background
         and r.group not in taken_groups
+        and unseen(r)
+        and not exam.touches(r)
     ]
     first_of_group: dict[str, ImageRecord] = {}
     for record in sorted(candidates, key=lambda r: _order_key(seed, r.id)):
@@ -118,18 +153,24 @@ def choose_exam(
     non_fronts: int = 25,
     fronts: int = 160,
     seed: str = "exam-v1",
+    since: str | None = None,
 ) -> list[str]:
     """Pick the images to add so the exam reaches `non_fronts` non-fronts and `fronts` near fronts.
 
     Only checked gate captures can be picked (they have an `event_id`), by the lowest seeded hash
     of that id, one per truck. Fronts must have been judged close enough to read. Images already in
     the exam count toward the targets, golden images are never taken, and a truck already in the
-    exam is not taken again. Asking twice gives the same images.
+    exam is not taken again. A picture that touches a golden picture (same vehicle, plate or time)
+    is skipped, because the exam is tested first and would push that golden picture out of the
+    golden set. With `since` only pictures no training run is known to have seen are taken, and
+    `fronts` counts the fronts already in the exam. Asking twice gives the same images.
     """
     if non_fronts < 0 or fronts < 0:
         raise ValueError("counts must not be negative")
     in_exam = [r for r in records if r.exam]
     taken_groups = {r.group for r in in_exam}
+    unseen = _unseen_since(records, since)
+    golden = ExamKeys(records, lambda r: r.golden)
     candidates = [
         r
         for r in records
@@ -138,6 +179,8 @@ def choose_exam(
         and not r.exam
         and not r.golden
         and r.group not in taken_groups
+        and unseen(r)
+        and not golden.touches(r)
     ]
 
     def pick(pool: list[ImageRecord], want: int) -> list[str]:

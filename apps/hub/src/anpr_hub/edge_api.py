@@ -41,7 +41,7 @@ from anpr_core.errors import TooManyEvents
 from anpr_core.exam import NEGATIVE_POOL_FLOOR, negative_pool
 from anpr_core.front_rules import rear_on_front
 from anpr_core.image_trace import trace_event
-from anpr_core.jobs import JobKind
+from anpr_core.jobs import newest_training_job
 from anpr_core.jpeg import jpeg_size
 from anpr_core.labels import Annotation
 from anpr_core.ocr import split_plate
@@ -335,7 +335,6 @@ def guard_exam(record: ImageRecord | None) -> None:
 _PLATE = HUB_CLASSES.id_of("plate")
 MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
-TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
 TALLY_DAYS = 30
 SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
 
@@ -902,14 +901,8 @@ class EdgeService:
         since = parse_time(self.clock()) - timedelta(days=TALLY_DAYS)
         events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
         checks = [e.review.checked_at for e in events if e.review is not None]
-        last_run = max(
-            (
-                j.created_at
-                for j in (self.jobs.list() if self.jobs else [])
-                if j.kind in TRAIN_KINDS
-            ),
-            default="",
-        )
+        last = newest_training_job(self.jobs.list() if self.jobs else [])
+        last_run = (last.started_at or last.created_at) if last else ""
         today = self.clock()[:10]
         everything = self.records.list() if self.records else []
         tally = TrainingTally(

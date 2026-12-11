@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -52,3 +53,20 @@ class JobRecord(BaseModel):
     # A spot machine can be reclaimed while it works; the hub then starts the job again.
     attempts: int = Field(default=1, ge=1)
     launched_at: str | None = None  # when the current worker machine was asked for
+
+
+TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
+
+
+def newest_training_job(jobs: Iterable[JobRecord]) -> JobRecord | None:
+    """The training job whose start decides which checks no run has seen yet.
+
+    Only a running or succeeded `train` or `train_ocr` job counts: a queued or failed one trained
+    on nothing. "Newest" is by the time it started, else the time it was created.
+    """
+    counted = [
+        j
+        for j in jobs
+        if j.kind in TRAIN_KINDS and j.status in (JobStatus.RUNNING, JobStatus.SUCCEEDED)
+    ]
+    return max(counted, key=lambda j: j.started_at or j.created_at, default=None)

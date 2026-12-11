@@ -315,6 +315,54 @@ def test_a_silly_golden_size_is_refused(world: World, body: object) -> None:
     assert world.call("POST", "/api/golden/sample", body).status == 422
 
 
+def _run(job_id: str, started: str | None, status: JobStatus = JobStatus.SUCCEEDED) -> JobRecord:
+    return JobRecord(
+        id=job_id,
+        kind=JobKind.TRAIN,
+        status=status,
+        created_at="2026-12-01T00:00:00Z",
+        started_at=started,
+    )
+
+
+def test_a_top_up_takes_only_checks_made_after_the_newest_runs_start(world: World) -> None:
+    world.records.save(_image("old", ReviewStatus.REVIEWED, reviewed_at="2026-12-01T00:00:00Z"))
+    world.records.save(_image("new", ReviewStatus.REVIEWED, reviewed_at="2026-12-03T00:00:00Z"))
+    world.jobs.save(_run("j", "2026-12-02T00:00:00Z"))
+    assert world.call("POST", "/api/golden/sample", {"count": 20}).body == {
+        "added": 1,
+        "golden_total": 1,
+    }
+    assert [r.id for r in world.records.list() if r.golden] == ["new"]
+
+
+def test_a_top_up_waits_while_a_running_job_has_no_start_time(world: World) -> None:
+    world.jobs.save(_run("j", None, JobStatus.RUNNING))
+    assert world.call("POST", "/api/golden/sample", {"count": 20}).status == 409
+    assert world.call("POST", "/api/exam/sample", {}).status == 409
+
+
+def test_golden_pictures_are_refused_while_a_plate_reader_is_in_use(world: World) -> None:
+    world.models.save(_reader("r1", ModelStatus.CHAMPION, 0.65))
+    world.records.save(_image("a", ReviewStatus.REVIEWED))
+    assert world.call("POST", "/api/golden/sample", {"count": 20}).status == 409
+    assert world.call("PUT", "/api/images/a/golden", {"golden": True}).status == 409
+    assert not world.records.get("a").golden  # type: ignore[union-attr]  # saved above
+
+
+def test_with_a_reader_in_use_golden_can_still_be_turned_off_and_the_exam_topped_up(
+    world: World,
+) -> None:
+    world.models.save(_reader("r1", ModelStatus.CHAMPION, 0.65))
+    world.records.save(_image("g", ReviewStatus.REVIEWED, golden=True))
+    world.records.save(_image("f", ReviewStatus.REVIEWED, event_id="e", near_enough=True))
+    assert world.call("PUT", "/api/images/g/golden", {"golden": False}).status == 200
+    assert world.call("POST", "/api/exam/sample", {"fronts": 5}).body == {
+        "added": 1,
+        "exam_total": 1,
+    }
+
+
 def test_the_plate_text_is_tidied_and_stored_with_the_review(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.PROPOSED))
     body = {"annotations": [TRUCK_BOX, PLATE_BOX], "plate_text": " 283 th "}

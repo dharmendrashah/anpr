@@ -2,7 +2,7 @@ import io
 from typing import Any
 
 import pytest
-from anpr_core.jobs import JobKind, JobRecord
+from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.records import NotFrontKind
 from hub_support import World, build_hub
 from PIL import Image
@@ -225,13 +225,45 @@ def test_the_tally_counts_checks_added_today_and_those_waiting_for_the_next_run(
     assert _tally(world) == {"added_today": 2, "waiting": 2}
 
 
+def _run(job_id: str, *, started: str | None, status: JobStatus = JobStatus.RUNNING) -> JobRecord:
+    return JobRecord(
+        id=job_id,
+        kind=JobKind.TRAIN,
+        status=status,
+        created_at="2026-12-04T19:00:00Z",
+        started_at=started,
+    )
+
+
+@pytest.mark.parametrize("status", [JobStatus.QUEUED, JobStatus.FAILED])
+def test_a_queued_or_failed_run_trained_on_nothing_and_does_not_empty_the_waiting_count(
+    world: World, status: JobStatus
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    _bulk(world, ["a"])
+    world.jobs.save(_run("j1", started="2026-12-04T20:00:01Z", status=status))
+    assert _tally(world)["waiting"] == 1
+
+
+def test_the_waiting_count_starts_at_the_runs_start_not_its_creation(world: World) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    world.now = "2026-12-04T19:30:00Z"
+    _bulk(world, ["a"])
+    world.jobs.save(
+        _run("j1", started="2026-12-04T19:45:00Z")
+    )  # created at 19:00, before the check
+    assert _tally(world)["waiting"] == 0
+
+
 def test_a_training_run_starting_empties_the_waiting_count_but_not_todays_count(
     world: World,
 ) -> None:
     token = _gate(world, "gate-r")
     _send(world, token, "a")
     _bulk(world, ["a"])
-    world.jobs.save(JobRecord(id="j1", kind=JobKind.TRAIN, created_at="2026-12-04T20:00:01Z"))
+    world.jobs.save(_run("j1", started="2026-12-04T20:00:01Z"))
     assert _tally(world) == {"added_today": 1, "waiting": 0}
     _send(world, token, "b", at="2026-12-04T19:51:00Z")
     world.now = "2026-12-04T20:30:00Z"

@@ -30,7 +30,7 @@ from anpr_core.job_params import (
     TrainJobParams,
     TrainOcrParams,
 )
-from anpr_core.jobs import JobKind, JobRecord, JobStatus
+from anpr_core.jobs import TRAIN_KINDS, JobKind, JobRecord, JobStatus, newest_training_job
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
 from anpr_core.ocr import DIGITS_TASK, OCR_TASK
@@ -64,11 +64,9 @@ LOST_WORKER_GRACE = timedelta(minutes=4)  # a new machine needs a moment to appe
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
 _ID = r"[A-Za-z0-9_-]{1,64}"
 
-_TRAINING_KINDS = {JobKind.TRAIN, JobKind.TRAIN_OCR}
-
 
 def _is_training(kind: JobKind) -> bool:
-    return kind in _TRAINING_KINDS
+    return kind in TRAIN_KINDS
 
 
 def _lane(kind: JobKind, params: dict[str, JsonValue]) -> str:
@@ -477,9 +475,11 @@ class Hub:
     def _sample_golden(self, request: Request) -> Response:
         """Top the golden set up to `count` images, chosen from the human-reviewed ones."""
         body = GoldenSampleBody.model_validate(request.body or {})
+        self._refuse_golden_change()
+        since = self._last_training_start()
         records = self._fresh().list()
         have = sum(r.golden for r in records)
-        chosen = set(choose_golden(records, max(0, body.count - have)))
+        chosen = set(choose_golden(records, max(0, body.count - have), since=since))
         for record in records:
             if record.id in chosen:
                 record.golden = True
@@ -487,9 +487,29 @@ class Hub:
         result = GoldenSampleResult(added=len(chosen), golden_total=have + len(chosen))
         return Response(200, result.model_dump(mode="json"))
 
+    def _last_training_start(self) -> str | None:
+        """When the newest training run began; checks made before it may have been trained on."""
+        job = newest_training_job(self._deps.jobs.list())
+        if job is None:
+            return None
+        if not job.started_at:
+            raise HttpError(409, "a training job is starting; try again in a minute")
+        return job.started_at
+
+    def _refuse_golden_change(self) -> None:
+        """New golden pictures change the reader's test set; its champion is not re-measured."""
+        if champion_of(self._deps.models, OCR_TASK) is not None:
+            raise HttpError(
+                409,
+                "the plate reader is in use and its score is kept for the current golden set; "
+                "adding golden pictures would block every new reader until it is measured again",
+            )
+
     def _golden(self, request: Request, image_id: str) -> Response:
         body = GoldenBody.model_validate(request.body)
         record = self._record_or_404(image_id)
+        if body.golden and not record.golden:
+            self._refuse_golden_change()
         if body.golden and record.status is not ReviewStatus.REVIEWED:
             raise HttpError(409, "only human-reviewed images can be part of the golden set")
         if body.golden and record.exam:
@@ -516,7 +536,10 @@ class Hub:
         body = ExamSampleBody.model_validate(request.body or {})
         records = self._fresh().list()
         have = sum(r.exam for r in records)
-        chosen = set(choose_exam(records, non_fronts=body.non_fronts, fronts=body.fronts))
+        since = self._last_training_start()
+        chosen = set(
+            choose_exam(records, non_fronts=body.non_fronts, fronts=body.fronts, since=since)
+        )
         for record in records:
             if record.id in chosen:
                 record.exam = True
