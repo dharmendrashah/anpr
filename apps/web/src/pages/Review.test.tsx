@@ -104,7 +104,7 @@ describe("Review", () => {
     await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
   });
 
-  it("skipping moves the image to the back without saving", async () => {
+  it("skipping goes to the next image without saving", async () => {
     const api = fakeApi([image("a"), image("b")]);
     show(api);
     await screen.findByAltText("vehicle frame");

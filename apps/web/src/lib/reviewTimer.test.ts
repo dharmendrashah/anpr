@@ -47,6 +47,13 @@ describe("ReviewTimer", () => {
     timer.commit(queue, timer.stop(id), 390);
   };
 
+  it("a store that refuses to write does not break a save", () => {
+    store.setItem = () => {
+      throw new Error("quota");
+    };
+    expect(() => handle("a", 4000)).not.toThrow();
+  });
+
   it("counts the time from the picture load to the save action", () => {
     for (const [i, ms] of [4000, 6000, 8000, 10000, 12000].entries()) handle(`i${i}`, ms);
     const stats = timer.stats("needs_plate");

@@ -201,7 +201,11 @@ export class ReviewTimer {
   private update(queue: string, change: (record: QueueRecord) => QueueRecord): void {
     const all = this.read();
     all[queue] = change(all[queue] ?? emptyRecord());
-    this.store.setItem(STORAGE_KEY, JSON.stringify(all));
+    try {
+      this.store.setItem(STORAGE_KEY, JSON.stringify(all));
+    } catch {
+      // storage full or blocked: the stopwatch loses this sample, the save must not fail
+    }
   }
 }
 

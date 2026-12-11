@@ -187,8 +187,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     if (!view || refreshed.current.has(view.id)) return;
     refreshed.current.add(view.id);
     const id = view.id;
-    api
-      .image(id)
+    retryOnce429(() => api.image(id))
       .then((fresh) => setUrls((now) => ({ ...now, [id]: fresh.url })))
       .catch((e: unknown) => setProblem(message(e)));
   };
@@ -270,7 +269,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             onPictureError={pictureFailed}
             onBusy={setSaving}
             onReload={async () => {
-              const fresh = await api.image(view.id);
+              const fresh = await retryOnce429(() => api.image(view.id));
               session.forget(view.id);
               session.update({ ...fresh, url: view.url });
             }}
