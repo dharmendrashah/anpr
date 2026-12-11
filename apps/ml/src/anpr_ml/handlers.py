@@ -213,10 +213,15 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         task,
         golden_ids=golden_ids,
         val_fraction=params.val_fraction,
+        negative_repeat=params.negative_repeat,
     )
 
     train_params = TrainParams(
-        epochs=params.epochs, imgsz=imgsz, batch=params.batch, device=params.device
+        epochs=params.epochs,
+        imgsz=imgsz,
+        batch=params.batch,
+        device=params.device,
+        seed=params.seed,
     )
     started = services.clock()
 
@@ -275,6 +280,8 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         "dataset_version": manifest.version,
         "golden_version": manifest.golden_version,
         "counts": dict(manifest.counts),
+        "negative_copies": manifest.negative_copies,
+        "seed": params.seed,
         "map50_95": candidate_metrics.map50_95 if candidate_metrics else None,
         "gate": gate,
     }

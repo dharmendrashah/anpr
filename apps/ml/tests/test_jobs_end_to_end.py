@@ -13,7 +13,7 @@ from anpr_core.tasks import TRUCK_FRONT
 from anpr_ml.handlers import Services
 from anpr_ml.runner import run_job
 from pydantic import JsonValue
-from support import NOW, PLATE_ID, build_services
+from support import NOW, PLATE_ID, FakeModel, build_services
 
 
 def _add_images(services: Services, n: int, *, golden: int = 0) -> None:
@@ -114,6 +114,18 @@ def test_a_training_job_reports_its_progress_epoch_by_epoch(tmp_path: Path) -> N
     finished = run_job(_queue(services, JobKind.TRAIN, params), services)
     assert finished.status is JobStatus.SUCCEEDED
     assert seen == [(1, 4, "training"), (2, 4, "training"), (3, 4, "training"), (4, 4, "training")]
+
+
+def test_a_training_job_passes_its_seed_on_and_reports_the_negative_copies(
+    tmp_path: Path,
+) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 40)
+    params: dict[str, JsonValue] = {"task": "plate", "device": "cpu", "seed": 7}
+    finished = run_job(_queue(services, JobKind.TRAIN, params), services)
+    assert finished.status is JobStatus.SUCCEEDED
+    assert FakeModel.train_options["seed"] == 7
+    assert (finished.result["seed"], finished.result["negative_copies"]) == (7, 0)
 
 
 def test_training_with_a_golden_set_measures_both_models_and_previews_the_gate(

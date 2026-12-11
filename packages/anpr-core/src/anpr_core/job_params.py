@@ -50,3 +50,6 @@ class TrainJobParams(_Params):
     imgsz: int | None = Field(default=None, gt=0)  # None keeps the production size of the task
     val_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
     device: str = "0"
+    seed: int = Field(default=0, ge=0)  # training randomness only; the image split never changes
+    # Extra copies of each "not a front" picture in the training set (front task only). 0: none.
+    negative_repeat: int = Field(default=0, ge=0, le=5)

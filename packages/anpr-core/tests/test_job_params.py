@@ -30,6 +30,9 @@ def test_defaults_are_the_safe_choices() -> None:
         (TrainJobParams, {"task": "plate", "epochs": 0}),
         (TrainJobParams, {"task": "plate", "val_fraction": 1.0}),
         (TrainJobParams, {"task": "plate", "imgsz": -5}),
+        (TrainJobParams, {"task": "truck_front", "negative_repeat": 6}),
+        (TrainJobParams, {"task": "truck_front", "negative_repeat": -1}),
+        (TrainJobParams, {"task": "truck_front", "seed": -1}),
     ],
 )
 def test_invalid_settings_are_rejected(model: type, values: dict[str, object]) -> None:
@@ -41,3 +44,9 @@ def test_settings_are_immutable() -> None:
     params = IngestParams(prefix="gs://b/")
     with pytest.raises(ValidationError):
         params.prefix = "other"  # type: ignore[misc]  # frozen model: this must fail
+
+
+def test_a_training_run_defaults_to_no_repeats_and_seed_zero() -> None:
+    train = TrainJobParams(task="truck_front")
+    assert (train.seed, train.negative_repeat) == (0, 0)
+    assert TrainJobParams(task="truck_front", seed=7, negative_repeat=5).seed == 7

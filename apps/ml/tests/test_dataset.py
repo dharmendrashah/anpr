@@ -199,3 +199,40 @@ def test_a_rejected_rear_teaches_the_front_finder_but_not_the_plate_finder(tmp_p
     plate = export_dataset(records, store, tmp_path / "plate", PLATE)
     assert any("rear" in ids for ids in front.image_ids.values())
     assert all("rear" not in ids for ids in plate.image_ids.values())
+
+
+def _with_rears(n_rears: int = 20) -> tuple[list[ImageRecord], MemoryObjectStore]:
+    records, _ = _world()
+    for k in range(n_rears):
+        rear = _rec(f"rear{k:02d}", annotations=[])
+        rear.background = True
+        records.append(rear)
+    return records, MemoryObjectStore({r.uri: f"bytes-{r.id}".encode() for r in records})
+
+
+def test_negative_repeat_adds_copies_of_training_rears_only_for_the_front_finder(
+    tmp_path: Path,
+) -> None:
+    records, store = _with_rears()
+    manifest = export_dataset(
+        records, store, tmp_path / "ds", TRUCK_FRONT, golden_ids=[], negative_repeat=3
+    )
+    rears = [i for i in manifest.image_ids["train"] if i.startswith("rear")]
+    assert manifest.negative_copies == 3 * len(rears) > 0
+    train = tmp_path / "ds" / "images" / "train"
+    for rear in rears:
+        assert (train / f"{rear}__r3.jpg").read_bytes() == f"bytes-{rear}".encode()
+        assert (tmp_path / "ds" / "labels" / "train" / f"{rear}__r3.txt").read_text() == ""
+        assert not (train / f"{rear}__r4.jpg").exists()
+    assert not list((tmp_path / "ds" / "images" / "val").glob("*__r*"))
+    assert len(list(train.glob("*__r*"))) == manifest.negative_copies
+    assert manifest.counts["train"] == len(manifest.image_ids["train"])  # copies are not counted
+
+
+def test_no_copies_are_made_by_default_or_for_the_plate_finder(tmp_path: Path) -> None:
+    records, store = _with_rears()
+    plain = export_dataset(records, store, tmp_path / "a", TRUCK_FRONT, golden_ids=[])
+    plate = export_dataset(records, store, tmp_path / "b", PLATE, golden_ids=[], negative_repeat=3)
+    assert (plain.negative_copies, plate.negative_copies) == (0, 0)
+    assert not list((tmp_path / "a").rglob("*__r*"))
+    assert not list((tmp_path / "b").rglob("*__r*"))

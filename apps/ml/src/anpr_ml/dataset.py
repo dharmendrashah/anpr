@@ -33,6 +33,7 @@ class DatasetManifest(BaseModel):
     class_name: str
     counts: dict[str, int]
     image_ids: dict[str, list[str]]
+    negative_copies: int = 0  # extra training copies of not-front pictures
 
 
 def export_dataset(
@@ -44,12 +45,16 @@ def export_dataset(
     golden_ids: Iterable[str] = (),
     val_fraction: float = 0.15,
     seed: str = "v1",
+    negative_repeat: int = 0,
 ) -> DatasetManifest:
     """Write images, YOLO labels and the yaml files for one task.
 
     The labels keep only the task's class, renumbered to 0. Reviewed images with no object of
     that class are kept as background images (an empty label file), which teaches the model what
-    is *not* a plate. The golden images get their own yaml (`golden.yaml`) for evaluation.
+    is *not* a plate. With `negative_repeat`, the front task also gets that many extra copies of
+    every not-front picture in the train split, so the few hard negatives are seen more often (the
+    copies are not new pictures; the manifest counts them apart). The golden images get their
+    own yaml (`golden.yaml`) for evaluation.
     """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetError(f"output folder is not empty: {out_dir}")
@@ -57,8 +62,10 @@ def export_dataset(
     splits = assign_splits(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
     # A rear or side that someone rejected as "not a front" teaches the front finder what to ignore,
     # but a plate may well be visible on it, so it is no example of "no plate" for the plate task.
-    only_fronts = task.class_name != TRUCK_FRONT.class_name
-    used = [r for r in records if splits[r.id] != "excluded" and not (only_fronts and r.background)]
+    skip_not_fronts = task.class_name != TRUCK_FRONT.class_name
+    used = [
+        r for r in records if splits[r.id] != "excluded" and not (skip_not_fronts and r.background)
+    ]
     leaked = leaks_exam(records, [r.id for r in used])
     if leaked:  # the split already keeps them out, so this is a guard against a future change
         raise DatasetError(f"exam images would be trained on: {leaked}")
@@ -69,7 +76,10 @@ def export_dataset(
 
     class_id = HUB_CLASSES.id_of(task.class_name)
     ids_by_split: dict[str, list[str]] = {"train": [], "val": [], "golden": []}
-    fingerprint = hashlib.sha1(f"{task.name}|{seed}".encode(), usedforsecurity=False)
+    fingerprint = hashlib.sha1(
+        f"{task.name}|{seed}|{negative_repeat}".encode(), usedforsecurity=False
+    )
+    negative_copies = 0
     golden_fingerprint = hashlib.sha1(f"golden|{task.name}".encode(), usedforsecurity=False)
 
     for record in sorted(used, key=lambda r: r.id):
@@ -77,6 +87,12 @@ def export_dataset(
         labels = _labels_for_task(record, class_id)
         _write_image_and_labels(store, out_dir, record, split, labels)
         ids_by_split[split].append(record.id)
+        if split == "train" and record.background and not skip_not_fronts:  # front task
+            for copy in range(1, negative_repeat + 1):
+                _write_image_and_labels(
+                    store, out_dir, record, split, labels, f"{record.id}__r{copy}"
+                )
+                negative_copies += 1
         fingerprint.update(f"|{record.id}|{split}|{labels}".encode())
         if split == "golden":
             golden_fingerprint.update(f"|{record.id}|{labels}".encode())
@@ -88,6 +104,7 @@ def export_dataset(
         class_name=task.class_name,
         counts={name: len(ids) for name, ids in ids_by_split.items()},
         image_ids=ids_by_split,
+        negative_copies=negative_copies,
     )
     _write_yaml_files(out_dir, task, has_golden=bool(ids_by_split["golden"]))
     (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
@@ -107,10 +124,16 @@ def _labels_for_task(record: ImageRecord, class_id: int) -> str:
 
 
 def _write_image_and_labels(
-    store: ObjectStore, out_dir: Path, record: ImageRecord, split: Split, labels: str
+    store: ObjectStore,
+    out_dir: Path,
+    record: ImageRecord,
+    split: Split,
+    labels: str,
+    name: str | None = None,
 ) -> None:
-    image_path = out_dir / "images" / split / f"{record.id}.jpg"
-    label_path = out_dir / "labels" / split / f"{record.id}.txt"
+    name = name or record.id
+    image_path = out_dir / "images" / split / f"{name}.jpg"
+    label_path = out_dir / "labels" / split / f"{name}.txt"
     image_path.parent.mkdir(parents=True, exist_ok=True)
     label_path.parent.mkdir(parents=True, exist_ok=True)
     image_path.write_bytes(store.read_bytes(record.uri))

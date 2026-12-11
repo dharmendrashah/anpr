@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 from anpr_core.boxes import Box
 from anpr_core.fakes import (
@@ -75,6 +76,8 @@ class _FakeTrainer:
 
 
 class FakeModel:
+    train_options: ClassVar[dict[str, object]] = {}  # what the last training run was asked
+
     def __init__(self, weights: bytes) -> None:
         self._weights = weights
         self.callbacks: list[tuple[str, Callable[[object], None]]] = []
@@ -86,6 +89,7 @@ class FakeModel:
         self.callbacks.append((event, func))
 
     def train(self, **options: object) -> object:
+        FakeModel.train_options = dict(options)
         epochs = int(str(options["epochs"]))
         for epoch in range(epochs):  # Ultralytics reports each finished epoch to its callbacks
             for event, func in self.callbacks:

@@ -1217,6 +1217,8 @@ export interface TrainJobParams {
   device?: string;
   epochs?: number;
   imgsz?: number | null;
+  negative_repeat?: number;
+  seed?: number;
   task: string;
   val_fraction?: number;
 }

@@ -3793,6 +3793,17 @@
           ],
           "default": null
         },
+        "negative_repeat": {
+          "default": 0,
+          "maximum": 5,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seed": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
         "task": {
           "type": "string"
         },
