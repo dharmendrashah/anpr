@@ -16,7 +16,7 @@ describe("console tab", () => {
   it("is a tab of the gate page, reachable by address", async () => {
     renderAt("/gates/gate-01/console");
     expect(await screen.findByRole("heading", { name: "Console" })).toBeInTheDocument();
-    expect(screen.getByText("Nothing has been sent to this gate yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing has been sent to this gate yet.")).toBeInTheDocument();
   });
 
   it("sends the chosen job and opens its answer", async () => {

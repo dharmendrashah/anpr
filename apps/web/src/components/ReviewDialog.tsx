@@ -119,7 +119,8 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
         for (const image of more.slice(0, AHEAD)) preload(image.url);
         setFrozen((now) => [...now, ...more]);
       })
-      .catch(() => {
+      .catch((e: unknown) => {
+        console.warn("review: next page failed", e);
         asked.current = -1; // try again the next time the person moves
       });
     return () => {
@@ -192,7 +193,13 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       .catch((e: unknown) => setProblem(message(e)));
   };
 
-  const position = inList ? `Image ${base + index + 1} of ${total}` : "Not in this list";
+  const position = inList
+    ? `Image ${base + index + 1} of ${total}`
+    : detail === null
+      ? ""
+      : detail.in_list
+        ? "On another page"
+        : "Not in this list";
 
   return (
     <Dialog open onOpenChange={(now) => !now && close()}>

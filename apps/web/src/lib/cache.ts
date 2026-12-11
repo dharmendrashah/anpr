@@ -1,6 +1,7 @@
 /** Small in-memory caches for the capture screens, so moving around does not fetch again. */
 
-export const FRESH_MS = 20 * 60 * 1000; // hub picture links last 30 minutes; stay well inside that
+// Hub picture links last 30 minutes and the hub hands out one for up to 15, so 10 here keeps 25 in all.
+export const FRESH_MS = 10 * 60 * 1000;
 
 export class TtlCache<V> {
   private readonly entries = new Map<string, { at: number; value: V }>();
