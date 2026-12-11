@@ -74,6 +74,7 @@ export interface EventQuery {
   version?: string;
   release?: string;
   reason?: string;
+  near?: "unanswered";
   dedupe?: "1";
   limit?: number;
   offset?: number;

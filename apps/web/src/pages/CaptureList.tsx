@@ -205,6 +205,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           <Filter label="Result" value={values.decision} onChange={(decision) => setQuery({ decision })} options={[{ value: "", label: "Any" }, ...(["read", "held", "no_plate", "not_read"] as const).map((d) => ({ value: d, label: DECISION_LABEL[d] }))]} />
           <Filter label="Backend" value={values.backend} onChange={(backend) => setQuery({ backend })} options={[{ value: "", label: "Any" }, ...Object.entries(BACKEND_LABEL).map(([value, label]) => ({ value, label }))]} />
           <Filter label="Why look" value={values.reason} onChange={(reason) => setQuery({ reason })} options={[{ value: "", label: "Any" }, ...Object.entries(REASON_LABEL).map(([value, label]) => ({ value, label }))]} />
+          <Filter label="Close enough?" value={values.near} onChange={(near) => setQuery({ near })} options={[{ value: "", label: "Any" }, { value: "unanswered", label: "Not answered" }]} />
           <Filter label="Same truck" value={values.twins} onChange={(twins) => setQuery({ twins })} options={[{ value: "", label: "Both cameras" }, { value: "hide", label: "First camera only" }]} />
           <Filter
             label="Time"

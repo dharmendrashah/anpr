@@ -4,7 +4,14 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from anpr_core.edge import EdgeDecision, EdgeEvent, Verification, VerificationStatus
+from anpr_core.edge import (
+    CaptureOutcome,
+    CaptureReview,
+    EdgeDecision,
+    EdgeEvent,
+    Verification,
+    VerificationStatus,
+)
 from hub_support import World, build_hub
 
 # The hub's clock is 2026-12-04 20:00 UTC, which is 00:00 on 5 December in Oman.
@@ -171,3 +178,15 @@ def test_a_reason_keeps_only_unchecked_captures_a_person_should_look_at_for_it(
     assert ids(world, reason="no_plate") == ["noplate"]
     assert ids(world, reason="frames_disagree") == []
     assert world.call("GET", "/api/edge/events", query={"reason": "boring"}).status == 422
+
+
+def test_near_unanswered_keeps_checked_fronts_nobody_judged_close_or_far(world: World) -> None:
+    def review(outcome: CaptureOutcome, near: bool | None) -> CaptureReview:
+        return CaptureReview(outcome=outcome, checked_at="t", near_enough=near)
+
+    save(world, "old", "2026-12-04T10:00:00Z", review=review(CaptureOutcome.RIGHT, None))
+    save(world, "new", "2026-12-04T10:01:00Z", review=review(CaptureOutcome.RIGHT, True))
+    save(world, "rear", "2026-12-04T10:02:00Z", review=review(CaptureOutcome.NOT_FRONT, None))
+    save(world, "unchecked", "2026-12-04T10:03:00Z")
+    assert ids(world, near="unanswered") == ["old"]
+    assert world.call("GET", "/api/edge/events", query={"near": "yes"}).status == 422

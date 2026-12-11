@@ -32,6 +32,7 @@ export const CAPTURE_DEFAULTS = {
   version: "", // a camera settings version, or "none" for captures from before versions
   release: "", // a model release, or "none"
   reason: "", // why a person should look: one of REASON_LABEL's keys
+  near: "", // "unanswered": checked fronts not yet judged close enough or too far
   sort: "newest",
   seed: "", // with the random order: the same seed gives the same order
   twins: "",
@@ -132,6 +133,7 @@ export function parseCaptureQuery(raw: CaptureQuery) {
     decision: oneOf(raw.decision, DECISIONS, ""),
     backend: oneOf(raw.backend, BACKENDS, ""),
     reason: oneOf(raw.reason, REASONS, ""),
+    near: oneOf(raw.near, ["", "unanswered"], ""),
     sort: oneOf(raw.sort, SORTS, "newest"),
     hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
     from,
@@ -155,6 +157,7 @@ export function toEventQuery(values: ParsedCaptureQuery, fixedDevice?: string): 
     ...(values.version ? { version: values.version } : {}),
     ...(values.release ? { release: values.release } : {}),
     ...(values.reason ? { reason: values.reason } : {}),
+    ...(values.near ? { near: "unanswered" as const } : {}),
     sort: values.sort,
     ...(values.sort === "random" && values.seed ? { seed: values.seed } : {}),
     ...(values.twins === "hide" ? { dedupe: "1" as const } : {}),

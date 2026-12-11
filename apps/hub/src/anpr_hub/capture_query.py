@@ -42,6 +42,12 @@ def _reason(raw: str) -> str:
     return raw
 
 
+def _near(raw: str) -> bool:
+    if raw != "unanswered":
+        raise HttpError(422, "near must be 'unanswered'")
+    return True
+
+
 def _version(raw: str) -> frozenset[int | None]:
     if raw == "none":
         return frozenset({None})
@@ -105,6 +111,7 @@ def list_spec(query: Mapping[str, str], now: datetime, max_days: int) -> FilterS
         version=_version(query["version"]) if "version" in query else None,
         release=_release(query["release"]) if "release" in query else None,
         reason=_reason(query["reason"]) if "reason" in query else None,
+        near_unanswered=_near(query["near"]) if "near" in query else False,
         view=_view(query.get("view", "all")),
         q=query.get("q", ""),
         hide_twins=query.get("dedupe") == "1",

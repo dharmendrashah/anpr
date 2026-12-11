@@ -223,6 +223,19 @@ describe("checking many at once", () => {
     expect(screen.getByLabelText("Why look")).toHaveDisplayValue("Vehicle far away");
   });
 
+  it("asks only for checked fronts with no close-enough answer when told to", async () => {
+    const { api } = renderAt("/captures?view=checked&near=unanswered");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ near: "unanswered" });
+    expect(screen.getByLabelText("Close enough?")).toHaveDisplayValue("Not answered");
+  });
+
+  it("ignores a near value it does not know", async () => {
+    const { api } = renderAt("/captures?near=yes");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).not.toHaveProperty("near");
+  });
+
   it("ignores a reason it does not know", async () => {
     const { api } = renderAt("/captures?reason=boring");
     await screen.findByText("56880");

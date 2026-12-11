@@ -68,6 +68,8 @@ class FilterSpec:
     version: frozenset[int | None] | None = None  # None inside the set: no version was known
     release: frozenset[str] | None = None  # "" inside the set: no release was known
     reason: str | None = None  # one of LOOK_REASONS: unchecked captures with that reason
+    # Checked fronts nobody has said are close enough or too far (the exam needs the answer).
+    near_unanswered: bool = False
     view: View = View.ALL
     q: str = ""
     hide_twins: bool = False
@@ -197,6 +199,15 @@ def find_twins(events: Iterable[EdgeEvent]) -> dict[str, str]:
     return twins
 
 
+def _front_without_near_answer(event: EdgeEvent) -> bool:
+    review = event.review
+    return (
+        review is not None
+        and review.outcome is not CaptureOutcome.NOT_FRONT
+        and review.near_enough is None
+    )
+
+
 def apply_filters(events: Sequence[EdgeEvent], spec: FilterSpec) -> Filtered:
     """Keep the captures `spec` asks for. `events` should come from `read_bounds(spec)`."""
     twins = find_twins(events)
@@ -217,6 +228,8 @@ def apply_filters(events: Sequence[EdgeEvent], spec: FilterSpec) -> Filtered:
         kept = [e for e in kept if e.release_version in spec.release]
     if spec.reason is not None:
         kept = [e for e in kept if spec.reason in look_reasons(e)]
+    if spec.near_unanswered:
+        kept = [e for e in kept if _front_without_near_answer(e)]
     if spec.q.strip():
         needle = re.sub(r"[\s\-]", "", spec.q).upper()
         kept = [e for e in kept if needle in f"{e.digits or ''}{e.letters or ''}"]
