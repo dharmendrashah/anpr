@@ -153,6 +153,7 @@ def test_a_plate_that_cannot_be_read_is_recorded_without_text(world: World) -> N
         "near_enough": None,
         "not_front_kind": None,
         "image_id": image_id,
+        "via": "gate",
     }
     record = _image(world, image_id)
     assert (record.plate_text, record.plate_unreadable) == (None, True)
@@ -195,16 +196,14 @@ def test_a_rear_box_on_the_front_is_refused_and_the_capture_stays_unchecked(
     assert _stored(world).review is None
 
 
-def test_a_background_example_ignores_any_boxes_or_plate_that_came_with_it(world: World) -> None:
+def test_a_not_front_that_comes_with_a_front_box_or_a_plate_is_refused_and_writes_nothing(
+    world: World,
+) -> None:
     image_id = _capture(world)
-    call(
-        world,
-        "PUT",
-        "/api/edge/events/evt-1/review",
-        {"front": False, "annotations": SAME, "plate_text": "1871"},
-    )
-    record = _image(world, image_id)
-    assert (record.annotations, record.plate_text) == ([], None)
+    for body in ({"front": False, "annotations": SAME}, {"front": False, "plate_text": "1871"}):
+        assert call(world, "PUT", "/api/edge/events/evt-1/review", body).status == 422
+    assert world.records.get(image_id) is None
+    assert _stored(world).review is None
 
 
 def test_a_background_example_is_not_listed_as_a_plate_waiting_to_be_typed(world: World) -> None:

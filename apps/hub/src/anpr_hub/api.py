@@ -13,7 +13,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
-from anpr_core.front_rules import REAR_SIDE, TRUCK_FRONT, rear_on_front
+from anpr_core.edge import EdgeEvent
+from anpr_core.front_rules import REAR_SIDE, TRUCK_FRONT
 from anpr_core.image_query import (
     QUEUE_NAMES,
     ImageQuery,
@@ -23,6 +24,7 @@ from anpr_core.image_query import (
     queue_counts,
     select,
 )
+from anpr_core.image_trace import trace_event
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -35,15 +37,22 @@ from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
-from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
+from anpr_core.records import (
+    ImageRecord,
+    NotFrontKind,
+    ReviewStatus,
+    normalize_plate,
+    suggest_plate,
+)
 from anpr_core.registry import champion_of, check_promotion, promote_if_better
+from anpr_core.review_rules import ReviewAnswer, apply_answer
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService
-from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService, guard_exam
+from anpr_hub.edge_api import EdgeService, check_review, guard_exam
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.software_api import SoftwareService
@@ -100,28 +109,36 @@ class ReviewBody(BaseModel):
 
     annotations: list[AnnotationIn]
     unusable: bool = False
-    # What is written on the plate, or a tick that it cannot be read. An accepted image needs one.
+    # What is written on the plate, or a tick that it cannot be read. A front needs one.
     plate_text: str | None = None
     plate_unreadable: bool = False
+    # Only for a picture that came from a gate capture, where the question is asked.
+    near_enough: bool | None = None
+    # A not-front says what it shows. Left out, a lone rear or side box still makes it a not-front.
+    not_front_kind: NotFrontKind | None = None
     # The `reviewed_at` the page saw. Left out: no check. `null`: it expects "never reviewed".
     # Anything else must equal the stored value, or the save is refused (409).
     expected_reviewed_at: str | None = None
 
     @model_validator(mode="after")
-    def _plate_text_or_unreadable(self) -> ReviewBody:
-        if self.unusable:
-            return self
-        if _shows_only_a_rear(self.annotations):  # a vehicle to ignore: there is no plate to type
-            if self.plate_text is not None or self.plate_unreadable:
-                raise ValueError("a rear or side has no plate to type")
-            return self
+    def _tidy_plate(self) -> ReviewBody:
         if self.plate_text is not None:
             self.plate_text = normalize_plate(self.plate_text)
-            if self.plate_unreadable:
-                raise ValueError("a plate cannot be both typed and unreadable")
-        elif not self.plate_unreadable:
-            raise ValueError("type the plate number, or tick that it cannot be read")
         return self
+
+    def answer(self) -> ReviewAnswer:
+        boxes = tuple(
+            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in self.annotations
+        )
+        not_front = self.not_front_kind is not None or _shows_only_a_rear(self.annotations)
+        return ReviewAnswer(
+            front=not not_front,
+            boxes=boxes,
+            plate_text=self.plate_text,
+            plate_unreadable=self.plate_unreadable,
+            near_enough=self.near_enough,
+            not_front_kind=self.not_front_kind,
+        )
 
 
 class GoldenBody(BaseModel):
@@ -424,50 +441,65 @@ class Hub:
         detail = ImageDetail(**self._view_of(record).model_dump(), **next_to.model_dump())
         return Response(200, detail.model_dump(mode="json"))
 
+    def _capture_of(self, record: ImageRecord) -> EdgeEvent | None:
+        """The gate capture this picture came from, when the hub keeps captures and it exists."""
+        edge = self._deps.edge
+        if edge is None or record.event_id is None:
+            return None
+        return edge.events.get(record.event_id)
+
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
-        guard_exam(record)
+        event = self._capture_of(record)
+        if body.unusable:
+            return self._reject(record, body, event)
+        answer = body.answer()
+        check_review(event, record, answer)
+        self._refuse_if_changed(record, body)
+        now = self._deps.clock()
+        if event is not None:
+            assert self._deps.edge is not None  # a capture is found only through the service
+            trace_event(record, event)
+            self._deps.edge.write_capture_review(event, record, answer, now, "pictures")
+        apply_answer(record, answer, now)
+        self._deps.records.save(record)
+        return Response(200, self._image_view(record))
+
+    def _refuse_if_changed(self, record: ImageRecord, body: ReviewBody) -> None:
         if "expected_reviewed_at" in body.model_fields_set and (
             body.expected_reviewed_at != record.reviewed_at
         ):
             raise HttpError(409, CHANGED_ELSEWHERE)
-        fronts = sum(a.class_id == TRUCK_FRONT for a in body.annotations)
-        rear_only = _shows_only_a_rear(body.annotations)
-        boxes = [
-            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
-        ]
-        if rear_on_front(boxes):
-            raise HttpError(422, REAR_ON_FRONT)
-        if not body.unusable and fronts == 0 and not rear_only:
-            raise HttpError(
-                422,
-                "an accepted image needs its truck front box, or a rear or side box when it shows "
-                "no front; reject it if neither is seen",
-            )
-        if not body.unusable and fronts > 1:
-            raise HttpError(
-                422, "mark only the vehicle nearest the camera, one truck front per image"
-            )
-        record.annotations = boxes
-        record.background = rear_only  # a vehicle to ignore, whatever an earlier review said
-        record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
+
+    def _reject(self, record: ImageRecord, body: ReviewBody, event: EdgeEvent | None) -> Response:
+        """No vehicle worth keeping. A picture a gate capture came from is checked, not rejected."""
+        guard_exam(record)
+        if event is not None:
+            raise HttpError(409, "this picture came from a gate capture: say what it shows instead")
+        self._refuse_if_changed(record, body)
+        record.annotations = []
+        record.background = False
+        record.status = ReviewStatus.UNUSABLE
         record.reviewed_at = self._deps.clock()
         record.audit_pending = False
-        if rear_only:
-            record.golden = False  # a vehicle to ignore is not a plate to score
-        record.plate_text = None if body.unusable else body.plate_text
-        record.plate_unreadable = False if body.unusable else body.plate_unreadable
-        if body.unusable:
-            record.golden = False
-            record.exam = False
+        record.plate_text, record.plate_unreadable = None, False
+        record.golden = False
+        record.exam = False
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
 
     def _reopen(self, request: Request, image_id: str) -> Response:
-        """Take a decision back: the image returns to the review queue with the AI's proposals."""
+        """Take a decision back: the image returns to the review queue with the AI's proposals.
+
+        The capture it came from is cleared first, so a failed image write is repeated safely.
+        """
         record = self._record_or_404(image_id)
         guard_exam(record)
+        event = self._capture_of(record)
+        if event is not None and event.review is not None:
+            assert self._deps.edge is not None
+            self._deps.edge.clear_capture_review(event)
         record.status = ReviewStatus.PROPOSED
         record.annotations = []
         record.golden = False

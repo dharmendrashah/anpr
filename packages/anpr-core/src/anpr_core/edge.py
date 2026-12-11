@@ -11,6 +11,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from typing import Literal
 
 from anpr_core.labels import Annotation
 from anpr_core.records import DIGITS_PATTERN, NotFrontKind
@@ -79,6 +80,8 @@ class CaptureReview(BaseModel):
     # What a not-front shows. None: not asked (a bulk check, an older check, or a front).
     not_front_kind: NotFrontKind | None = None
     image_id: str | None = None  # the hub image the capture was adopted as
+    # Where the person checked it. None (older checks) counts as the gate list.
+    via: Literal["gate", "pictures", "bulk"] | None = None
 
 
 # A capture needs a person when any of these is true. One rule, used by every list and count.

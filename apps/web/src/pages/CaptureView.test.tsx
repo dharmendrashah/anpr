@@ -87,7 +87,7 @@ describe("capture popup", () => {
   });
 
   it("shows what a person decided when the capture was already checked", async () => {
-    renderAt("/check?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, near_enough: null, not_front_kind: null, image_id: null } })) }));
+    renderAt("/check?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, near_enough: null, not_front_kind: null, image_id: null, via: null } })) }));
     expect(await screen.findByText("Not a front")).toBeInTheDocument();
   });
 
@@ -127,7 +127,7 @@ describe("audit, typed blind", () => {
   });
 
   it("shows the read again once the capture has been checked", async () => {
-    const edgeEvent = vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "right", checked_at: "t", plate: "56880", near_enough: null, not_front_kind: null, image_id: null } }));
+    const edgeEvent = vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "right", checked_at: "t", plate: "56880", near_enough: null, not_front_kind: null, image_id: null, via: null } }));
     renderAt("/check?open=evt-1&view=audit", fakeApi({ edgeEvent }));
     expect(await plateIn()).toBeInTheDocument();
   });
@@ -294,7 +294,7 @@ describe("checking a capture", () => {
 
   it("offers to undo a check that was made", async () => {
     const api = fakeApi({
-      edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", near_enough: null, not_front_kind: null, image_id: "i" } })),
+      edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", near_enough: null, not_front_kind: null, image_id: "i", via: null } })),
       undoCaptureReview: vi.fn(async () => detail()),
     });
     await open(api);
@@ -338,7 +338,7 @@ describe("the vision model's suggestion", () => {
   });
 
   it("does not ask for a capture a person has already checked", async () => {
-    const review = { outcome: "right", checked_at: "2026-12-09T10:00:00Z", plate: "56880", near_enough: null, not_front_kind: null, image_id: "i" } as const;
+    const review = { outcome: "right", checked_at: "2026-12-09T10:00:00Z", plate: "56880", near_enough: null, not_front_kind: null, image_id: "i", via: null } as const;
     const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { review })) });
     renderAt("/check?open=evt-1", api);
     await plateIn();

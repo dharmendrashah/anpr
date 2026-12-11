@@ -1120,6 +1120,7 @@ export interface CaptureReview {
   not_front_kind: NotFrontKind | null;
   outcome: CaptureOutcome;
   plate: string | null;
+  via: ("gate" | "pictures" | "bulk") | null;
 }
 /**
  * Where the time went for one vehicle, in milliseconds. None means that step did not run.
@@ -1625,6 +1626,8 @@ export interface ReleaseModelView {
 export interface ReviewBody {
   annotations: AnnotationIn[];
   expected_reviewed_at?: string | null;
+  near_enough?: boolean | null;
+  not_front_kind?: NotFrontKind | null;
   plate_text?: string | null;
   plate_unreadable?: boolean;
   unusable?: boolean;

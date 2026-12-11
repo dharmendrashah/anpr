@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import timedelta, timezone
+from typing import Literal
 
 from anpr_core.boxes import Box
 from anpr_core.capture_filter import EventCounts, apply_filters, read_bounds
@@ -39,12 +40,10 @@ from anpr_core.edge import (
 )
 from anpr_core.errors import TooManyEvents
 from anpr_core.exam import NEGATIVE_POOL_FLOOR, negative_pool
-from anpr_core.front_rules import rear_on_front
 from anpr_core.image_trace import trace_event
 from anpr_core.jobs import newest_training_job
 from anpr_core.jpeg import jpeg_size
 from anpr_core.labels import Annotation
-from anpr_core.ocr import split_plate
 from anpr_core.ports import (
     EdgeDeviceRepository,
     EdgeEventRepository,
@@ -66,7 +65,16 @@ from anpr_core.records import (
     normalize_plate,
 )
 from anpr_core.releases import release_for
-from anpr_core.review_rules import ExamLocked, refuse_if_exam
+from anpr_core.review_rules import (
+    ExamLocked,
+    InvalidReview,
+    PictureNotArrived,
+    ReviewAnswer,
+    apply_answer,
+    outcome,
+    refuse_if_exam,
+    validate_capture_review,
+)
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.analytics_api import EVENT_CAP, build_analytics
@@ -124,22 +132,22 @@ class CaptureReviewBody(BaseModel):
     not_front_kind: NotFrontKind | None = None  # only for a not-front: rear, side or no vehicle
 
     @model_validator(mode="after")
-    def _plate_text_or_unreadable(self) -> CaptureReviewBody:
-        if len(self.annotations) > MAX_BOXES:
-            raise ValueError(f"at most {MAX_BOXES} boxes")
-        if not self.front:
-            if self.near_enough is not None:
-                raise ValueError("how near it is only matters for a front")
-            return self
-        if self.not_front_kind is not None:
-            raise ValueError("what a not-front shows only matters when it is not a front")
+    def _tidy_plate(self) -> CaptureReviewBody:
         if self.plate_text is not None:
             self.plate_text = normalize_plate(self.plate_text)
-            if self.plate_unreadable:
-                raise ValueError("a plate cannot be both typed and unreadable")
-        elif not self.plate_unreadable:
-            raise ValueError("type the plate number, or tick that it cannot be read")
         return self
+
+    def answer(self) -> ReviewAnswer:
+        return ReviewAnswer(
+            front=self.front,
+            boxes=tuple(
+                Annotation(class_id=a.class_id, box=a.box, origin="human") for a in self.annotations
+            ),
+            plate_text=self.plate_text,
+            plate_unreadable=self.plate_unreadable,
+            near_enough=self.near_enough,
+            not_front_kind=self.not_front_kind,
+        )
 
 
 class DeviceUpdate(BaseModel):
@@ -337,7 +345,16 @@ class EdgeStats(BaseModel):
 
 
 _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
-REAR_ON_FRONT = "a box marked rear or side lies on the front: it is one or the other"
+
+
+def check_review(event: EdgeEvent | None, record: ImageRecord | None, answer: ReviewAnswer) -> None:
+    """`validate_capture_review` with its refusals as HTTP answers: 422 or 409."""
+    try:
+        validate_capture_review(event, record, answer)
+    except InvalidReview as error:
+        raise HttpError(422, str(error)) from error
+    except (PictureNotArrived, ExamLocked) as error:
+        raise HttpError(409, str(error)) from error
 
 
 def guard_exam(record: ImageRecord | None) -> None:
@@ -349,62 +366,27 @@ def guard_exam(record: ImageRecord | None) -> None:
 
 
 _PLATE = HUB_CLASSES.id_of("plate")
-MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
 TALLY_DAYS = 30
-SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
 
 SORTS = frozenset({"newest", "oldest", "least-sure", "random"})
 
 
-def _same_boxes(event: EdgeEvent, body: CaptureReviewBody) -> bool:
-    """Did the person leave the device's boxes as they were?"""
-    theirs, ours = body.annotations, event.detections
-    if len(theirs) != len(ours):
-        return False
-    left = list(ours)
-    for given in theirs:
-        for index, seen in enumerate(left):
-            if seen.class_id == given.class_id and all(
-                abs(getattr(seen.box, side) - getattr(given.box, side)) <= SAME_BOX
-                for side in ("cx", "cy", "w", "h")
-            ):
-                del left[index]
-                break
-        else:
-            return False
-    return True
-
-
-def _outcome(event: EdgeEvent, body: CaptureReviewBody) -> CaptureOutcome:
-    """What the person's decision says about the device.
-
-    The device reads digits only, so a person adding the letters is not a correction: the read is
-    right when the boxes are unchanged and the digits are the same.
-    """
-    if not body.front:
-        return CaptureOutcome.NOT_FRONT
-    if body.plate_unreadable:
-        return CaptureOutcome.UNREADABLE
-    typed_digits = split_plate(body.plate_text or "")[0]
-    if _same_boxes(event, body) and typed_digits == (event.digits or ""):
-        return CaptureOutcome.RIGHT
-    return CaptureOutcome.CORRECTED
-
-
 def _bulk_decision(
     event: EdgeEvent, action: str, kind: NotFrontKind | None = None
-) -> CaptureReviewBody | str:
+) -> ReviewAnswer | str:
     """The decision "right" or "not a front" stands for on this capture, or why it cannot."""
     if action == "not_front":
-        return CaptureReviewBody(front=False, not_front_kind=kind)
+        return ReviewAnswer(front=False, not_front_kind=kind)
     fronts = [d for d in event.detections if d.class_id == _TRUCK_FRONT]
     if len(fronts) != 1:
         return "needs exactly one vehicle front to confirm"
     if not event.digits:
         return "the device read no digits"
-    boxes = [BoxIn(class_id=d.class_id, box=d.box) for d in event.detections]
-    return CaptureReviewBody(front=True, annotations=boxes, plate_text=event.digits)
+    boxes = tuple(
+        Annotation(class_id=d.class_id, box=d.box, origin="human") for d in event.detections
+    )
+    return ReviewAnswer(front=True, boxes=boxes, plate_text=event.digits)
 
 
 def _shuffle_key(seed: str, event_id: str) -> str:
@@ -871,55 +853,53 @@ class EdgeService:
     def _review_capture(self, request: Request, event_id: str) -> Response:
         body = CaptureReviewBody.model_validate(request.body)
         event, records = self._capture_for_review(event_id)
-        saved = self._apply_review(event, body, records)
+        saved = self._apply_review(event, body.answer(), records, "gate")
         return Response(200, self._event_view(saved).model_dump(mode="json"))
 
     def _apply_review(
-        self, event: EdgeEvent, body: CaptureReviewBody, records: RecordRepository
+        self,
+        event: EdgeEvent,
+        answer: ReviewAnswer,
+        records: RecordRepository,
+        via: Literal["gate", "bulk"],
     ) -> EdgeEvent:
-        fronts = sum(a.class_id == _TRUCK_FRONT for a in body.annotations)
-        if body.front and fronts != 1:
-            raise HttpError(
-                422,
-                "mark the vehicle front nearest the camera, one box, or say this is not a front",
-            )
-        boxes = [
-            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
-        ]
-        if body.front and rear_on_front(boxes):
-            raise HttpError(422, REAR_ON_FRONT)
-        if not event.image_uploaded or event.image_uri is None:
-            raise HttpError(409, "the picture has not arrived yet")
-        record = self._image_for(event, records)
-        guard_exam(record)
+        """The gate door: the image may not exist yet, so it is written first, then the capture."""
+        stored = records.get(image_id_for(event.image_uri)) if event.image_uri else None
+        check_review(event, stored, answer)
+        record = stored or self._image_for(event, records)
         now = self.clock()
         trace_event(record, event)
-        record.near_enough = body.near_enough
-        record.not_front_kind = body.not_front_kind
-        record.status = ReviewStatus.REVIEWED
-        record.reviewed_at = now
-        record.audit_pending = False
-        record.background = not body.front
-        if body.front:
-            record.annotations = boxes
-            record.plate_text = None if body.plate_unreadable else body.plate_text
-            record.plate_unreadable = body.plate_unreadable
-        else:
-            record.annotations = []
-            record.plate_text, record.plate_unreadable = None, False
-            record.golden = False  # a background example is never part of the exam
+        apply_answer(record, answer, now)
         records.save(record)
+        return self.write_capture_review(event, record, answer, now, via)
+
+    def write_capture_review(
+        self,
+        event: EdgeEvent,
+        record: ImageRecord,
+        answer: ReviewAnswer,
+        now: str,
+        via: Literal["gate", "pictures", "bulk"],
+    ) -> EdgeEvent:
+        """Keep a person's decision on the capture, judged against what the device saw."""
         review = CaptureReview(
-            outcome=_outcome(event, body),
+            outcome=outcome(event, answer),
             checked_at=now,
-            plate=None if not body.front or body.plate_unreadable else body.plate_text,
-            near_enough=body.near_enough,
-            not_front_kind=body.not_front_kind,
+            plate=None if not answer.front or answer.plate_unreadable else answer.plate_text,
+            near_enough=answer.near_enough,
+            not_front_kind=answer.not_front_kind,
             image_id=record.id,
+            via=via,
         )
-        event = event.model_copy(update={"review": review})
-        self.events.save(event)
-        return event
+        saved = event.model_copy(update={"review": review})
+        self.events.save(saved)
+        return saved
+
+    def clear_capture_review(self, event: EdgeEvent) -> EdgeEvent:
+        """The capture goes back to the queue, as if nobody had checked it."""
+        saved = event.model_copy(update={"review": None})
+        self.events.save(saved)
+        return saved
 
     def _bulk_review(self, request: Request) -> Response:
         """Say "the read is right" or "not a front" for many captures; unfit ones are skipped."""
@@ -938,7 +918,7 @@ class EdgeService:
                 skipped.append(Skipped(id=event_id, reason=decision))
                 continue
             try:
-                self._apply_review(event, decision, records)
+                self._apply_review(event, decision, records, "bulk")
             except HttpError as error:
                 skipped.append(Skipped(id=event_id, reason=error.message))
                 continue
@@ -994,8 +974,7 @@ class EdgeService:
                 record.near_enough, record.not_front_kind = None, None
                 record.reviewed_at = self.clock()
                 records.save(record)
-        event = event.model_copy(update={"review": None})
-        self.events.save(event)
+        event = self.clear_capture_review(event)
         return Response(200, self._event_view(event).model_dump(mode="json"))
 
     def _image_for(self, event: EdgeEvent, records: RecordRepository) -> ImageRecord:
