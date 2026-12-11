@@ -20,7 +20,7 @@ This is what exists and how to use it. Earlier documents describe the plan; wher
    **Plate number:** each accepted image needs the plate number typed, or the "Cannot be read" tick. The plate is shown enlarged; the box is prefilled with what the device read (often right in the digits, often wrong in the letters), so a good one is one Enter key. The queue "Reviewed, plate number missing" lists images reviewed before this existed. This text is what the plate reader will be trained on (document 16).
 3. **Golden set**: in the "Reviewed" queue, add images to the golden set. Aim for 200 or more varied images. Until it exists no model can be promoted.
    The AI draws plate boxes only on truck fronts (a plate elsewhere is dropped). Boxes under 50% confidence, or a plate that is not on the truck, show in red; "Remove doubtful boxes" deletes them in one tap.
-4. **Training** page: start a job (one at a time). Train jobs fine-tune the current champion of a task on every trusted image (human-reviewed or auto-accepted) and register a **candidate**.
+4. **Training** page: start a job. Training jobs for different models (plate, truck front, reader) can run together; every other job runs alone. Train jobs fine-tune the current champion of a task on every trusted image (human-reviewed or auto-accepted) and register a **candidate**.
 5. With a golden set, the train job measures the candidate and the champion on it. **Promote** only works when the candidate beats the champion by the gate's rules; the reasons are shown when it does not.
 
 ## Training time

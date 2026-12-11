@@ -500,6 +500,24 @@ def test_only_one_job_may_be_active_at_a_time(world: World) -> None:
     assert world.launched == ["job1"]
 
 
+def test_training_jobs_for_different_models_may_run_together(world: World) -> None:
+    plate = {"kind": "train", "params": {"task": "plate"}}
+    front = {"kind": "train", "params": {"task": "truck_front"}}
+    reader = {"kind": "train_ocr"}
+    assert world.call("POST", "/api/jobs", plate).status == 201
+    assert world.call("POST", "/api/jobs", front).status == 201
+    assert world.call("POST", "/api/jobs", reader).status == 201
+    assert world.call("POST", "/api/jobs", plate).status == 409  # the same model twice
+    assert world.call("POST", "/api/jobs", reader).status == 409
+    assert world.call("POST", "/api/jobs", {"kind": "tidy"}).status == 409  # data work is alone
+    assert world.launched == ["job1", "job2", "job3"]
+
+
+def test_a_data_job_blocks_training(world: World) -> None:
+    assert world.call("POST", "/api/jobs", {"kind": "tidy"}).status == 201
+    assert world.call("POST", "/api/jobs", {"kind": "train_ocr"}).status == 409
+
+
 def test_a_tidy_job_needs_no_settings_and_rejects_unknown_ones(world: World) -> None:
     assert world.call("POST", "/api/jobs", {"kind": "tidy"}).status == 201
     saved = world.jobs.get("job1")

@@ -122,7 +122,7 @@ export function Training() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Start a job</CardTitle>
-          <CardDescription>One job runs at a time. Workers are spot VMs that delete themselves.</CardDescription>
+          <CardDescription>Training jobs for different models can run together; other jobs run alone. Workers are spot VMs that delete themselves.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={start} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">

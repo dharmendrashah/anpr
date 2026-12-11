@@ -56,6 +56,18 @@ LOST_WORKER_GRACE = timedelta(minutes=4)  # a new machine needs a moment to appe
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
 _ID = r"[A-Za-z0-9_-]{1,64}"
 
+_TRAINING_KINDS = {JobKind.TRAIN, JobKind.TRAIN_OCR}
+
+
+def _is_training(kind: JobKind) -> bool:
+    return kind in _TRAINING_KINDS
+
+
+def _lane(kind: JobKind, params: dict[str, JsonValue]) -> str:
+    """Training jobs for different models may overlap; anything else runs alone."""
+    return f"train:{params.get('task')}" if kind is JobKind.TRAIN else kind.value
+
+
 _PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
     JobKind.INGEST: IngestParams,
     JobKind.PRELABEL: PrelabelParams,
@@ -537,19 +549,22 @@ class Hub:
         )
         self._deps.jobs.save(failed)
 
-    def _active_job(self) -> JobRecord | None:
+    def _blocking_job(self, kind: JobKind, params: dict[str, JsonValue]) -> JobRecord | None:
         self._reconcile_jobs()
         now = _parse_time(self._deps.clock())
         for job in self._deps.jobs.list():
             fresh = now - _parse_time(job.created_at) < STALE_JOB_AFTER
-            if job.status not in _FINAL_STATES and fresh:
+            if job.status in _FINAL_STATES or not fresh:
+                continue
+            both_training = _is_training(kind) and _is_training(job.kind)
+            if not both_training or _lane(kind, params) == _lane(job.kind, job.params):
                 return job
         return None
 
     def _create_job(self, request: Request) -> Response:
         body = JobBody.model_validate(request.body)
         params = _PARAMS_FOR_KIND[body.kind].model_validate(body.params).model_dump(mode="json")
-        active = self._active_job()
+        active = self._blocking_job(body.kind, params)
         if active is not None:
             raise HttpError(409, f"job {active.id} is still {active.status.value}")
 
