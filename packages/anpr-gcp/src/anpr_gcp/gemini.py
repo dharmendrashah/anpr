@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from anpr_core.edge import ProposedRead
 from anpr_core.ports import ProposalError
+from anpr_core.records import MAX_PLATE_DIGITS
 from pydantic import ValidationError
 
 DEFAULT_MODEL = "gemini-3-flash-preview"
@@ -58,7 +59,7 @@ def parse_answer(text: str) -> ProposedRead:
         confidence = min(1.0, max(0.0, float(answer.get("confidence") or 0.0)))
     except (TypeError, ValueError):
         confidence = 0.0
-    readable = answer.get("readable") is True and 1 <= len(digits) <= 6
+    readable = answer.get("readable") is True and 1 <= len(digits) <= MAX_PLATE_DIGITS
     try:
         return ProposedRead(
             digits=digits or None if readable else None,

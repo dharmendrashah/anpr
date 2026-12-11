@@ -12,7 +12,13 @@ import numpy as np
 from anpr_core.boxes import Box
 from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample, split_plate
 from anpr_core.ports import ObjectStore
-from anpr_core.records import ImageRecord, ReviewStatus, suggest_plate
+from anpr_core.records import (
+    MAX_PLATE_DIGITS,
+    MIN_BACKEND_DIGITS,
+    ImageRecord,
+    ReviewStatus,
+    suggest_plate,
+)
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
 
@@ -115,7 +121,7 @@ def weak_samples(
             continue
         suggestion = suggest_plate(record.uri)
         digits = split_plate(suggestion)[0] if suggestion else ""
-        if 3 <= len(digits) <= 6 and digits not in golden_digits:
+        if MIN_BACKEND_DIGITS <= len(digits) <= MAX_PLATE_DIGITS and digits not in golden_digits:
             chosen.append(record.id)
     return chosen
 

@@ -240,7 +240,7 @@ def test_an_event_from_a_wrong_clock_is_refused_so_the_fault_is_noticed(world: W
     "changes",
     [
         {"digits": "12ab"},
-        {"digits": "1234567"},
+        {"digits": "12345678"},
         {"letters": "wa"},
         {"letters": "ABCD"},
         {"ocr_confidence": 1.4},

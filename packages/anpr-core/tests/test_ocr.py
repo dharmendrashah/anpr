@@ -38,7 +38,13 @@ def test_characters_outside_the_alphabet_are_refused() -> None:
 
 @pytest.mark.parametrize(
     ("text", "parts"),
-    [("625AK", ("625", "AK")), ("1871", ("1871", "")), ("AK625", ("", "")), ("", ("", ""))],
+    [
+        ("625AK", ("625", "AK")),
+        ("1871", ("1871", "")),
+        ("1234567AK", ("1234567", "AK")),
+        ("AK625", ("", "")),
+        ("", ("", "")),
+    ],
 )
 def test_a_plate_splits_into_digits_and_letters(text: str, parts: tuple[str, str]) -> None:
     assert split_plate(text) == parts

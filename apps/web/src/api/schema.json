@@ -2227,7 +2227,7 @@
         "digits": {
           "anyOf": [
             {
-              "pattern": "^[0-9]{1,6}$",
+              "pattern": "^[0-9]{1,7}$",
               "type": "string"
             },
             {
@@ -2370,7 +2370,7 @@
         "backend_digits": {
           "anyOf": [
             {
-              "pattern": "^[0-9]{3,6}$",
+              "pattern": "^[0-9]{3,7}$",
               "type": "string"
             },
             {
@@ -2958,7 +2958,7 @@
         "digits": {
           "anyOf": [
             {
-              "pattern": "^[0-9]{1,6}$",
+              "pattern": "^[0-9]{1,7}$",
               "type": "string"
             },
             {
@@ -4266,5 +4266,5 @@
     "truck_front"
   ],
   "x-min-front-area": 0.03,
-  "x-plate-pattern": "[0-9]{1,6}[A-Z]{0,3}"
+  "x-plate-pattern": "[0-9]{1,7}[A-Z]{0,3}"
 }

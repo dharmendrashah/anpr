@@ -47,6 +47,11 @@ class ClassMap(BaseModel):
         return self.names[class_id]
 
 
+MAX_PLATE_DIGITS = 7  # Omani plates run 3 to 7 digits
+MIN_BACKEND_DIGITS = 3  # a shorter number is a partial match and never counts
+DIGITS_PATTERN = rf"^[0-9]{{1,{MAX_PLATE_DIGITS}}}$"
+
+
 class ImageRecord(BaseModel):
     """An image in the hub with its AI proposals and its accepted annotations."""
 
@@ -76,7 +81,9 @@ class ImageRecord(BaseModel):
     background: bool = False
     # The digits the backend confirmed for this capture (a full-digit match), and where the plate
     # is. Kept apart from `plate_text`: a person's typed text always wins and decides the test set.
-    backend_digits: str | None = Field(default=None, pattern=r"^[0-9]{3,6}$")
+    backend_digits: str | None = Field(
+        default=None, pattern=rf"^[0-9]{{{MIN_BACKEND_DIGITS},{MAX_PLATE_DIGITS}}}$"
+    )
     backend_plate: Box | None = None
 
     def training_labels(self) -> list[Annotation] | None:
@@ -91,7 +98,7 @@ class ImageRecord(BaseModel):
 
 
 # Digits then Latin letters, as on Omani plates (for example 1871, 625AK, 33173).
-PLATE_PATTERN = re.compile(r"[0-9]{1,6}[A-Z]{0,3}")
+PLATE_PATTERN = re.compile(rf"[0-9]{{1,{MAX_PLATE_DIGITS}}}[A-Z]{{0,3}}")
 
 
 def normalize_plate(text: str) -> str:

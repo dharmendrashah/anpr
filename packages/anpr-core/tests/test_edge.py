@@ -3,6 +3,9 @@ from anpr_core.edge import (
     EdgeDecision,
     EdgeDevice,
     EdgeEvent,
+    EventIn,
+    FrameRead,
+    ProposedRead,
     hash_token,
     image_uri_for,
     new_device_token,
@@ -231,3 +234,15 @@ def test_a_review_round_trips_and_refuses_unknown_outcomes() -> None:
     assert EdgeEvent.model_validate_json(event.model_dump_json()).review == review
     with pytest.raises(ValidationError):
         CaptureReview(outcome="maybe", checked_at="t")
+
+
+def test_a_plate_may_have_seven_digits_but_not_eight() -> None:
+    base = {"id": "e1", "camera_id": "c", "captured_at": "2026-12-09T10:00:00Z", "decision": "read"}
+    assert EventIn(**base, digits="1234567").digits == "1234567"
+    assert FrameRead(t_ms=0, digits="1234567").digits == "1234567"
+    assert ProposedRead(digits="1234567", readable=True, confidence=0.9).digits == "1234567"
+    for bad in ("12345678", "12a"):
+        with pytest.raises(ValidationError, match="digits"):
+            EventIn(**base, digits=bad)
+        with pytest.raises(ValidationError, match="digits"):
+            FrameRead(t_ms=0, digits=bad)

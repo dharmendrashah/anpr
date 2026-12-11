@@ -155,8 +155,8 @@ describe("plate numbers", () => {
   });
 
   it("are digits then letters", () => {
-    for (const ok of ["1871", "283TH", "33173", "8392 yr"]) expect(isValidPlate(ok)).toBe(true);
-    for (const bad of ["", "ABC", "AK625", "1871!", "1234567", "625AKXY"]) expect(isValidPlate(bad)).toBe(false);
+    for (const ok of ["1871", "283TH", "33173", "8392 yr", "1234567"]) expect(isValidPlate(ok)).toBe(true);
+    for (const bad of ["", "ABC", "AK625", "1871!", "12345678", "625AKXY"]) expect(isValidPlate(bad)).toBe(false);
   });
 
   it("count as decided when typed correctly or ticked unreadable", () => {

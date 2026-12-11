@@ -74,7 +74,7 @@ def test_an_unreadable_plate_carries_no_text_and_no_confidence() -> None:
 
 @pytest.mark.parametrize(
     "payload",
-    [{"readable": True, "digits": "", "confidence": 0.9}, {"readable": True, "digits": "1234567"}],
+    [{"readable": True, "digits": "", "confidence": 0.9}, {"readable": True, "digits": "12345678"}],
 )
 def test_a_readable_claim_without_usable_digits_counts_as_unreadable(
     payload: dict[str, Any],

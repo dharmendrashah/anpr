@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from anpr_core.labels import Annotation
+from anpr_core.records import DIGITS_PATTERN
 from anpr_core.site import Site
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -61,7 +62,7 @@ class ProposedRead(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
+    digits: str | None = Field(default=None, pattern=DIGITS_PATTERN)
     letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
     readable: bool
     confidence: float = Field(ge=0.0, le=1.0)
@@ -163,7 +164,7 @@ class FrameRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     t_ms: int = Field(ge=0, le=600_000)  # milliseconds since the first frame of the pass
-    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")  # None: no read
+    digits: str | None = Field(default=None, pattern=DIGITS_PATTERN)  # None: no read
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     sharpness: float | None = Field(default=None, ge=0.0, le=50.0)  # edge strength of the plate
 
@@ -337,7 +338,7 @@ class EventIn(BaseModel):
     decision: EdgeDecision
     detections: list[Annotation] = Field(default_factory=list, max_length=12)
     vehicle_area: float | None = Field(default=None, ge=0.0, le=1.0)
-    digits: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
+    digits: str | None = Field(default=None, pattern=DIGITS_PATTERN)
     letters: str | None = Field(default=None, pattern=r"^[A-Z]{1,3}$")
     ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     plate_sharpness: float | None = Field(default=None, ge=0.0, le=50.0)

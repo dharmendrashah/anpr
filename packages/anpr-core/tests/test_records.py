@@ -127,3 +127,14 @@ def test_the_devices_read_is_taken_from_the_file_name_as_a_suggestion(
     uri: str, expected: str | None
 ) -> None:
     assert suggest_plate(uri) == expected
+
+
+def test_seven_digit_plates_are_valid_everywhere_a_plate_is_checked() -> None:
+    assert normalize_plate("1234567AK") == "1234567AK"
+    with pytest.raises(ValueError, match="plate"):
+        normalize_plate("12345678")
+    record = _record(ReviewStatus.REVIEWED, True).model_copy(update={"backend_digits": "1234567"})
+    assert ImageRecord.model_validate(record.model_dump()).backend_digits == "1234567"
+    for bad in ("12", "12345678"):
+        with pytest.raises(ValueError, match="backend_digits"):
+            ImageRecord.model_validate({**record.model_dump(), "backend_digits": bad})
