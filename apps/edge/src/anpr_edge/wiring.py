@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Mapping
 from pathlib import Path
 
+from anpr_core.accept_policy import AcceptRule
 from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
@@ -182,7 +183,17 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
     runner = GateRunner(
         pipeline=first[0],
         spool=spool,
-        settings=PassSettings(config.gap_seconds, config.max_pass_seconds, config.read_confidence),
+        settings=PassSettings(
+            config.gap_seconds,
+            config.max_pass_seconds,
+            AcceptRule(
+                read_confidence=config.read_confidence,
+                contested_share=config.contested_share,
+                min_agreeing=config.min_agreeing_frames,
+                blurry_below=config.blurry_below,
+                blurry_confidence=config.blurry_confidence,
+            ),
+        ),
         camera_ids=[c.id for c in config.cameras],
         software_version=config.software_version,
         jpeg_quality=config.jpeg_quality,

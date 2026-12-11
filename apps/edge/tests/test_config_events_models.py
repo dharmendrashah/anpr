@@ -29,6 +29,11 @@ def _write(tmp_path: Path, **changes: Any) -> Path:
 def test_a_minimal_config_gets_sensible_defaults(tmp_path: Path) -> None:
     config = load_config(_write(tmp_path))
     assert (config.vehicle_conf, config.read_confidence) == (0.5, 0.85)
+    assert (config.contested_share, config.min_agreeing_frames, config.blurry_below) == (
+        0.5,
+        1,
+        None,
+    )
     assert config.cameras[0].frame_stride == 5
     assert config.token_env == "ANPR_EDGE_TOKEN"
 
@@ -43,6 +48,9 @@ def test_a_minimal_config_gets_sensible_defaults(tmp_path: Path) -> None:
         {"cameras": GOOD["cameras"] * 2},
         {"read_confidence": 0},
         {"read_confidence": 1.5},
+        {"contested_share": 0},
+        {"min_agreeing_frames": 0},
+        {"blurry_below": 0},
         {"max_spool_mb": 1},
         {"surprise": 1},
         {"models": {"plate": "p.pt"}},

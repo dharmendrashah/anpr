@@ -71,6 +71,11 @@ class EdgeConfig(BaseModel):
     vehicle_imgsz: int = Field(default=VEHICLE_IMGSZ, gt=0)
     plate_imgsz: int = Field(default=640, gt=0)
     read_confidence: float = Field(default=0.85, gt=0.0, le=1.0)
+    # The rest of the accept rule (see anpr_core.accept_policy). The defaults are today's rule.
+    contested_share: float = Field(default=0.5, gt=0.0, le=1.0)
+    min_agreeing_frames: int = Field(default=1, ge=1)
+    blurry_below: float | None = Field(default=None, gt=0.0)
+    blurry_confidence: float = Field(default=0.95, gt=0.0, le=1.0)
     gap_seconds: float = Field(default=2.0, gt=0.0)
     max_pass_seconds: float = Field(default=10.0, gt=0.0)
     spool_dir: Path = Path("/var/lib/anpr-edge/spool")

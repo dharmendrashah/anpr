@@ -1,10 +1,11 @@
 import pytest
+from anpr_core.accept_policy import AcceptRule
 from anpr_core.edge import MAX_FRAMES, EdgeDecision
 from anpr_edge.passes import MAX_PICTURES, PassSettings, PassTracker
 from anpr_edge.types import Observation, PlateRead
 from edge_support import ITS_PLATE, NEAR_TRUCK, at, picture
 
-SETTINGS = PassSettings(gap_seconds=2.0, max_seconds=10.0, read_confidence=0.85)
+SETTINGS = PassSettings(gap_seconds=2.0, max_seconds=10.0)
 
 
 def obs(
@@ -66,6 +67,27 @@ def test_the_frames_vote_and_one_blurred_outlier_does_not_spoil_the_pass() -> No
     assert judgement.agreeing_frames == 5
     assert judgement.ocr_confidence == pytest.approx((0.95 + 0.94 + 0.96 + 0.95 + 0.93) / 5)
     assert judgement.decision is EdgeDecision.READ
+
+
+def test_the_rule_in_the_settings_decides_whether_a_read_is_used() -> None:
+    strict = PassSettings(rule=AcceptRule(min_agreeing=3))
+    for frames, expected in ((2, EdgeDecision.HELD), (3, EdgeDecision.READ)):
+        tracker = PassTracker(strict)
+        _pass(tracker, *[obs(0.2 * i) for i in range(frames)])
+        judgement = tracker.finish()
+        assert judgement is not None
+        assert judgement.decision is expected
+        assert judgement.digits == "1871"  # held, but still reported for a person to see
+
+
+def test_a_blurry_plate_is_held_under_a_blur_rule_and_a_sharp_one_is_read() -> None:
+    blur_rule = PassSettings(rule=AcceptRule(blurry_below=1.0, blurry_confidence=0.95))
+    for sharp, expected in ((0.4, EdgeDecision.HELD), (2.0, EdgeDecision.READ)):
+        tracker = PassTracker(blur_rule)
+        _pass(tracker, obs(0, confidence=0.9, sharp=sharp), obs(0.2, confidence=0.9, sharp=sharp))
+        judgement = tracker.finish()
+        assert judgement is not None
+        assert judgement.decision is expected
 
 
 def test_a_split_vote_is_contested_and_held() -> None:

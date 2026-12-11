@@ -10,12 +10,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from anpr_core.accept_policy import TODAY, AcceptRule, FrameVote, accepts, vote
 from anpr_core.edge import MAX_FRAMES, EdgeDecision, FrameRead
 
 from anpr_edge.types import Judgement, Observation
 
-CONTESTED_SHARE = 0.5  # a rival reading this strong (against the winner) makes the pass contested
-CONTESTED_CAP = 0.5  # the confidence a contested pass is limited to: it is held
 MAX_PICTURES = 5  # frames kept in memory per pass: a 4 MP frame is about 12 MB uncompressed
 
 
@@ -23,7 +22,7 @@ MAX_PICTURES = 5  # frames kept in memory per pass: a 4 MP frame is about 12 MB 
 class PassSettings:
     gap_seconds: float = 2.0  # no vehicle for this long means the vehicle has left
     max_seconds: float = 10.0  # a vehicle that stays longer is reported once, then ignored
-    read_confidence: float = 0.85  # below this a read is held, not used
+    rule: AcceptRule = TODAY  # when a read is used and when it is held
 
 
 class PassTracker:
@@ -41,7 +40,7 @@ class PassTracker:
         self._seen = 0
         self._plates = 0
         self._others = 0
-        self._reads: list[tuple[str, float]] = []
+        self._reads: list[FrameVote] = []
         self._frames: list[FrameRead] = []
         self._pictures: dict[str | None, Observation] = {}  # the best frame per digit string
 
@@ -68,7 +67,13 @@ class PassTracker:
         self._log_frame(observation)
         key = observation.read.digits if observation.read else None
         if observation.read is not None:
-            self._reads.append((observation.read.digits, observation.read.confidence))
+            self._reads.append(
+                FrameVote(
+                    observation.read.digits,
+                    observation.read.confidence,
+                    observation.plate_sharpness,
+                )
+            )
         held = self._pictures.get(key)
         if held is None or observation.score > held.score:
             self._pictures[key] = observation
@@ -117,16 +122,14 @@ class PassTracker:
             del self._pictures[worst]
 
     def _judge(self) -> Judgement:
-        winner = self._winner()
+        winner = vote(self._reads, self._settings.rule)
         if winner is None:
             decision = EdgeDecision.HELD if self._plates else EdgeDecision.NO_PLATE
             digits, confidence, agreeing = None, None, 0
         else:
-            digits, confidence, agreeing = winner
+            digits, confidence, agreeing = winner.digits, winner.confidence, winner.agreeing
             decision = (
-                EdgeDecision.READ
-                if confidence >= self._settings.read_confidence
-                else EdgeDecision.HELD
+                EdgeDecision.READ if accepts(winner, self._settings.rule) else EdgeDecision.HELD
             )
         best = self._pictures.get(digits) or max(self._pictures.values(), key=lambda o: o.score)
         return Judgement(
@@ -149,24 +152,3 @@ class PassTracker:
             release_version=best.release_version,
             frames=tuple(self._frames),
         )
-
-    def _winner(self) -> tuple[str, float, int] | None:
-        """The digits the frames agree on, with a confidence and the number of agreeing frames.
-
-        Frames vote with their confidence. The confidence reported is the mean of the winning
-        frames, so one blurred outlier frame does not spoil a pass the other frames agree on. But
-        when a rival reading carries at least half the winner's weight the pass is *contested*
-        and its confidence is capped, so it is held instead of used.
-        """
-        if not self._reads:
-            return None
-        weight: dict[str, float] = {}
-        for digits, confidence in self._reads:
-            weight[digits] = weight.get(digits, 0.0) + confidence
-        ranked = sorted(weight, key=lambda d: (weight[d], d), reverse=True)
-        winner = ranked[0]
-        confidences = [c for d, c in self._reads if d == winner]
-        confidence = sum(confidences) / len(confidences)
-        if len(ranked) > 1 and weight[ranked[1]] >= CONTESTED_SHARE * weight[winner]:
-            confidence = min(confidence, CONTESTED_CAP)
-        return winner, confidence, len(confidences)

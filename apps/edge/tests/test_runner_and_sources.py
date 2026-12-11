@@ -14,7 +14,7 @@ from anpr_edge.types import PlateRead
 from edge_support import ITS_PLATE, NEAR_TRUCK, FakeDetector, FakeReader, FakeTimer, at, frame
 from PIL import Image
 
-SETTINGS = PassSettings(gap_seconds=2.0, max_seconds=10.0, read_confidence=0.85)
+SETTINGS = PassSettings(gap_seconds=2.0, max_seconds=10.0)
 
 
 class Clock:
