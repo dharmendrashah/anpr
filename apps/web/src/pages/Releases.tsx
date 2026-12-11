@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Term } from "../components/Term";
-import { BUNDLE_TASKS, TASK_LABEL, allGatesProblem, candidatesOf, championOf, modelScore, pilotFrontFinders, releaseWord, suggestVersion, versionProblem } from "../lib/releases";
+import { BUNDLE_TASKS, TASK_LABEL, allGatesProblem, candidatesOf, championOf, modelScore, nextStep, pilotFrontFinders, releaseWord, suggestVersion, versionProblem } from "../lib/releases";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
@@ -323,6 +323,7 @@ export function Releases() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      <p className="text-sm text-muted-foreground" data-testid="next-step">Next: {nextStep(releases, models)}</p>
       <NewRelease releases={releases} models={models} gates={gates} onCreated={() => void load()} />
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Releases</h2>

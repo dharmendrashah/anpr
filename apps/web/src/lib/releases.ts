@@ -86,3 +86,15 @@ export function allGatesProblem(release: ReleaseView): string | null {
 export function pilotFrontFinders(models: ModelRecord[]): ModelRecord[] {
   return models.filter((m) => m.task === "truck_front" && (m.status === "champion" || (m.status === "candidate" && m.front_exam?.passed === true)));
 }
+
+/** One sentence on which track the next step belongs to, from what is released and what passed. */
+export function nextStep(releases: ReleaseView[], models: ModelRecord[]): string {
+  const pilots = releases.filter((r) => releaseWord(r, releases) === "On one gate");
+  const draft = releases.find((r) => r.status === "draft");
+  if (draft) return `Release ${draft.version} is a draft. Release it, or discard it.`;
+  const first = pilots[0];
+  if (first) return `Pilot ${first.version} is on ${first.pinned_to.join(", ")}. Watch it below, then press To all gates, or withdraw it.`;
+  if (pilotFrontFinders(models).some((m) => m.status === "candidate")) return "A front finder passed the exam. Tick Pilot on one gate to try it on one gate.";
+  if (BUNDLE_TASKS.some((task) => candidatesOf(models, task).length > 0)) return "Candidates are waiting. Promote one on the Training page, then make a release for every gate.";
+  return "Nothing is waiting. Make a release when a model in use changes.";
+}

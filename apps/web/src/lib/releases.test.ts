@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelRecord, ReleaseView } from "../api/types.gen";
-import { allGatesProblem, candidatesOf, championOf, compareVersions, modelScore, newestVersion, releaseWord, suggestVersion, versionProblem } from "./releases";
+import { allGatesProblem, candidatesOf, championOf, compareVersions, modelScore, newestVersion, nextStep, releaseWord, suggestVersion, versionProblem } from "./releases";
 
 const release = (version: string): ReleaseView => ({ version, notes: "", status: "released", created_at: "t", released_at: "t", withdrawn_at: null, pinned_to: [], is_current: false, models: {} });
 const model = (over: Partial<ModelRecord>): ModelRecord => ({ id: "m", task: "plate", status: "champion", created_at: "t", dataset_version: null, metrics: null, ocr: null, front_exam: null, front_exam_ref: null, parent_id: null, weights_uri: "u", ...over });
@@ -68,5 +68,18 @@ describe("release words", () => {
     const candidate = { ...ok, status: "candidate" as const };
     expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: candidate, plate: ok, plate_digits: ok } })).toBe("The vehicle front finder must be promoted first (Training page).");
     expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: ok, plate: candidate } })).toContain("plate digit reader");
+  });
+});
+
+describe("next step", () => {
+  const passed = { passed: true } as unknown as ModelRecord["front_exam"];
+  it("follows the draft, then the pilot, then a passed front finder, then candidates", () => {
+    const draft = { ...release("1.1.0"), status: "draft" as const };
+    expect(nextStep([draft], [])).toContain("is a draft");
+    const pilot = { ...release("1.2.0"), pinned_to: ["gate-a"] };
+    expect(nextStep([pilot], [])).toContain("Pilot 1.2.0 is on gate-a");
+    expect(nextStep([], [model({ task: "truck_front", status: "candidate", front_exam: passed })])).toContain("passed the exam");
+    expect(nextStep([], [model({ task: "plate", status: "candidate" })])).toContain("Promote one");
+    expect(nextStep([], [])).toContain("Nothing is waiting");
   });
 });
