@@ -4625,6 +4625,17 @@
           },
           "type": "array"
         },
+        "expected_reviewed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "plate_text": {
           "anyOf": [
             {

@@ -16,6 +16,7 @@ import { PlateZoom } from "./PlateZoom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ImageView } from "../api/types.gen";
+import { ApiError } from "../api/client";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "./BoxEditor";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,8 @@ interface Props {
   onGoldenChanged: (saved: ImageView) => void;
   onPace: () => void; // the stopwatch lives outside React; the page redraws its numbers
   onPictureError?: () => void;
+  /** Fetch the image again and drop the unsaved edit. */
+  onReload: () => Promise<void>;
 }
 
 function message(error: unknown): string {
@@ -69,10 +72,12 @@ export function ReviewEditor({
   onGoldenChanged,
   onPace,
   onPictureError,
+  onReload,
 }: Props) {
   const api = useApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [changed, setChanged] = useState(false); // the hub says someone else saved this image
 
   const start: ReviewDraft = { boxes: startingBoxes(image), selected: null, drawClass: 0, plate: null };
   const state = draft ?? start;
@@ -98,11 +103,12 @@ export function ReviewEditor({
       setBusy(true);
       setError(null);
       try {
-        const saved = await api.review(image.id, toReviewBody(boxes, unusable, plate));
+        const saved = await api.review(image.id, toReviewBody(boxes, unusable, plate, image.reviewed_at));
         reviewTimer.commit(queue, ticket, window.innerWidth);
         onSaved(saved);
       } catch (e) {
-        setError(message(e));
+        if (e instanceof ApiError && e.status === 409) setChanged(true);
+        else setError(message(e));
       } finally {
         setBusy(false);
       }
@@ -177,6 +183,26 @@ export function ReviewEditor({
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {changed && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            This image was changed by someone else. Reload shows their version and drops what you have not saved.
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onReload().then(
+                  () => setChanged(false),
+                  (e: unknown) => setError(message(e)),
+                )
+              }
+            >
+              Reload
+            </Button>
+          </AlertDescription>
         </Alert>
       )}
 

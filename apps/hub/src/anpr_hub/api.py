@@ -53,6 +53,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, m
 logger = logging.getLogger(__name__)
 
 SIGNING_THREADS = 10
+CHANGED_ELSEWHERE = "this image was changed by someone else since you opened it"
 MAX_PAGE = 50  # each image link is signed separately, so pages stay small
 DEFAULT_PAGE = 20
 MIN_TOKEN_CHARS = 16
@@ -104,6 +105,9 @@ class ReviewBody(BaseModel):
     # What is written on the plate, or a tick that it cannot be read. An accepted image needs one.
     plate_text: str | None = None
     plate_unreadable: bool = False
+    # The `reviewed_at` the page saw. Left out: no check. `null`: it expects "never reviewed".
+    # Anything else must equal the stored value, or the save is refused (409).
+    expected_reviewed_at: str | None = None
 
     @model_validator(mode="after")
     def _plate_text_or_unreadable(self) -> ReviewBody:
@@ -415,6 +419,10 @@ class Hub:
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
+        if "expected_reviewed_at" in body.model_fields_set and (
+            body.expected_reviewed_at != record.reviewed_at
+        ):
+            raise HttpError(409, CHANGED_ELSEWHERE)
         fronts = sum(a.class_id == TRUCK_FRONT for a in body.annotations)
         rear_only = _shows_only_a_rear(body.annotations)
         boxes = [

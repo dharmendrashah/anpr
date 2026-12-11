@@ -99,13 +99,15 @@ export function toReviewBody(
   boxes: readonly EditableBox[],
   unusable: boolean,
   plate: PlateEntry = { text: "", unreadable: true },
+  expectedReviewedAt?: string | null, // left out: the hub does not check; null: expected never reviewed
 ): ReviewBody {
-  if (unusable) return { annotations: [], unusable: true };
-  if (isRearOnly(boxes)) return { annotations: boxes.flatMap(wireBox) };
+  const check = expectedReviewedAt === undefined ? {} : { expected_reviewed_at: expectedReviewedAt };
+  if (unusable) return { annotations: [], unusable: true, ...check };
+  if (isRearOnly(boxes)) return { annotations: boxes.flatMap(wireBox), ...check };
   const annotations = boxes.flatMap(wireBox);
   return plate.unreadable
-    ? { annotations, plate_unreadable: true }
-    : { annotations, plate_text: tidyPlate(plate.text) };
+    ? { annotations, plate_unreadable: true, ...check }
+    : { annotations, plate_text: tidyPlate(plate.text), ...check };
 }
 
 export const QUEUES = [

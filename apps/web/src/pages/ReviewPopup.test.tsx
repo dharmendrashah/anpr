@@ -350,4 +350,38 @@ describe("Review popup", () => {
     fireEvent.keyDown(document.activeElement ?? window, { key: "Enter" });
     await waitFor(() => expect(api.review).toHaveBeenCalledWith("b", expect.anything()));
   });
+
+  it("sends the time it saw, so the hub can tell if someone else saved", async () => {
+    const items = [reviewImage("a", { reviewed_at: "2026-12-01T00:00:00Z" }), reviewImage("b")];
+    const api = reviewApi(items);
+    renderAt("/review?open=a", api);
+    await screen.findByAltText("vehicle frame");
+    await accept();
+    await waitFor(() =>
+      expect(api.review).toHaveBeenCalledWith("a", expect.objectContaining({ expected_reviewed_at: "2026-12-01T00:00:00Z" })),
+    );
+  });
+
+  it("a 409 keeps the edit, says someone else changed it, and Reload shows their version", async () => {
+    const review = vi.fn().mockRejectedValue(new ApiError(409, "changed"));
+    const items = [reviewImage("a"), reviewImage("b")];
+    const api = reviewApi(items, { review });
+    renderAt("/review?open=a", api);
+    const field = await screen.findByLabelText("Plate number");
+    await userEvent.clear(field);
+    await userEvent.type(field, "77");
+    await accept();
+    expect(await screen.findByText(/changed by someone else/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Plate number")).toHaveValue("77");
+    expect(screen.getByTestId("where")).toHaveTextContent("open=a");
+    vi.mocked(api.image).mockResolvedValueOnce({
+      ...reviewImage("a", { plate_text: "9999", status: "reviewed", reviewed_at: "2026-12-02T00:00:00Z" }),
+      previous_id: null,
+      next_id: null,
+      in_list: true,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.queryByText(/changed by someone else/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Plate number")).toHaveValue("9999");
+  });
 });

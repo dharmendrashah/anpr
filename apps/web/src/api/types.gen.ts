@@ -1582,6 +1582,7 @@ export interface ReleaseModelView {
  */
 export interface ReviewBody {
   annotations: AnnotationIn[];
+  expected_reviewed_at?: string | null;
   plate_text?: string | null;
   plate_unreadable?: boolean;
   unusable?: boolean;

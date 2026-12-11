@@ -267,6 +267,11 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             onGoldenChanged={(updated) => session.update(kept(updated))}
             onPace={session.onPace}
             onPictureError={pictureFailed}
+            onReload={async () => {
+              const fresh = await api.image(view.id);
+              session.forget(view.id);
+              session.update({ ...fresh, url: view.url });
+            }}
           />
         )}
       </DialogContent>

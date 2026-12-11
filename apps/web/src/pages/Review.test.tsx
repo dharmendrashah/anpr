@@ -84,6 +84,7 @@ describe("Review", () => {
         { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 } },
       ],
       plate_text: "1871",
+      expected_reviewed_at: null,
     });
   });
 
@@ -92,7 +93,7 @@ describe("Review", () => {
     show(api);
     await screen.findByAltText("vehicle frame");
     await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
-    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true, expected_reviewed_at: null }));
   });
 
   it("Enter accepts from the keyboard", async () => {
@@ -169,7 +170,7 @@ describe("Review", () => {
     fireEvent.keyDown(window, { key: "Enter" });
     expect(api.review).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
-    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true, expected_reviewed_at: null }));
   });
 
   it("with two vehicles marked it asks for the nearest only, and one tap removes the far one", async () => {
@@ -307,7 +308,7 @@ describe("Review", () => {
     show(api);
     await screen.findByLabelText("Plate number");
     await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
-    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", { annotations: [], unusable: true, expected_reviewed_at: null }));
   });
 
   it("says so when the queue is empty", async () => {
