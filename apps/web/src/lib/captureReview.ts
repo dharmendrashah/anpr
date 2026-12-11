@@ -58,6 +58,8 @@ export const KIND_TEXT: Record<NotFrontKind, string> = {
   no_vehicle: "No, no vehicle",
 };
 
+export const BACKEND_QUESTION = "Backend confirms this trip";
+
 export interface CheckRow {
   question: string;
   answer: string;
@@ -77,7 +79,7 @@ export function checklist(
   verification: Verification | null,
 ): CheckRow[] {
   const backend: CheckRow = {
-    question: "Backend confirms this trip",
+    question: BACKEND_QUESTION,
     answer: backendShort(verification),
     tone: verification?.status === "verified" ? "yes" : verification === null || verification.status === "skipped" ? "open" : "no",
   };

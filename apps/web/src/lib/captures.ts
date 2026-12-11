@@ -89,6 +89,9 @@ export const OUTCOME_LABEL: Record<string, string> = {
   unreadable: "Plate unreadable",
 };
 
+/** In the audit view an unchecked capture is typed blind: nothing the device or the backend said is shown. */
+export const isBlind = (view: string, event: Pick<EventView, "review">): boolean => view === "audit" && event.review === null;
+
 export function plateOf(event: Pick<EventView, "digits" | "letters">): string | null {
   return event.digits ? `${event.digits}${event.letters ?? ""}` : null;
 }

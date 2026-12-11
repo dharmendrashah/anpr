@@ -22,6 +22,7 @@ import {
   VIEW_LABEL,
   WINDOWS,
   BACKEND_LABEL,
+  isBlind,
   backendShort,
   parseCaptureQuery,
   percent,
@@ -304,7 +305,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
                     </TableCell>
                   </TableRow>
                 ))
-              : items.map((event) => <Row key={event.id} event={event} onOpen={setOpen} searchFor={searchFor} picked={picked.has(event.id)} onToggle={toggle} />)}
+              : items.map((event) => <Row key={event.id} event={event} blind={isBlind(values.view, event)} onOpen={setOpen} searchFor={searchFor} picked={picked.has(event.id)} onToggle={toggle} />)}
             {!loading && items.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
@@ -340,12 +341,12 @@ function Empty({ view }: { view: string }) {
   return <>No captures match. Widen the time, or check that the gates are online.</>;
 }
 
-function Row({ event, onOpen, searchFor, picked, onToggle }: { event: EventView; onOpen: (id: string) => void; searchFor: (id: string) => string; picked: boolean; onToggle: (id: string) => void }) {
-  const plate = plateOf(event);
+function Row({ event, blind, onOpen, searchFor, picked, onToggle }: { event: EventView; blind: boolean; onOpen: (id: string) => void; searchFor: (id: string) => string; picked: boolean; onToggle: (id: string) => void }) {
+  const plate = blind ? null : plateOf(event);
   return (
     <TableRow className="cursor-pointer" onClick={() => onOpen(event.id)}>
       <TableCell onClick={(e) => e.stopPropagation()}>
-        <input type="checkbox" aria-label={`Select ${plate ?? "capture without a plate"}`} checked={picked} onChange={() => onToggle(event.id)} />
+        <input type="checkbox" aria-label={`Select ${plate ?? "capture"}`} checked={picked} onChange={() => onToggle(event.id)} />
       </TableCell>
       <TableCell>
         {event.image_url ? (
@@ -355,21 +356,25 @@ function Row({ event, onOpen, searchFor, picked, onToggle }: { event: EventView;
         )}
       </TableCell>
       <TableCell>
-        <Link to={searchFor(event.id) || "?"} onClick={(e) => e.stopPropagation()} className="font-mono text-base font-semibold hover:underline focus-visible:outline-2">
-          {plate ?? "No plate"}
-        </Link>
-        {event.ocr_confidence !== null && <span className="ml-2 text-xs text-muted-foreground">{percent(event.ocr_confidence)} sure</span>}
+        {blind ? (
+          <span className="text-base text-muted-foreground">Type this plate</span>
+        ) : (
+          <Link to={searchFor(event.id) || "?"} onClick={(e) => e.stopPropagation()} className="font-mono text-base font-semibold hover:underline focus-visible:outline-2">
+            {plate ?? "No plate"}
+          </Link>
+        )}
+        {!blind && event.ocr_confidence !== null && <span className="ml-2 text-xs text-muted-foreground">{percent(event.ocr_confidence)} sure</span>}
         {event.settings_version !== null && <span className="ml-2 text-xs text-muted-foreground">camera v{event.settings_version}</span>}
       </TableCell>
       <TableCell>
-        <Why event={event} />
+        {blind ? <span className="text-sm text-muted-foreground">To check, blind</span> : <Why event={event} />}
         {event.twin_of && <div className="mt-1 text-xs text-muted-foreground">Same truck as the other camera saw</div>}
       </TableCell>
       <TableCell className="hidden md:table-cell">
         <div>{event.gate}</div>
         <div className="text-xs text-muted-foreground">{event.camera_id}</div>
       </TableCell>
-      <TableCell className="hidden lg:table-cell text-sm">{backendShort(event.verification)}</TableCell>
+      <TableCell className="hidden lg:table-cell text-sm">{blind ? "" : backendShort(event.verification)}</TableCell>
       <TableCell className="text-right text-sm tabular-nums" title={clock(event.captured_at)}>
         {ago(event.captured_at)}
         <Link to={`/captures/${encodeURIComponent(event.id)}/video`} onClick={(e) => e.stopPropagation()} className="block text-xs underline">

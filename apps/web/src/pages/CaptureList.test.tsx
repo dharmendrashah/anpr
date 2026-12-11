@@ -136,6 +136,13 @@ describe("capture table", () => {
     expect(edgeEvents).toHaveBeenCalledWith(expect.objectContaining({ view: "audit" }));
   });
 
+  it("hides the read in the audit list until the truck is checked", async () => {
+    const edgeEvents = vi.fn(async () => ({ items: [capture("a", { digits: "11111" })], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0, audit: 1, audit_checked: 0, audit_wrong: 0 } }));
+    renderAt("/captures?view=audit", fakeApi({ edgeEvents }));
+    expect(await screen.findByText("Type this plate")).toBeInTheDocument();
+    expect(screen.queryByText("11111")).not.toBeInTheDocument();
+  });
+
   it("has an empty state for each view that tells the person what to do", async () => {
     const none = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) });
     const { unmount } = renderAt("/captures", none);

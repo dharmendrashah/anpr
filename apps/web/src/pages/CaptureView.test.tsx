@@ -97,6 +97,29 @@ describe("capture popup", () => {
   });
 });
 
+describe("audit, typed blind", () => {
+  const proposal = { readable: true, digits: "56880", letters: null, confidence: 0.9, model: "m", asked_at: "t" };
+
+  it("opens straight in the check and hides what the device, the backend and Gemini said", async () => {
+    const edgeEvent = vi.fn(async () => detail("evt-1", { proposal } as never));
+    const { api } = renderAt("/captures?open=evt-1&view=audit", fakeApi({ edgeEvent }));
+    await userEvent.click(await screen.findByRole("button", { name: /Yes \(Y\)/ }));
+    const input = await screen.findByLabelText("What does the plate say?");
+    expect(input).toHaveValue("");
+    expect(screen.queryByText("56880")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("proposal")).not.toBeInTheDocument();
+    expect(screen.queryByText("Backend confirms this trip")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check this capture" })).not.toBeInTheDocument();
+    expect(api.proposePlate).not.toHaveBeenCalled();
+  });
+
+  it("shows the read again once the capture has been checked", async () => {
+    const edgeEvent = vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "right", checked_at: "t", plate: "56880", near_enough: null, not_front_kind: null, image_id: null } }));
+    renderAt("/captures?open=evt-1&view=audit", fakeApi({ edgeEvent }));
+    expect(await plateIn()).toBeInTheDocument();
+  });
+});
+
 describe("moving between captures", () => {
   const order = ["evt-1", "evt-2", "evt-3"];
   const edgeEvent = () =>

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CAPTURE_DEFAULTS, MIN_PLATE_PX, OUTCOME_LABEL, parseCaptureQuery, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
+import { CAPTURE_DEFAULTS, MIN_PLATE_PX, isBlind, OUTCOME_LABEL, parseCaptureQuery, percent, plateOf, reasonText, toEventQuery } from "../lib/captures";
 import { formatMs, vehicleSteps, type Tone } from "../lib/edge";
 import { clock } from "../lib/time";
 import { details, preload, stableLink } from "../lib/cache";
@@ -41,7 +41,8 @@ export function CaptureDialog({ openId, onOpen, onClose }: { openId: string; onO
 function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: (id: string) => void; onClose: () => void }) {
   const api = useApi();
   const [raw] = useQueryState(CAPTURE_DEFAULTS);
-  const query = toEventQuery(parseCaptureQuery(raw));
+  const parsed = parseCaptureQuery(raw);
+  const query = toEventQuery(parsed);
   const key = (id: string) => `${id}|${JSON.stringify(query)}`;
   const fetchOne = useCallback(
     async (id: string): Promise<EventDetail> => {
@@ -131,6 +132,7 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
     );
   }
 
+  const blind = isBlind(parsed.view, event);
   const plate = plateOf(event);
   const steps = vehicleSteps(event);
   return (
@@ -149,7 +151,7 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
         </div>
       </div>
 
-      {event.image_url && (
+      {event.image_url && !blind && (
         <div className="flex items-center gap-2">
           <Button asChild size="sm" variant="outline">
             <Link to={`/captures/${encodeURIComponent(event.id)}/video`}>Watch video</Link>
@@ -159,8 +161,8 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
           </Button>
         </div>
       )}
-      {checking && event.image_url ? (
-        <CaptureCheck key={event.id + (event.review?.checked_at ?? "")} event={{ ...event, image_url: event.image_url }} onDone={checked} />
+      {(checking || blind) && event.image_url ? (
+        <CaptureCheck key={event.id + (event.review?.checked_at ?? "")} event={{ ...event, image_url: event.image_url }} blind={blind} onDone={checked} />
       ) : (
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <CapturePicture url={event.image_url} detections={event.detections} alt={`Vehicle at ${event.gate}`} />

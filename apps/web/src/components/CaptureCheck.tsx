@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { boxesFromDetections, checklist, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
+import { BACKEND_QUESTION, boxesFromDetections, checklist, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
 import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
 import { percent } from "../lib/captures";
 
@@ -33,9 +33,11 @@ interface Props {
   event: EventDetail & { image_url: string };
   /** Called after a decision is saved or taken back, with the updated capture. */
   onDone: (saved: boolean) => void;
+  /** Audit: the device read, the backend answer and the Gemini suggestion stay hidden. */
+  blind?: boolean;
 }
 
-export function CaptureCheck({ event, onDone }: Props) {
+export function CaptureCheck({ event, onDone, blind = false }: Props) {
   const api = useApi();
   // Neither question is pre-answered: a rear that is passed as a front would train the wrong thing.
   const [front, setFront] = useState<boolean | null>(event.review ? event.review.outcome !== "not_front" : null);
@@ -44,10 +46,10 @@ export function CaptureCheck({ event, onDone }: Props) {
   const [boxes, setBoxes] = useState<EditableBox[]>(() => boxesFromDetections(event.detections));
   const [selected, setSelected] = useState<number | null>(null);
   const [drawClass, setDrawClass] = useState(PLATE);
-  const [plate, setPlate] = useState<PlateEntry>(() => startingPlate(event));
+  const [plate, setPlate] = useState<PlateEntry>(() => (blind ? { text: "", unreadable: false } : startingPlate(event)));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [proposal, setProposal] = useState<PlateProposal | null>(event.proposal);
+  const [proposal, setProposal] = useState<PlateProposal | null>(blind ? null : event.proposal);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const size = usePictureSize(event.image_url);
@@ -66,12 +68,12 @@ export function CaptureCheck({ event, onDone }: Props) {
   };
   // A capture nobody has checked yet gets a suggestion as it opens.
   useEffect(() => {
-    if (!proposal && !event.review && event.image_uploaded && hasPlateBox) void ask();
+    if (!blind && !proposal && !event.review && event.image_uploaded && hasPlateBox) void ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id]);
 
   const problem = problemWith(front, near, kind, boxes, plate);
-  const rows = checklist(front, near, kind, boxes, plate, event.verification);
+  const rows = checklist(front, near, kind, boxes, plate, event.verification).filter((row) => !(blind && row.question === BACKEND_QUESTION));
   const shown = plateToShow(boxes, selected);
 
   const save = async () => {
@@ -237,6 +239,7 @@ export function CaptureCheck({ event, onDone }: Props) {
                 />
                 Can't read it
               </label>
+              {!blind && (
               <div className="text-sm" data-testid="proposal">
                 {proposal?.readable && proposal.digits ? (
                   <div className="flex flex-wrap items-center gap-2">
@@ -262,6 +265,7 @@ export function CaptureCheck({ event, onDone }: Props) {
                 )}
                 {askError && <p className="text-xs text-amber-700">{askError}</p>}
               </div>
+              )}
               {!plate.unreadable && plate.text !== "" && tidyPlate(plate.text) !== plate.text && (
                 <p className="text-xs text-muted-foreground">Saved as {tidyPlate(plate.text)}</p>
               )}
