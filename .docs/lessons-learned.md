@@ -89,3 +89,6 @@ The check form's "No" only said "not a front", so a truck's rear, a side view an
 
 ## L51: keeping the exam out of training has to cover every tier, not only the typed one
 On 11 Dec the exam field was added. The first version kept exam images, their truck and their typed or backend digits out of the typed, verified and detector sets, but a photo that was never typed and only carried the device's own read in its file name (the weak tier) could still name an exam plate. A test with one such photo caught it before release. `ExamKeys.digits` is now checked against the device read too, and each export calls `leaks_exam()` as a last guard that fails the job instead of training on the exam. When a new tier of training data is added, add it to the exam test.
+
+## L52: a rejected rear is "ignore this" for the front finder, not "no plate" for the plate finder
+On 11 Dec the detector export wrote every "not a front" image as a picture with no labels for both tasks. For the plate task that teaches that a visible plate is not a plate, because a rear usually has one. The plate data set now leaves those images out; the front data set keeps them. Test: `test_a_rejected_rear_teaches_the_front_finder_but_not_the_plate_finder`.

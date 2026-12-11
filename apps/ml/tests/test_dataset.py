@@ -6,7 +6,7 @@ from anpr_core.boxes import Box
 from anpr_core.fakes import MemoryObjectStore
 from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
-from anpr_core.tasks import PLATE, TRUCK_FRONT, Task
+from anpr_core.tasks import PLATE, TRUCK_FRONT
 from anpr_ml.dataset import DatasetError, export_dataset, read_manifest
 
 PLATE_ID, FRONT_ID = 0, 1  # hub class ids
@@ -165,15 +165,14 @@ def test_there_is_no_golden_version_without_golden_images(tmp_path: Path) -> Non
     assert export_dataset(records, store, tmp_path / "ds", PLATE).golden_version is None
 
 
-@pytest.mark.parametrize("task", [PLATE, TRUCK_FRONT])
-def test_a_background_example_is_exported_as_a_picture_with_no_labels(
-    tmp_path: Path, task: Task
+def test_a_background_example_is_exported_for_the_front_finder_as_a_picture_with_no_labels(
+    tmp_path: Path,
 ) -> None:
     rear = _rec("rear", annotations=[])
     rear.background = True
     records = [*_world()[0], rear]
     store = MemoryObjectStore({r.uri: b"x" for r in records})
-    manifest = export_dataset(records, store, tmp_path / "ds", task, golden_ids=[])
+    manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT, golden_ids=[])
     split = next(s for s, ids in manifest.image_ids.items() if "rear" in ids)
     assert split in ("train", "val")
     assert (tmp_path / "ds" / "labels" / split / "rear.txt").read_text() == ""
@@ -189,3 +188,14 @@ def test_the_exam_and_its_truck_never_go_into_a_detector_data_set(tmp_path: Path
     everywhere = [i for ids in manifest.image_ids.values() for i in ids]
     assert "i5" not in everywhere
     assert "sibling" not in everywhere
+
+
+def test_a_rejected_rear_teaches_the_front_finder_but_not_the_plate_finder(tmp_path: Path) -> None:
+    records = [_rec(f"i{k}") for k in range(40)]
+    rear = _rec("rear", annotations=[]).model_copy(update={"background": True})
+    records.append(rear)
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    front = export_dataset(records, store, tmp_path / "front", TRUCK_FRONT)
+    plate = export_dataset(records, store, tmp_path / "plate", PLATE)
+    assert any("rear" in ids for ids in front.image_ids.values())
+    assert all("rear" not in ids for ids in plate.image_ids.values())

@@ -13,7 +13,7 @@ from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord
 from anpr_core.splits import Split, assign_splits
-from anpr_core.tasks import HUB_CLASSES, Task
+from anpr_core.tasks import HUB_CLASSES, TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
 
 
@@ -55,7 +55,10 @@ def export_dataset(
         raise DatasetError(f"output folder is not empty: {out_dir}")
 
     splits = assign_splits(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
-    used = [r for r in records if splits[r.id] != "excluded"]
+    # A rear or side that someone rejected as "not a front" teaches the front finder what to ignore,
+    # but a plate may well be visible on it, so it is no example of "no plate" for the plate task.
+    only_fronts = task.class_name != TRUCK_FRONT.class_name
+    used = [r for r in records if splits[r.id] != "excluded" and not (only_fronts and r.background)]
     leaked = leaks_exam(records, [r.id for r in used])
     if leaked:  # the split already keeps them out, so this is a guard against a future change
         raise DatasetError(f"exam images would be trained on: {leaked}")
