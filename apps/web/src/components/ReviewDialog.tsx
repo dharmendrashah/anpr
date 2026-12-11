@@ -67,6 +67,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const asked = useRef(-1); // the loaded length at which the next page was last asked for
   const refreshed = useRef(new Set<string>());
   const content = useRef<HTMLDivElement>(null);
+  const editorEscape = useRef<(() => boolean) | null>(null);
 
   // No button holds the focus after a move, so Enter accepts the image instead of pressing it.
   useEffect(() => {
@@ -214,6 +215,10 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
         }}
         onEscapeKeyDown={(event) => {
           // Esc in the plate field leaves the field; the next Esc closes the popup
+          if (editorEscape.current?.()) {
+            event.preventDefault(); // the editor used Esc to cancel its `r` prompt
+            return;
+          }
           const active = document.activeElement;
           if (active instanceof HTMLElement && active.dataset.leaveOnEscape !== undefined) {
             event.preventDefault();
@@ -285,6 +290,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             onPace={session.onPace}
             onPictureError={pictureFailed}
             onBusy={setSaving}
+            escape={editorEscape}
             onReload={async () => {
               const fresh = await retryOnce429(() => api.image(view.id));
               session.forget(view.id);

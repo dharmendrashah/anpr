@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { canAccept, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
+import { canAccept, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, rearOnFront, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -107,10 +107,18 @@ describe("a rear or side", () => {
     });
   });
 
+  const beside = { ...rear, rect: { x1: 0.7, y1: 0.1, x2: 0.95, y2: 0.7 } };
+
   it("beside a front does not make the image a rear-only one", () => {
-    expect(isRearOnly([rear, front])).toBe(false);
-    expect(canAccept([rear, front], noPlate)).toBe(false);
-    expect(canAccept([rear, front], { text: "1871", unreadable: false })).toBe(true);
+    expect(isRearOnly([beside, front])).toBe(false);
+    expect(canAccept([beside, front], noPlate)).toBe(false);
+    expect(canAccept([beside, front], { text: "1871", unreadable: false })).toBe(true);
+  });
+
+  it("on top of a front cannot be accepted, as the hub refuses it", () => {
+    expect(rearOnFront([rear, front])).toBe(true);
+    expect(rearOnFront([beside, front])).toBe(false);
+    expect(canAccept([rear, front], { text: "1871", unreadable: false })).toBe(false);
   });
 
   it("nothing marked still cannot be accepted", () => {

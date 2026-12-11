@@ -7,6 +7,7 @@ import {
   moveRect,
   normalizeRect,
   resizeRect,
+  sameRect,
   type Corner,
   type Rect,
 } from "../lib/geometry";
@@ -17,6 +18,8 @@ export interface EditableBox {
   origin: "ai" | "human";
   /** How sure the AI was. Null for boxes a person drew. */
   confidence: number | null;
+  /** The `r` key has just changed this box between front and rear or side, and nothing else since. */
+  converted?: boolean;
 }
 
 type Drag =
@@ -25,6 +28,7 @@ type Drag =
   | { mode: "resize"; index: number; corner: Corner };
 
 const COLORS = ["#22c55e", "#f59e0b", "#38bdf8", "#e879f9"];
+const REAR_SIDE_CLASS = HUB_CLASSES.indexOf("rear_side");
 export const DOUBT_COLOR = "#ef4444";
 export const colorOf = (classId: number): string => COLORS[classId % COLORS.length] ?? "#22c55e";
 
@@ -92,11 +96,13 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
       setDrag({ ...drag, now: p });
     } else if (drag.mode === "move") {
       const box = boxes[drag.index];
-      if (box) replace(drag.index, moveRect(box.rect, p.x - drag.last.x, p.y - drag.last.y));
+      const moved = box ? moveRect(box.rect, p.x - drag.last.x, p.y - drag.last.y) : null;
+      if (box && moved && !sameRect(moved, box.rect)) replace(drag.index, moved);
       setDrag({ ...drag, last: p });
     } else {
       const box = boxes[drag.index];
-      if (box) replace(drag.index, resizeRect(box.rect, drag.corner, p.x, p.y));
+      const resized = box ? resizeRect(box.rect, drag.corner, p.x, p.y) : null;
+      if (box && resized && !sameRect(resized, box.rect)) replace(drag.index, resized);
     }
   };
 
@@ -111,7 +117,8 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
       // a resize may have flipped the corners; settle them once the drag ends
       const box = boxes[drag.index];
       const fixed = box ? normalizeRect(box.rect) : null;
-      if (box && fixed) replace(drag.index, fixed);
+      // a bare click changes nothing, so it must not turn an AI box into a human one
+      if (box && fixed && !sameRect(fixed, box.rect)) replace(drag.index, fixed);
     }
     setDrag(null);
   };
@@ -176,6 +183,18 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
             }}
           >
             {HUB_CLASSES[box.classId] ?? "box"} {Math.round(box.confidence * 100)}%
+          </span>
+        ) : null,
+      )}
+      {boxes.map((box, index) =>
+        box.classId === REAR_SIDE_CLASS ? (
+          <span
+            key={index}
+            data-testid="rear-tag"
+            className="pointer-events-none absolute whitespace-nowrap rounded-sm bg-black/70 px-1 text-[11px] font-medium leading-4 text-white"
+            style={{ left: `${box.rect.x1 * 100}%`, top: `${box.rect.y2 * 100}%` }}
+          >
+            Rear or side
           </span>
         ) : null,
       )}

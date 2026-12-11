@@ -3,10 +3,12 @@ import {
   boxAt,
   boxFromRect,
   cornerAt,
+  iou,
   moveRect,
   normalizeRect,
   rectFromBox,
   resizeRect,
+  sameRect,
   type Rect,
 } from "./geometry";
 
@@ -80,5 +82,24 @@ describe("hit testing", () => {
     expect(boxAt([rect, inner], 0.35, 0.4)).toBe(1);
     expect(boxAt([rect, inner], 0.55, 0.4)).toBe(0);
     expect(boxAt([rect, inner], 0.9, 0.9)).toBe(-1);
+  });
+});
+
+describe("overlap", () => {
+  const a = { x1: 0, y1: 0, x2: 0.5, y2: 0.5 };
+
+  it("is 1 for the same box and 0 for boxes apart or only touching", () => {
+    expect(iou(a, a)).toBe(1);
+    expect(iou(a, { x1: 0.6, y1: 0, x2: 0.9, y2: 0.5 })).toBe(0);
+    expect(iou(a, { x1: 0.5, y1: 0, x2: 0.9, y2: 0.5 })).toBe(0);
+  });
+
+  it("is overlap over joined area", () => {
+    expect(iou(a, { x1: 0.25, y1: 0, x2: 0.75, y2: 0.5 })).toBeCloseTo(1 / 3);
+  });
+
+  it("tells whether two rectangles are the same", () => {
+    expect(sameRect(a, { ...a })).toBe(true);
+    expect(sameRect(a, { ...a, x2: 0.51 })).toBe(false);
   });
 });

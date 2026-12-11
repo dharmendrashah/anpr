@@ -9,6 +9,8 @@ import {
   plateIsDecided,
   plateOnlyFits,
   plateToShow,
+  REAR_ON_FRONT_MESSAGE,
+  rearOnFront,
   startingBoxes,
   toReviewBody,
   truckFrontCount,
@@ -27,6 +29,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Ban, Check, SkipForward, Star, Trash2, Undo2, Undo } from "lucide-react";
 import { reviewTimer } from "../lib/reviewTimer";
+import { pressRear } from "../lib/rear";
 
 /** What a person has changed on one image and not saved yet. The page keeps one per image id. */
 export interface ReviewDraft {
@@ -56,6 +59,8 @@ interface Props {
   onReload: () => Promise<void>;
   /** True while a save or a send back is running, so the popup does not move away from it. */
   onBusy: (busy: boolean) => void;
+  /** The popup asks this when Esc is pressed: true means the editor used the key to cancel something. */
+  escape?: { current: (() => boolean) | null };
 }
 
 function message(error: unknown): string {
@@ -78,6 +83,7 @@ export function ReviewEditor({
   onPictureError,
   onReload,
   onBusy,
+  escape,
 }: Props) {
   const api = useApi();
   const [busy, setBusy] = useState(false);
@@ -92,8 +98,22 @@ export function ReviewEditor({
   const state = draft ?? start;
   const { boxes, selected, drawClass } = state;
   const update = (change: Partial<ReviewDraft>) => onDraftChange((now) => ({ ...(now ?? start), ...change }));
-  const setBoxes = (next: EditableBox[]) => update({ boxes: next });
-  const setSelected = (index: number | null) => update({ selected: index });
+  const [pending, setPending] = useState(false); // `r` asked for a second press
+  const [armed, setArmed] = useState(false); // the next drag draws a rear or side
+  const [hint, setHint] = useState<string | null>(null);
+  // Any edit ends the "just changed by r" state, so it is cleared here and nowhere else.
+  const commitBoxes = (next: EditableBox[], extra: Partial<ReviewDraft> = {}) => {
+    if (armed && next.length > boxes.length) setArmed(false);
+    setPending(false);
+    setHint(null);
+    update({ boxes: next.map((box) => (box.converted ? { ...box, converted: false } : box)), ...extra });
+  };
+  const setBoxes = (next: EditableBox[]) => commitBoxes(next);
+  const setSelected = (index: number | null) => {
+    setPending(false);
+    setHint(null);
+    update({ selected: index });
+  };
   const setDrawClass = (id: number) => update({ drawClass: id });
 
   const plate: PlateEntry = state.plate ?? defaultPlate(image, queue);
@@ -175,20 +195,46 @@ export function ReviewEditor({
     }
   };
 
-  const removeSelected = useCallback(() => {
-    if (selected === null) return;
-    update({ boxes: boxes.filter((_, i) => i !== selected), selected: null });
-    // `update` is rebuilt every render and only reads what is listed here
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boxes, onDraftChange, selected]);
+  const removeSelected = () => {
+    if (selected !== null) commitBoxes(boxes.filter((_, i) => i !== selected), { selected: null });
+  };
+
+  const rear = () => {
+    const press = pressRear(boxes, selected, pending);
+    if (press.kind === "none") return;
+    setPending(press.kind === "pending");
+    setArmed(press.kind === "armed");
+    setHint(press.note);
+    if (press.kind === "changed") update({ boxes: press.boxes });
+  };
+
+  useEffect(() => {
+    if (!escape) return;
+    escape.current = () => {
+      if (!pending && !armed) return false;
+      setPending(false);
+      setArmed(false);
+      setHint(null);
+      return true;
+    };
+    return () => {
+      escape.current = null;
+    };
+  });
 
   const fronts = truckFrontCount(boxes);
   const rearOnly = isRearOnly(boxes);
   const frontMissing = fronts === 0 && !rearOnly;
+  // A rear-only save keeps no plate, no golden flag and no unreadable tick (the hub clears them).
+  const losses = [
+    image.plate_text ? "the typed plate" : null,
+    image.golden ? "the golden flag" : null,
+    image.plate_unreadable ? "the Cannot be read tick" : null,
+  ].filter((one): one is string => one !== null);
   const tooManyFronts = fronts > 1;
   const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
   const removeDoubtful = () => {
-    update({ boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
+    commitBoxes(boxes.filter((box) => !isDoubtful(box, boxes)), { selected: null });
   };
 
   useEffect(() => {
@@ -197,6 +243,7 @@ export function ReviewEditor({
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
       if (event.key === "Enter" && target?.tagName === "BUTTON") return; // the button acts, not Accept
+      if (event.key !== "r") setPending(false);
       if (event.key === "s") onSkip();
       else if (event.key === "b") goBack();
       else if (exam) return; // an exam image is only looked at
@@ -204,6 +251,7 @@ export function ReviewEditor({
       else if (event.key === "u") void finish(true);
       else if (event.key === "e" && plateOnly) openFullEditor();
       else if (plateOnly) return;
+      else if (event.key === "r") rear();
       else if (event.key === "Delete" || event.key === "Backspace") removeSelected();
       else if (/^[1-9]$/.test(event.key) && Number(event.key) <= HUB_CLASSES.length) setDrawClass(Number(event.key) - 1);
     };
@@ -247,7 +295,7 @@ export function ReviewEditor({
               imageUrl={image.url}
               boxes={boxes}
               selected={selected}
-              drawClass={drawClass}
+              drawClass={armed ? HUB_CLASSES.indexOf("rear_side") : drawClass}
               onChange={setBoxes}
               onSelect={setSelected}
               onError={onPictureError}
@@ -414,6 +462,14 @@ export function ReviewEditor({
                       ))}
                     </div>
                   </fieldset>
+                  <div className="space-y-1">
+                    <Button type="button" size="sm" variant="outline" onClick={rear}>
+                      Rear or side <span className="hidden lg:inline">(r)</span>
+                    </Button>
+                    <p role="status" className="min-h-5 text-sm text-muted-foreground">
+                      {hint}
+                    </p>
+                  </div>
                   {selected !== null && boxes[selected] && (
                     <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
                       <span className="shrink-0">Selected box</span>
@@ -438,6 +494,16 @@ export function ReviewEditor({
                       <Button type="button" size="icon" variant="outline" onClick={removeSelected} aria-label="Delete box">
                         <Trash2 />
                       </Button>
+                    </div>
+                  )}
+                  {rearOnFront(boxes) && (
+                    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      {REAR_ON_FRONT_MESSAGE}
+                    </div>
+                  )}
+                  {rearOnly && losses.length > 0 && (
+                    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      Saving this as a rear or side also removes {losses.join(", ")}.
                     </div>
                   )}
                   {frontMissing && (

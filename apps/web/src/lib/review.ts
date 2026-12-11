@@ -1,7 +1,7 @@
 import type { ImageView, ReviewBody } from "../api/types.gen";
 import type { EditableBox } from "../components/BoxEditor";
-import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN } from "../api/classes.gen";
-import { boxFromRect, contains, normalizeRect, rectFromBox } from "./geometry";
+import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN, REAR_VETO_IOU } from "../api/classes.gen";
+import { boxFromRect, contains, iou, normalizeRect, rectFromBox } from "./geometry";
 
 /** The boxes to start from: a person's or the auto-accepted labels if present, else the AI's. */
 export function startingBoxes(image: ImageView): EditableBox[] {
@@ -34,7 +34,18 @@ export function isRearOnly(boxes: readonly EditableBox[]): boolean {
 
 /** True when this decision can be saved as accepted: one front and a plate answer, or a rear only. */
 export function canAccept(boxes: readonly EditableBox[], plate: PlateEntry): boolean {
+  if (rearOnFront(boxes)) return false;
   return isRearOnly(boxes) || (hasOneTruckFront(boxes) && plateIsDecided(plate));
+}
+
+export const REAR_ON_FRONT_MESSAGE = "A rear or side must not overlap a front. Delete the front first.";
+
+/** A rear or side box on top of a front: the "front" is the back of a vehicle. The hub refuses it too. */
+export function rearOnFront(boxes: readonly EditableBox[]): boolean {
+  const fronts = boxes.filter((box) => box.classId === TRUCK_FRONT);
+  return boxes.some(
+    (rear) => rear.classId === REAR_SIDE && fronts.some((front) => iou(rear.rect, front.rect) >= REAR_VETO_IOU),
+  );
 }
 
 const area = (box: EditableBox): number => (box.rect.x2 - box.rect.x1) * (box.rect.y2 - box.rect.y1);
@@ -51,7 +62,7 @@ const REAR_SIDE = HUB_CLASSES.indexOf("rear_side");
  * truck's front. A box a person drew or moved is never doubtful.
  */
 export function isDoubtful(box: EditableBox, all: readonly EditableBox[]): boolean {
-  if (box.origin !== "ai") return false;
+  if (box.origin !== "ai" || box.converted) return false;
   if (box.confidence !== null && box.confidence < DOUBTFUL_CONFIDENCE) return true;
   if (box.classId === TRUCK_FRONT) {
     // a vehicle in the background: too small to read, or not the largest one in the frame
@@ -182,7 +193,8 @@ export function deviceRead(image: ImageView, queue: string): string | null {
 
 /** Are the boxes different from the ones the image started with? */
 export function boxesEdited(image: ImageView, boxes: readonly EditableBox[]): boolean {
-  return JSON.stringify(boxes) !== JSON.stringify(startingBoxes(image));
+  const plain = ({ classId, rect, origin, confidence }: EditableBox) => ({ classId, rect, origin, confidence });
+  return JSON.stringify(boxes.map(plain)) !== JSON.stringify(startingBoxes(image).map(plain));
 }
 
 /**

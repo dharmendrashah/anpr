@@ -54,6 +54,19 @@ export function boxFromRect(rect: Rect): ApiBox {
   };
 }
 
+export const sameRect = (a: Rect, b: Rect): boolean =>
+  a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2;
+
+/** Overlap area over joined area, 0 to 1. The hub measures a rear on a front the same way. */
+export function iou(a: Rect, b: Rect): number {
+  const w = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1);
+  const h = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
+  if (w <= 0 || h <= 0) return 0;
+  const inter = w * h;
+  const union = (a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - inter;
+  return union <= 0 ? 0 : inter / union;
+}
+
 export function contains(rect: Rect, x: number, y: number): boolean {
   return x >= rect.x1 && x <= rect.x2 && y >= rect.y1 && y <= rect.y2;
 }

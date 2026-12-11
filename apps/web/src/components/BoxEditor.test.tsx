@@ -84,6 +84,25 @@ describe("BoxEditor", () => {
     expect(moved.rect.x2).toBeCloseTo(0.5);
   });
 
+  it("a bare click on an AI box leaves it the AI's", () => {
+    const { surface, onChange, at } = setup([existing]);
+    fireEvent.pointerDown(surface, at(0.3, 0.3));
+    fireEvent.pointerUp(surface, at(0.3, 0.3));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("a click on a corner of the selected box changes nothing", () => {
+    const { surface, onChange, at } = setup([existing], 0);
+    fireEvent.pointerDown(surface, at(0.4, 0.4));
+    fireEvent.pointerUp(surface, at(0.4, 0.4));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows a label under a rear or side box", () => {
+    setup([{ ...existing, classId: 2 }]);
+    expect(screen.getByTestId("rear-tag")).toHaveTextContent("Rear or side");
+  });
+
   it("resizes the selected box from a corner", () => {
     const { surface, onChange, at } = setup([existing], 0);
     fireEvent.pointerDown(surface, at(0.4, 0.4));
