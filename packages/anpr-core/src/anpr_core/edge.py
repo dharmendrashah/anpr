@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 from anpr_core.labels import Annotation
-from anpr_core.records import DIGITS_PATTERN
+from anpr_core.records import DIGITS_PATTERN, NotFrontKind
 from anpr_core.site import Site
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -38,14 +38,6 @@ class VerificationStatus(str, Enum):
     REJECTED = "rejected"  # the backend refused the request itself (for example no digits)
     ERROR = "error"  # no usable answer: timeout, network, server fault, bad login
     SKIPPED = "skipped"  # not asked: nothing was read, the read was held, or it is switched off
-
-
-class NotFrontKind(str, Enum):
-    """What a capture that is not a front shows. A rear or side must never reach the plate steps."""
-
-    REAR = "rear"
-    SIDE = "side"
-    NO_VEHICLE = "no_vehicle"
 
 
 class CaptureOutcome(str, Enum):

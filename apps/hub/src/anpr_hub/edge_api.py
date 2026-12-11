@@ -27,7 +27,6 @@ from anpr_core.edge import (
     EdgeEvent,
     EventIn,
     HeartbeatIn,
-    NotFrontKind,
     PlateProposal,
     VerificationStatus,
     VideoSource,
@@ -39,6 +38,7 @@ from anpr_core.edge import (
     parse_time,
 )
 from anpr_core.errors import TooManyEvents
+from anpr_core.image_trace import trace_event
 from anpr_core.jobs import JobKind
 from anpr_core.jpeg import jpeg_size
 from anpr_core.labels import Annotation
@@ -55,7 +55,14 @@ from anpr_core.ports import (
     UploadSigner,
     UrlSigner,
 )
-from anpr_core.records import ImageRecord, ReviewStatus, group_key, image_id_for, normalize_plate
+from anpr_core.records import (
+    ImageRecord,
+    NotFrontKind,
+    ReviewStatus,
+    group_key,
+    image_id_for,
+    normalize_plate,
+)
 from anpr_core.releases import current_release
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
@@ -806,6 +813,9 @@ class EdgeService:
             raise HttpError(409, "the picture has not arrived yet")
         record = self._image_for(event, records)
         now = self.clock()
+        trace_event(record, event)
+        record.near_enough = body.near_enough
+        record.not_front_kind = body.not_front_kind
         record.status = ReviewStatus.REVIEWED
         record.reviewed_at = now
         record.audit_pending = False
@@ -887,6 +897,7 @@ class EdgeService:
                 record.plate_text, record.plate_unreadable = None, False
                 record.background = False
                 record.golden = False
+                record.near_enough, record.not_front_kind = None, None
                 record.reviewed_at = self.clock()
                 records.save(record)
         event = event.model_copy(update={"review": None})

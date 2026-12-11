@@ -47,6 +47,14 @@ class ClassMap(BaseModel):
         return self.names[class_id]
 
 
+class NotFrontKind(str, Enum):
+    """What a capture that is not a front shows. A rear or side must never reach the plate steps."""
+
+    REAR = "rear"
+    SIDE = "side"
+    NO_VEHICLE = "no_vehicle"
+
+
 MAX_PLATE_DIGITS = 7  # Omani plates run 3 to 7 digits
 MIN_BACKEND_DIGITS = 3  # a shorter number is a partial match and never counts
 DIGITS_PATTERN = rf"^[0-9]{{1,{MAX_PLATE_DIGITS}}}$"
@@ -79,6 +87,17 @@ class ImageRecord(BaseModel):
     # A person said this is not the front of a vehicle (a rear or a side). Kept for training as an
     # example of what to ignore: reviewed, with no boxes, and never golden.
     background: bool = False
+    # Where the image came from and what the person who checked it said, so a later job can tell
+    # which capture it was, how big the front was, and which camera settings took it. None on
+    # images that are not from a gate capture or were checked before these were kept.
+    event_id: str | None = None
+    captured_at: str | None = None
+    near_enough: bool | None = None
+    not_front_kind: NotFrontKind | None = None
+    front_area: float | None = Field(default=None, ge=0.0, le=1.0)
+    settings_version: int | None = Field(default=None, ge=0)
+    # Part of the exam: kept out of every training and validation set (see splits).
+    exam: bool = False
     # The digits the backend confirmed for this capture (a full-digit match), and where the plate
     # is. Kept apart from `plate_text`: a person's typed text always wins and decides the test set.
     backend_digits: str | None = Field(

@@ -2394,8 +2394,47 @@
           "default": false,
           "type": "boolean"
         },
+        "captured_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "device": {
           "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exam": {
+          "default": false,
+          "type": "boolean"
+        },
+        "front_area": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "golden": {
           "default": false,
@@ -2410,6 +2449,28 @@
         },
         "id": {
           "type": "string"
+        },
+        "near_enough": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "not_front_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotFrontKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "plate_text": {
           "anyOf": [
@@ -2436,6 +2497,18 @@
           "anyOf": [
             {
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
             },
             {
               "type": "null"
@@ -2474,15 +2547,22 @@
         "backend_digits",
         "backend_plate",
         "background",
+        "captured_at",
         "device",
+        "event_id",
+        "exam",
+        "front_area",
         "golden",
         "group",
         "height",
         "id",
+        "near_enough",
+        "not_front_kind",
         "plate_text",
         "plate_unreadable",
         "proposals",
         "reviewed_at",
+        "settings_version",
         "status",
         "suggested_plate",
         "uri",

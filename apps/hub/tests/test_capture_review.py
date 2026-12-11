@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 from anpr_core.edge import CaptureOutcome, EdgeEvent
-from anpr_core.records import ImageRecord, ReviewStatus, image_id_for
+from anpr_core.records import ImageRecord, NotFrontKind, ReviewStatus, image_id_for
 from hub_support import World, build_hub
 from PIL import Image
 
@@ -444,3 +444,24 @@ def test_an_unknown_kind_is_refused(world: World) -> None:
         world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "not_front_kind": "boat"}
     )
     assert response.status == 422
+
+
+def test_a_checked_image_remembers_its_capture_and_what_the_person_said(world: World) -> None:
+    image_id = _capture(world, settings_version=5)
+    _review(world, plate_text="56880", near_enough=True)
+    record = _image(world, image_id)
+    assert (record.event_id, record.captured_at) == ("evt-1", "2026-12-04T19:59:30Z")
+    assert (record.front_area, record.settings_version, record.near_enough) == (0.3, 5, True)
+    assert (record.not_front_kind, record.exam) == (None, False)
+
+
+def test_a_not_front_image_remembers_what_it_showed_and_undo_forgets_the_answers(
+    world: World,
+) -> None:
+    image_id = _capture(world)
+    call(world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "not_front_kind": "rear"})
+    assert _image(world, image_id).not_front_kind is NotFrontKind.REAR
+    call(world, "DELETE", "/api/edge/events/evt-1/review")
+    record = _image(world, image_id)
+    assert (record.not_front_kind, record.near_enough) == (None, None)
+    assert record.event_id == "evt-1"  # where it came from stays true
