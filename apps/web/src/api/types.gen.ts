@@ -1014,6 +1014,8 @@ export interface ModelPage {
 export interface ModelRecord {
   created_at: string;
   dataset_version: string | null;
+  front_exam: FrontExamResult | null;
+  front_exam_ref: string | null;
   id: string;
   metrics: Metrics | null;
   ocr: OcrMetrics | null;
@@ -1021,6 +1023,28 @@ export interface ModelRecord {
   status: "candidate" | "champion" | "retired";
   task: string;
   weights_uri: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "FrontExamResult".
+ */
+export interface FrontExamResult {
+  champion_reproduces: number | null;
+  decidable: boolean;
+  false_fronts: number;
+  fixed: number;
+  fleet_ready: boolean;
+  loss_upper_bound: number | null;
+  lost: number;
+  near_fronts: number;
+  newly_accepted: number;
+  p_value: number | null;
+  passed: boolean;
+  reasons: string[];
+  rejected_set: number;
+  rejected_set_newly_accepted: number;
+  still_accepted: number;
+  still_accepted_upper_bound: number | null;
 }
 /**
  * Detection quality of one model on one golden test set.
@@ -1110,6 +1134,10 @@ export interface ReleaseCreate {
     [k: string]: string;
   };
   notes?: string;
+  /**
+   * @maxItems 1
+   */
+  pinned_to?: [] | [string];
   version: string;
 }
 /**
@@ -1130,6 +1158,7 @@ export interface ReleaseView {
     [k: string]: ReleaseModelView;
   };
   notes: string;
+  pinned_to: string[];
   released_at: string | null;
   status: ReleaseStatus;
   version: string;

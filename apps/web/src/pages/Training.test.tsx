@@ -17,6 +17,8 @@ const candidate: ModelRecord = {
   status: "candidate",
   metrics: null,
   ocr: null,
+  front_exam: null,
+  front_exam_ref: null,
 };
 
 function fakeApi(): Api {

@@ -52,6 +52,9 @@ class Release(BaseModel):
     version: str = Field(pattern=VERSION_PATTERN)
     notes: str = Field(default="", max_length=1000)
     models: dict[str, ReleasedModel]
+    # Device ids this release is for. Empty: every gate. One id: a pilot, which that gate runs
+    # instead of the fleet release until the pilot is withdrawn.
+    pinned_to: list[str] = Field(default_factory=list, max_length=1)
     status: ReleaseStatus = ReleaseStatus.DRAFT
     created_at: str
     released_at: str | None = None
@@ -65,15 +68,27 @@ class Release(BaseModel):
         return models
 
 
-def current_release(releases: Iterable[Release]) -> Release | None:
-    """The release gates should run: the most recently released one that is not withdrawn.
-
-    Withdrawing the newest release therefore sends the gates back to the one before it.
-    """
+def _newest_released(releases: Iterable[Release]) -> Release | None:
     released = [r for r in releases if r.status is ReleaseStatus.RELEASED and r.released_at]
     if not released:
         return None
     return max(released, key=lambda r: (r.released_at or "", version_key(r.version)))
+
+
+def current_release(releases: Iterable[Release]) -> Release | None:
+    """The release the fleet should run: the most recently released one that is not withdrawn.
+
+    Withdrawing the newest release therefore sends the gates back to the one before it. A pilot
+    (a release pinned to one gate) is never the fleet release.
+    """
+    return _newest_released(r for r in releases if not r.pinned_to)
+
+
+def release_for(releases: Iterable[Release], device_id: str) -> Release | None:
+    """The release one gate should run: its own pilot if it has one, else the fleet release."""
+    everything = list(releases)
+    pilot = _newest_released(r for r in everything if device_id in r.pinned_to)
+    return pilot or current_release(everything)
 
 
 def newest_version(releases: Iterable[Release]) -> str | None:

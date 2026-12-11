@@ -2,14 +2,17 @@ import json
 
 import pytest
 from anpr_core.boxes import Box
-from anpr_core.fakes import MemoryObjectStore
+from anpr_core.fakes import MemoryModelRepository, MemoryObjectStore
+from anpr_core.front_exam import ExamItem, FrontExamResult, score_front_exam
 from anpr_core.front_rules import TRUCK_FRONT
 from anpr_core.labels import Annotation
+from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_ml.front_scorer import (
     FrozenExamError,
     freeze_exam,
     load_or_freeze_exam,
+    record_front_exam,
     score_front_detectors,
 )
 
@@ -103,3 +106,49 @@ def test_the_first_run_writes_the_frozen_list_and_later_runs_read_it_back() -> N
     assert json.loads(store.read_bytes("gs://b/exam.json")) == ["a"]
     records.append(_rec("b", exam=True))
     assert load_or_freeze_exam(records, store, "gs://b/exam.json") == (["a"], False)
+
+
+def _model_repo(
+    task: str = "truck_front", status: ModelStatus = ModelStatus.CANDIDATE
+) -> MemoryModelRepository:
+    models = MemoryModelRepository()
+    models.save(
+        ModelRecord(
+            id="m1",
+            task=task,
+            parent_id=None,
+            dataset_version=None,
+            weights_uri="gs://b/m1.pt",
+            created_at="t",
+            status=status,
+        )
+    )
+    return models
+
+
+def _scored() -> FrontExamResult:
+    return score_front_exam(
+        [ExamItem(id="a", truth="non_front", champion_accepts=True, candidate_accepts=False)]
+    )
+
+
+def test_the_exam_score_is_kept_on_the_candidates_model_record() -> None:
+    models = _model_repo()
+    kept = record_front_exam(models, "m1", _scored(), "front-v1 vs truck_front-old")
+    assert kept.front_exam == _scored()
+    stored = models.get("m1")
+    assert stored is not None
+    assert stored.front_exam_ref == "front-v1 vs truck_front-old"
+
+
+@pytest.mark.parametrize(
+    ("task", "status"), [("plate", ModelStatus.CANDIDATE), ("truck_front", ModelStatus.CHAMPION)]
+)
+def test_only_a_front_finder_candidate_takes_an_exam_score(task: str, status: ModelStatus) -> None:
+    with pytest.raises(ValueError, match="not a truck_front candidate"):
+        record_front_exam(_model_repo(task, status), "m1", _scored(), "x")
+
+
+def test_an_unknown_model_cannot_take_an_exam_score() -> None:
+    with pytest.raises(KeyError, match="unknown model"):
+        record_front_exam(MemoryModelRepository(), "nope", _scored(), "x")

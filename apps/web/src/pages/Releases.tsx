@@ -42,8 +42,9 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
       </TableCell>
       <TableCell>
         {release.is_current && <Badge>Running on the gates</Badge>}
+        {release.pinned_to.length > 0 && release.status === "released" && <Badge>Pilot on {release.pinned_to.join(", ")}</Badge>}
         {release.status === "draft" && <Badge variant="secondary">Draft</Badge>}
-        {release.status === "released" && !release.is_current && <Badge variant="secondary">Replaced</Badge>}
+        {release.status === "released" && !release.is_current && release.pinned_to.length === 0 && <Badge variant="secondary">Replaced</Badge>}
         {release.status === "withdrawn" && <Badge variant="destructive">Withdrawn</Badge>}
       </TableCell>
       {BUNDLE_TASKS.map((task) => {
@@ -61,7 +62,7 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
           (confirming === "release" ? (
             <Button size="sm" onClick={() => void act("release")}>
               <Rocket />
-              Yes, send to every gate
+              Yes, send to {release.pinned_to.length > 0 ? release.pinned_to.join(", ") : "every gate"}
             </Button>
           ) : (
             <span className="flex justify-end gap-2">
@@ -77,7 +78,7 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
         {release.status === "released" &&
           (confirming === "withdraw" ? (
             <Button size="sm" variant="destructive" onClick={() => void act("withdraw")}>
-              Yes, withdraw{release.is_current ? " and go back to the previous release" : ""}
+              Yes, withdraw{release.is_current || release.pinned_to.length > 0 ? " and go back to the previous release" : ""}
             </Button>
           ) : (
             <Button size="sm" variant="outline" onClick={() => setConfirming("withdraw")}>

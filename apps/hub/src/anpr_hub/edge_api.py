@@ -64,7 +64,7 @@ from anpr_core.records import (
     image_id_for,
     normalize_plate,
 )
-from anpr_core.releases import current_release
+from anpr_core.releases import release_for
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.analytics_api import EVENT_CAP, build_analytics
@@ -534,14 +534,15 @@ class EdgeService:
                 }
             )
         )
-        current = self._current_version()
+        current = self._version_for(device)
         beat = Heartbeat(ok=True, server_time=now, release=current)
         return Response(200, beat.model_dump(mode="json"))
 
-    def _current_version(self) -> str | None:
+    def _version_for(self, device: EdgeDevice) -> str | None:
+        """The release this gate should run: its pilot if it has one, else the fleet release."""
         if self.releases is None:
             return None
-        current = current_release(self.releases.list())
+        current = release_for(self.releases.list(), device.id)
         return current.version if current else None
 
     def _post_event(self, request: Request, device: EdgeDevice) -> Response:
@@ -611,7 +612,7 @@ class EdgeService:
         )
 
     def _up_to_date(self, device: EdgeDevice) -> bool | None:
-        current = self._current_version()
+        current = self._version_for(device)
         return None if current is None else device.release_version == current
 
     def _list_devices(self, request: Request) -> Response:

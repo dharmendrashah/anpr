@@ -7,14 +7,14 @@ import { ApiContext } from "../ApiContext";
 import { renderAt } from "../test-utils";
 
 const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelRecord => ({
-  id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u",
+  id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null,
   metrics: task === "plate_digits" ? null : { golden_version: "g", images: 100, map50: 0.9, map50_95: 0.5, per_class_map50_95: {} },
   ocr: task === "plate_digits" ? { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0 } : null,
 });
 const champions = [model("truck_front", "truck_front-1"), model("plate", "plate-1"), model("plate_digits", "plate_digits-1")];
 
 const release = (over: Partial<ReleaseView> = {}): ReleaseView => ({
-  version: "1.0.0", notes: "first", status: "released", created_at: "t", released_at: "2026-12-09T10:00:00Z", withdrawn_at: null, is_current: true,
+  version: "1.0.0", notes: "first", status: "released", created_at: "t", released_at: "2026-12-09T10:00:00Z", withdrawn_at: null, pinned_to: [], is_current: true,
   models: { truck_front: { model_id: "truck_front-1", sha256: "a", size_bytes: 1, status: "champion" }, plate: { model_id: "plate-1", sha256: "a", size_bytes: 1, status: "champion" }, plate_digits: { model_id: "plate_digits-1", sha256: "a", size_bytes: 1, status: "champion" } },
   ...over,
 });
@@ -33,6 +33,19 @@ describe("Releases page", () => {
     expect(within(row).getByText("plate_digits-1")).toBeInTheDocument();
     expect(within(row).getByText("first")).toBeInTheDocument();
   });
+  it("marks a pilot with its gate and names that gate on the confirm button", async () => {
+    show({}, [release({ version: "1.1.0", status: "draft", is_current: false, pinned_to: ["gate-wb1-left"] })]);
+    expect(await screen.findByText("Draft")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Release" }));
+    expect(screen.getByRole("button", { name: "Yes, send to gate-wb1-left" })).toBeInTheDocument();
+  });
+
+  it("shows a released pilot as a pilot, not as replaced", async () => {
+    show({}, [release({ version: "1.1.0", is_current: false, pinned_to: ["gate-wb1-left"] })]);
+    expect(await screen.findByText("Pilot on gate-wb1-left")).toBeInTheDocument();
+    expect(screen.queryByText("Replaced")).not.toBeInTheDocument();
+  });
+
 
   it("shows how checked captures went for each release", async () => {
     show({ edgeStats: vi.fn(async () => ({ hours: 720, events: 12, by_decision: {}, devices: [], releases: [

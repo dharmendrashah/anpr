@@ -2288,6 +2288,108 @@
       ],
       "type": "object"
     },
+    "FrontExamResult": {
+      "properties": {
+        "champion_reproduces": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decidable": {
+          "type": "boolean"
+        },
+        "false_fronts": {
+          "type": "integer"
+        },
+        "fixed": {
+          "type": "integer"
+        },
+        "fleet_ready": {
+          "type": "boolean"
+        },
+        "loss_upper_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lost": {
+          "type": "integer"
+        },
+        "near_fronts": {
+          "type": "integer"
+        },
+        "newly_accepted": {
+          "type": "integer"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rejected_set": {
+          "type": "integer"
+        },
+        "rejected_set_newly_accepted": {
+          "type": "integer"
+        },
+        "still_accepted": {
+          "type": "integer"
+        },
+        "still_accepted_upper_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "champion_reproduces",
+        "decidable",
+        "false_fronts",
+        "fixed",
+        "fleet_ready",
+        "loss_upper_bound",
+        "lost",
+        "near_fronts",
+        "newly_accepted",
+        "p_value",
+        "passed",
+        "reasons",
+        "rejected_set",
+        "rejected_set_newly_accepted",
+        "still_accepted",
+        "still_accepted_upper_bound"
+      ],
+      "type": "object"
+    },
     "GoldenBody": {
       "additionalProperties": false,
       "properties": {
@@ -2899,6 +3001,28 @@
             }
           ]
         },
+        "front_exam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FrontExamResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "front_exam_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "type": "string"
         },
@@ -2948,6 +3072,8 @@
       "required": [
         "created_at",
         "dataset_version",
+        "front_exam",
+        "front_exam_ref",
         "id",
         "metrics",
         "ocr",
@@ -3248,6 +3374,14 @@
           "maxLength": 1000,
           "type": "string"
         },
+        "pinned_to": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$",
+            "type": "string"
+          },
+          "maxItems": 1,
+          "type": "array"
+        },
         "version": {
           "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
           "type": "string"
@@ -3328,6 +3462,12 @@
         "notes": {
           "type": "string"
         },
+        "pinned_to": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "released_at": {
           "anyOf": [
             {
@@ -3360,6 +3500,7 @@
         "is_current",
         "models",
         "notes",
+        "pinned_to",
         "released_at",
         "status",
         "version",

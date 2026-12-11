@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 
+from anpr_core.edge import EdgeDevice
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import ModelRepository, ObjectStore, ReleaseRepository, UrlSigner
 from anpr_core.releases import (
@@ -28,6 +29,7 @@ from anpr_core.releases import (
     ReleaseStatus,
     current_release,
     newest_version,
+    release_for,
     version_key,
 )
 from anpr_hub.http import HttpError, Request, Response
@@ -37,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 _Route = tuple[str, re.Pattern[str], Callable[..., Response], str]
 _ModelId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,80}$")]
+_DeviceId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,80}$")]
+PILOT_TASK = "truck_front"  # the only model a pilot may take as a candidate
 
 
 class ReleaseCreate(BaseModel):
@@ -45,6 +49,9 @@ class ReleaseCreate(BaseModel):
     version: str = Field(pattern=VERSION_PATTERN)
     notes: str = Field(default="", max_length=1000)
     models: dict[str, _ModelId]  # task -> model id; one for each of the bundle's tasks
+    # One device id makes this a pilot for that gate: its front finder may then be a candidate
+    # that passed the exam. Empty means every gate, and then every model must be a champion.
+    pinned_to: list[_DeviceId] = Field(default_factory=list, max_length=1)
 
 
 class ReleaseModelView(BaseModel):
@@ -61,7 +68,8 @@ class ReleaseView(BaseModel):
     created_at: str
     released_at: str | None
     withdrawn_at: str | None
-    is_current: bool  # the one the gates are asked to run
+    pinned_to: list[str]  # the pilot gate, or empty for the whole fleet
+    is_current: bool  # the one the fleet is asked to run (a pilot is never it)
     models: dict[str, ReleaseModelView]
 
 
@@ -105,10 +113,14 @@ class ReleaseService:
             raise HttpError(409, f"the version must be higher than the newest one ({newest})")
         files: dict[str, ReleasedModel] = {}
         for task, model_id in body.models.items():
-            record = self._champion(task, model_id)
+            record = self._usable(task, model_id, pilot=bool(body.pinned_to))
             files[task] = self._describe(record)
         release = Release(
-            version=body.version, notes=body.notes, models=files, created_at=self.clock()
+            version=body.version,
+            notes=body.notes,
+            models=files,
+            pinned_to=body.pinned_to,
+            created_at=self.clock(),
         )
         self.releases.save(release)
         logger.info("release %s drafted", release.version)
@@ -119,7 +131,7 @@ class ReleaseService:
         if release.status is not ReleaseStatus.DRAFT:
             raise HttpError(409, f"release {version} is {release.status.value}, not a draft")
         for task, file in release.models.items():
-            record = self._champion(task, file.model_id)  # still the champion?
+            record = self._usable(task, file.model_id, pilot=bool(release.pinned_to))
             if record.weights_uri != file.weights_uri:
                 raise HttpError(409, f"the weights of {file.model_id} have moved")
         released = release.model_copy(
@@ -142,8 +154,8 @@ class ReleaseService:
 
     # --- device -------------------------------------------------------------------------
 
-    def _offer(self, request: Request, device: object) -> Response:
-        current = current_release(self.releases.list())
+    def _offer(self, request: Request, device: EdgeDevice) -> Response:
+        current = release_for(self.releases.list(), device.id)
         if current is None:
             return Response(200, OfferResponse(release=None).model_dump(mode="json"))
         offer = ReleaseOffer(
@@ -169,19 +181,27 @@ class ReleaseService:
             raise HttpError(404, f"unknown release {version!r}")
         return release
 
-    def _champion(self, task: str, model_id: str) -> ModelRecord:
+    def _usable(self, task: str, model_id: str, *, pilot: bool) -> ModelRecord:
+        """The model record if it may go in this release: a champion, or for a pilot's front
+        finder a candidate whose exam score says it passed."""
         record = self.models.get(model_id)
         if record is None:
             raise HttpError(404, f"unknown model {model_id!r}")
         if record.task != task:
             raise HttpError(422, f"{model_id} is a {record.task} model, not a {task} model")
-        if record.status is not ModelStatus.CHAMPION:
-            raise HttpError(
-                409,
-                f"{model_id} is {record.status.value}: only a champion can be released "
-                "(promote it first, which checks it on the golden set)",
-            )
-        return record
+        if record.status is ModelStatus.CHAMPION:
+            return record
+        if pilot and task == PILOT_TASK and record.status is ModelStatus.CANDIDATE:
+            if record.front_exam is None or not record.front_exam.passed:
+                raise HttpError(
+                    409, f"{model_id} has not passed the front exam, so it cannot pilot"
+                )
+            return record
+        raise HttpError(
+            409,
+            f"{model_id} is {record.status.value}: only a champion can be released "
+            "(promote it first, which checks it on the golden set)",
+        )
 
     def _describe(self, record: ModelRecord) -> ReleasedModel:
         try:
@@ -212,7 +232,10 @@ class ReleaseService:
             created_at=release.created_at,
             released_at=release.released_at,
             withdrawn_at=release.withdrawn_at,
-            is_current=current is not None and current.version == release.version,
+            pinned_to=release.pinned_to,
+            is_current=not release.pinned_to
+            and current is not None
+            and current.version == release.version,
             models=models,
         )
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import Enum
 
+from anpr_core.front_exam import FrontExamResult
 from anpr_core.gate import Metrics
 from anpr_core.ocr import OcrMetrics
 from pydantic import BaseModel, ConfigDict
@@ -27,3 +28,7 @@ class ModelRecord(BaseModel):
     status: ModelStatus = ModelStatus.CANDIDATE
     metrics: Metrics | None = None  # detectors: measured on the golden set
     ocr: OcrMetrics | None = None  # the plate reader: measured on the typed golden plates
+    # The front finder scored against the gate champion on the exam, and what it was scored against
+    # (for example `front-v1 vs truck_front-34e7fa900e`). A pass lets it ride to one pilot gate.
+    front_exam: FrontExamResult | None = None
+    front_exam_ref: str | None = None

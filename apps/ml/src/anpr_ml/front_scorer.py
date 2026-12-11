@@ -13,7 +13,8 @@ from dataclasses import dataclass
 
 from anpr_core.front_exam import ExamItem, FrontExamResult, Truth, score_front_exam
 from anpr_core.front_rules import accept_front
-from anpr_core.ports import Detector, ObjectStore
+from anpr_core.models import ModelRecord, ModelStatus
+from anpr_core.ports import Detector, ModelRepository, ObjectStore
 from anpr_core.records import ImageRecord
 
 
@@ -67,6 +68,20 @@ def load_or_freeze_exam(
     if stored is None:
         store.write_bytes(uri, json.dumps(ids).encode())
     return ids, stored is None
+
+
+def record_front_exam(
+    models: ModelRepository, candidate_id: str, result: FrontExamResult, ref: str
+) -> ModelRecord:
+    """Keep the exam score on the candidate's model record, which is what a pilot release reads."""
+    candidate = models.get(candidate_id)
+    if candidate is None:
+        raise KeyError(f"unknown model {candidate_id!r}")
+    if candidate.task != "truck_front" or candidate.status is not ModelStatus.CANDIDATE:
+        raise ValueError(f"{candidate_id} is not a truck_front candidate")
+    scored = candidate.model_copy(update={"front_exam": result, "front_exam_ref": ref})
+    models.save(scored)
+    return scored
 
 
 def _accepts(detector: Detector, image: bytes) -> bool:
