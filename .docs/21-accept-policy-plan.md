@@ -1,6 +1,6 @@
 # 21. Accept policy: learning when to trust a read (plan, revision 1)
 
-Status: the owner wants it working by Monday 14 Dec. Built on 10 Dec: phase 2 (per-frame log, edge 1.4.0) and phase 1 (Gemini 3 Flash suggestion on each capture; the person types, only typed text is a label). Phases 3 to 5 are not built.
+Status: the owner wants it working by Monday 14 Dec. Built on 10 Dec: phase 2 (per-frame log, edge 1.4.0) and phase 1 (Gemini 3 Flash suggestion on each capture; the person types, only typed text is a label). Phase 3 (replay tool) is built: `tools/replay_accept.py` over `anpr_core.accept_replay`. The gate and the tool share one rule, `anpr_core.accept_policy`; the gate reads its knobs from config (defaults are today's rule). On 11 Dec the log had only 13 passes with frames and a typed plate, so no rule can be shown better yet (every upper bound is 35% or more). Phase 4 (shadow rule, then one gate) waits for more typed passes. Phase 5 is not built.
 
 Needs one action from the owner: the hub account must be allowed to call Vertex AI. Run once:
 `gcloud projects add-iam-policy-binding lh-jss --member=serviceAccount:anpr-hub-api@lh-jss.iam.gserviceaccount.com --role=roles/aiplatform.user --condition=None`
