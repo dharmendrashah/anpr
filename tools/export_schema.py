@@ -39,6 +39,7 @@ from anpr_hub.api import (
     Stats,
 )
 from anpr_hub.camera_api import CameraCopy, CameraDetail, CameraPage, CameraReset, CameraSave
+from anpr_hub.command_api import CommandBody, CommandPage
 from anpr_hub.edge_api import (
     BulkReviewBody,
     BulkReviewResult,
@@ -112,6 +113,8 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     SoftwareView,
     SoftwareCreate,
     UpdateTargetBody,
+    CommandPage,
+    CommandBody,
 )
 
 
@@ -134,6 +137,7 @@ REQUESTS = {
     ReleaseCreate,
     SoftwareCreate,
     UpdateTargetBody,
+    CommandBody,
 }
 
 

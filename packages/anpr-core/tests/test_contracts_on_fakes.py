@@ -3,6 +3,7 @@
 from anpr_core.contracts import (
     check_agent_record_repository,
     check_camera_control_repository,
+    check_command_repository,
     check_edge_device_repository,
     check_edge_event_repository,
     check_job_repository,
@@ -16,6 +17,7 @@ from anpr_core.contracts import (
 from anpr_core.fakes import (
     MemoryAgentRecordRepository,
     MemoryCameraControlRepository,
+    MemoryCommandRepository,
     MemoryEdgeDeviceRepository,
     MemoryEdgeEventRepository,
     MemoryJobRepository,
@@ -70,3 +72,7 @@ def test_software_version_repository_fake() -> None:
 
 def test_update_target_repository_fake() -> None:
     check_update_target_repository(MemoryUpdateTargetRepository())
+
+
+def test_command_repository_fake() -> None:
+    check_command_repository(MemoryCommandRepository())

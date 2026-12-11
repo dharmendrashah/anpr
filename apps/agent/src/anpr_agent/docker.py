@@ -97,6 +97,12 @@ class ComposeDocker:
             UP_TIMEOUT_S,
         )
 
+    def restart(self) -> ShellResult:
+        return self._shell.run(
+            ["docker", "compose", "-f", str(self._compose_file), "restart", self._service],
+            UP_TIMEOUT_S,
+        )
+
 
 class DockerImages:
     """The gate machine's images, asked of the docker program."""

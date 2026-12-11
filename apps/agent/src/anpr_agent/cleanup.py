@@ -54,6 +54,13 @@ class Cleaner:
             log.info("removed old gate images: %s", ", ".join(removed))
         return removed
 
+    def run_now(self) -> tuple[str, ...]:
+        """Clean now, when the owner asked for it. Returns the images removed."""
+        removed = self._clean()
+        if removed:
+            log.info("removed old gate images: %s", ", ".join(removed))
+        return removed
+
     def _clean(self) -> tuple[str, ...]:
         current = self._current()
         listed = self._images.of_repo(self._repo)

@@ -8,11 +8,14 @@ from dataclasses import replace
 
 from anpr_agent.cleanup import Cleaner
 from anpr_agent.collect import Collector
-from anpr_agent.hub import DEFAULT_POLL_S, Hub, HubError
+from anpr_agent.commands import CommandRunner
+from anpr_agent.hub import DEFAULT_POLL_S, CommandOrder, Hub, HubError
 from anpr_agent.report import Report
 from anpr_agent.update import Updater
 
 MAX_BACKOFF_S = 300
+RESULT_TRIES = 3
+RESULT_RETRY_S = 2.0
 log = logging.getLogger("anpr_agent")
 
 
@@ -24,12 +27,14 @@ class Agent:
         sleep: Callable[[float], None],
         updater: Updater | None = None,
         cleaner: Cleaner | None = None,
+        commands: CommandRunner | None = None,
     ) -> None:
         self._collector = collector
         self._hub = hub
         self._sleep = sleep
         self._updater = updater
         self._cleaner = cleaner
+        self._commands = commands
         self._failures = 0
         self._told: tuple[str | None, tuple[str, str]] | None = None
 
@@ -51,6 +56,8 @@ class Agent:
             log.info("the hub answers again after %d failed reports", self._failures)
         self._failures = 0
         wait = float(ack.poll_seconds)
+        if ack.command is not None and self._commands is not None:
+            self._answer(ack.command)
         if self._updater is None:
             return wait
         self._updater.advance(ack)
@@ -59,6 +66,18 @@ class Agent:
             self._cleaner.run_if_due()
         hint = self._updater.wait_hint()
         return wait if hint is None else min(wait, hint)
+
+    def _answer(self, order: CommandOrder) -> None:
+        assert self._commands is not None
+        code, output = self._commands.run(order)
+        for attempt in range(RESULT_TRIES):
+            try:
+                self._hub.send_result(order.id, code, output)
+                return
+            except HubError as problem:
+                log.warning("could not send the result of command %s: %s", order.id, problem)
+                if attempt + 1 < RESULT_TRIES:
+                    self._sleep(RESULT_RETRY_S)
 
     def _tell(self, ordered: str | None) -> None:
         """Log the hub's order and the update state, each time either changes."""

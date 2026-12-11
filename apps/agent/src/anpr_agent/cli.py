@@ -13,6 +13,7 @@ from pathlib import Path
 from anpr_agent import __version__
 from anpr_agent.cleanup import Cleaner
 from anpr_agent.collect import Collector, TcpProber
+from anpr_agent.commands import CommandRunner
 from anpr_agent.config import AgentConfig, ConfigError, load_config
 from anpr_agent.docker import ComposeDocker, DockerImages
 from anpr_agent.host import LinuxHost
@@ -51,6 +52,14 @@ def build_cleaner(config: AgentConfig) -> Cleaner:
     return Cleaner(DockerImages(SubprocessShell()), current, IMAGE_REPO, time.monotonic)
 
 
+def build_commands(
+    config: AgentConfig, collector: Collector, cleaner: Cleaner, updater: Updater
+) -> CommandRunner:
+    shell = SubprocessShell()
+    gate = ComposeDocker(shell, config.compose_file)
+    return CommandRunner(shell, collector, gate, cleaner, lambda: not updater.settled())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="anpr-agent", description=__doc__)
     parser.add_argument("--install-dir", default=DEFAULT_INSTALL_DIR, type=Path)
@@ -79,5 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         return 0
     log.info("anpr-agent %s reporting to %s", __version__, config.hub_url)
-    Agent(collector, hub, time.sleep, build_updater(config), build_cleaner(config)).run()
+    updater, cleaner = build_updater(config), build_cleaner(config)
+    commands = build_commands(config, collector, cleaner, updater)
+    Agent(collector, hub, time.sleep, updater, cleaner, commands).run()
     return 0

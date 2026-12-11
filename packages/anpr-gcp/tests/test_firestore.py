@@ -2,6 +2,7 @@ import pytest
 from anpr_core.contracts import (
     check_agent_record_repository,
     check_camera_control_repository,
+    check_command_repository,
     check_edge_device_repository,
     check_edge_event_repository,
     check_job_repository,
@@ -16,6 +17,7 @@ from anpr_gcp.firestore import (
     TIMEOUT_SECONDS,
     FirestoreAgentRecordRepository,
     FirestoreCameraControlRepository,
+    FirestoreCommandRepository,
     FirestoreEdgeDeviceRepository,
     FirestoreEdgeEventRepository,
     FirestoreJobRepository,
@@ -123,3 +125,7 @@ def test_update_target_repository_meets_the_contract() -> None:
     check_update_target_repository(
         FirestoreUpdateTargetRepository(FakeFirestoreClient(), tuple_filter)
     )
+
+
+def test_command_repository_meets_the_contract() -> None:
+    check_command_repository(FirestoreCommandRepository(FakeFirestoreClient(), tuple_filter))

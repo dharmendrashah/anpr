@@ -8,6 +8,7 @@ from anpr_core.fakes import (
     FakeUrlSigner,
     MemoryAgentRecordRepository,
     MemoryCameraControlRepository,
+    MemoryCommandRepository,
     MemoryEdgeDeviceRepository,
     MemoryEdgeEventRepository,
     MemoryJobRepository,
@@ -22,6 +23,7 @@ from anpr_core.jobs import JobRecord
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
+from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 from anpr_hub.releases_api import ReleaseService
@@ -100,6 +102,7 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
     agents = MemoryAgentRecordRepository()
     versions = MemorySoftwareVersionRepository()
     targets = MemoryUpdateTargetRepository()
+    commands = MemoryCommandRepository()
     proposer = FakePlateProposer()
     edge = EdgeService(
         devices=devices,
@@ -140,6 +143,14 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
             events=events,
             versions=versions,
             targets=targets,
+            commands=commands,
+        ),
+        command_service=CommandService(
+            devices=devices,
+            commands=commands,
+            agents=agents,
+            clock=lambda: holder["w"].now,
+            new_id=lambda: f"cmd{new_id()}",
         ),
         software=SoftwareService(
             devices=devices,

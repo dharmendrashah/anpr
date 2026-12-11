@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from anpr_core.agent import AgentRecord, AgentReport
 from anpr_core.camera_control import CameraControl
+from anpr_core.commands import Command
 from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
 from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
@@ -17,6 +18,7 @@ from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import (
     AgentRecordRepository,
     CameraControlRepository,
+    CommandRepository,
     EdgeDeviceRepository,
     EdgeEventRepository,
     JobRepository,
@@ -198,6 +200,31 @@ def check_update_target_repository(repo: UpdateTargetRepository) -> None:
     assert again is not None
     assert (again.target, again.follow_stable) == (None, True)
     assert len(repo.list()) == 2  # saving again replaces
+
+
+def check_command_repository(repo: CommandRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("c1") is None
+    assert repo.list_for_device("gate-a", 10) == []
+    for number, device in ((2, "gate-a"), (1, "gate-a"), (3, "gate-b"), (4, "gate-a")):
+        repo.save(
+            Command(
+                id=f"c{number}",
+                device_id=device,
+                kind="run",
+                text="df -h",
+                created_at=f"2026-12-11T10:00:0{number}Z",
+            )
+        )
+    assert [c.id for c in repo.list_for_device("gate-a", 10)] == ["c4", "c2", "c1"]
+    assert [c.id for c in repo.list_for_device("gate-a", 2)] == ["c4", "c2"]
+    stored = repo.get("c2")
+    assert stored is not None
+    repo.save(stored.model_copy(update={"status": "done", "exit_code": 0, "output": "ok"}))
+    again = repo.get("c2")
+    assert again is not None
+    assert (again.status, again.exit_code, again.output) == ("done", 0, "ok")
+    assert len(repo.list_for_device("gate-a", 10)) == 3  # saving again replaces
 
 
 def check_camera_control_repository(repo: CameraControlRepository) -> None:

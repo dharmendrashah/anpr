@@ -87,6 +87,7 @@ class AgentRecord(BaseModel):
     received_at: str
     clock_offset_s: float  # the machine's clock minus the hub's; the network delay is not removed
     seen_ip: str | None = None  # the address the hub saw the request come from
+    console_seen_at: str | None = None  # when someone last had this gate's console open
     report: AgentReport
 
 

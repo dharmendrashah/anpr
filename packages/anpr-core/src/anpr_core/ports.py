@@ -7,6 +7,7 @@ from typing import Protocol
 
 from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl
+from anpr_core.commands import Command
 from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
 from anpr_core.jobs import JobRecord
 from anpr_core.labels import Annotation
@@ -112,6 +113,16 @@ class UpdateTargetRepository(Protocol):
     def list(self) -> list[UpdateTarget]: ...
 
     def save(self, target: UpdateTarget) -> None: ...
+
+
+class CommandRepository(Protocol):
+    def get(self, command_id: str) -> Command | None: ...
+
+    def list_for_device(self, device_id: str, limit: int) -> list[Command]:
+        """The device's newest commands first."""
+        ...
+
+    def save(self, command: Command) -> None: ...
 
 
 class CameraControlRepository(Protocol):

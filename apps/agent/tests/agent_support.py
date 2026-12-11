@@ -85,6 +85,8 @@ class FakeHub:
     def __init__(self, *outcomes: Ack | HubError) -> None:
         self._outcomes = list(outcomes)
         self.sent: list[dict[str, object]] = []
+        self.results: list[tuple[str, int, str]] = []
+        self.result_errors: list[HubError] = []
 
     def report(self, body: dict[str, object]) -> Ack:
         self.sent.append(body)
@@ -92,3 +94,8 @@ class FakeHub:
         if isinstance(outcome, HubError):
             raise outcome
         return outcome
+
+    def send_result(self, command_id: str, exit_code: int, output: str) -> None:
+        if self.result_errors:
+            raise self.result_errors.pop(0)
+        self.results.append((command_id, exit_code, output))

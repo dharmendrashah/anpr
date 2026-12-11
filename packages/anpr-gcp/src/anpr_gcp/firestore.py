@@ -9,6 +9,7 @@ from typing import Generic, Protocol, TypeVar
 from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl, control_id
 from anpr_core.capture_filter import captured_within, newest_first, stored_bounds
+from anpr_core.commands import Command
 from anpr_core.edge import EdgeDevice, EdgeEvent
 from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobRecord
@@ -255,6 +256,26 @@ class FirestoreUpdateTargetRepository:
 
     def save(self, target: UpdateTarget) -> None:
         self._docs.save(target.id, target)
+
+
+class FirestoreCommandRepository:
+    def __init__(
+        self,
+        client: FirestoreClient,
+        field_filter: FieldFilterFactory,
+        name: str = "device_commands",
+    ) -> None:
+        self._docs = _Documents(client, name, Command, field_filter)
+
+    def get(self, command_id: str) -> Command | None:
+        return self._docs.get(command_id)
+
+    def list_for_device(self, device_id: str, limit: int) -> list[Command]:
+        mine = self._docs.stream("device_id", device_id)
+        return sorted(mine, key=lambda c: (c.created_at, c.id), reverse=True)[:limit]
+
+    def save(self, command: Command) -> None:
+        self._docs.save(command.id, command)
 
 
 class FirestoreCameraControlRepository:

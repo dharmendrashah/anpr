@@ -9,6 +9,9 @@ import type {
   CameraSchedule,
   CameraSave,
   BulkReviewResult,
+  Command,
+  CommandBody,
+  CommandPage,
   ProposalBatchBody,
   ProposalBatchResult,
   TrainingTally,
@@ -141,6 +144,11 @@ export interface Api {
   publishSoftware(body: SoftwareCreate): Promise<SoftwareView>;
   markSoftwareStable(version: string): Promise<SoftwareView>;
   setUpdateTarget(device: string, body: UpdateTargetBody): Promise<SoftwareView>;
+  /** The gate's commands, newest first. Asking also tells the agent someone has the console open. */
+  commands(device: string): Promise<CommandPage>;
+  command(device: string, id: string): Promise<Command>;
+  queueCommand(device: string, body: CommandBody): Promise<Command>;
+  cancelCommand(device: string, id: string): Promise<Command>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
@@ -239,6 +247,10 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     publishSoftware: (body) => call("POST", "/api/software", body),
     markSoftwareStable: (version) => call("POST", `/api/software/${encodeURIComponent(version)}/stable`),
     setUpdateTarget: (device, body) => call("PUT", `/api/software/devices/${encodeURIComponent(device)}`, body),
+    commands: (device) => call("GET", `/api/edge/devices/${encodeURIComponent(device)}/commands`),
+    command: (device, id) => call("GET", `/api/edge/devices/${encodeURIComponent(device)}/commands/${encodeURIComponent(id)}`),
+    queueCommand: (device, body) => call("POST", `/api/edge/devices/${encodeURIComponent(device)}/commands`, body),
+    cancelCommand: (device, id) => call("POST", `/api/edge/devices/${encodeURIComponent(device)}/commands/${encodeURIComponent(id)}/cancel`),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),

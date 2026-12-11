@@ -9,6 +9,7 @@ from anpr_gcp.firestore import (
     FieldFilterFactory,
     FirestoreAgentRecordRepository,
     FirestoreCameraControlRepository,
+    FirestoreCommandRepository,
     FirestoreEdgeDeviceRepository,
     FirestoreEdgeEventRepository,
     FirestoreJobRepository,
@@ -87,6 +88,14 @@ def create_update_target_repository(
     firestore = importlib.import_module("google.cloud.firestore")
     client = firestore.Client(project=project, database=database, credentials=credentials)
     return FirestoreUpdateTargetRepository(client, _field_filter())
+
+
+def create_command_repository(
+    project: str, database: str, credentials: object | None = None
+) -> FirestoreCommandRepository:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    return FirestoreCommandRepository(client, _field_filter())
 
 
 def create_camera_control_repository(

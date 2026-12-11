@@ -71,6 +71,8 @@ export interface ApiContract {
   CameraReset: CameraReset;
   CameraSave: CameraSave;
   CaptureReviewBody: CaptureReviewBody;
+  CommandBody: CommandBody;
+  CommandPage: CommandPage;
   DeviceCreate: DeviceCreate;
   DeviceCreated: DeviceCreated;
   DeviceEnable: DeviceEnable;
@@ -145,6 +147,7 @@ export interface HealthReason {
  */
 export interface AgentRecord {
   clock_offset_s: number;
+  console_seen_at: string | null;
   id: string;
   received_at: string;
   report: AgentReport;
@@ -767,6 +770,37 @@ export interface Box {
   cy: number;
   h: number;
   w: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CommandBody".
+ */
+export interface CommandBody {
+  kind: "action" | "run";
+  text: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CommandPage".
+ */
+export interface CommandPage {
+  items: Command[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Command".
+ */
+export interface Command {
+  created_at: string;
+  device_id: string;
+  exit_code: number | null;
+  finished_at: string | null;
+  id: string;
+  kind: "action" | "run";
+  output: string;
+  started_at: string | null;
+  status: "queued" | "running" | "done" | "failed" | "expired" | "cancelled";
+  text: string;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

@@ -7,6 +7,7 @@ from datetime import datetime
 from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl
 from anpr_core.capture_filter import captured_within, newest_first
+from anpr_core.commands import Command
 from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
 from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobRecord
@@ -139,6 +140,21 @@ class MemoryUpdateTargetRepository:
 
     def save(self, target: UpdateTarget) -> None:
         self._targets[target.id] = target
+
+
+class MemoryCommandRepository:
+    def __init__(self) -> None:
+        self._commands: dict[str, Command] = {}
+
+    def get(self, command_id: str) -> Command | None:
+        return self._commands.get(command_id)
+
+    def list_for_device(self, device_id: str, limit: int) -> list[Command]:
+        mine = [c for c in self._commands.values() if c.device_id == device_id]
+        return sorted(mine, key=lambda c: (c.created_at, c.id), reverse=True)[:limit]
+
+    def save(self, command: Command) -> None:
+        self._commands[command.id] = command
 
 
 class MemoryCameraControlRepository:

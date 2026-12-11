@@ -19,9 +19,11 @@ from anpr_core.agent import (
     assess,
     clock_offset,
 )
+from anpr_core.commands import agent_poll_seconds, current, hand_off
 from anpr_core.edge import EdgeDevice, parse_time
 from anpr_core.ports import (
     AgentRecordRepository,
+    CommandRepository,
     EdgeDeviceRepository,
     EdgeEventRepository,
     SoftwareVersionRepository,
@@ -36,6 +38,7 @@ _Route = tuple[str, re.Pattern[str], Callable[..., Response], str]
 MAX_CLOCK_SKEW_S = 24 * 3600  # a clock further off than this is a broken reading, not a report
 
 
+FAST_POLL_SECONDS = 2  # while a command is open or has just finished
 QUIET_FOR = timedelta(minutes=5)  # a gate with no vehicle for this long may be updated
 
 
@@ -56,12 +59,21 @@ class GateSeen(BaseModel):
     queue_depth: int | None
 
 
+class CommandOrder(BaseModel):
+    """One command for the agent to run now, and to answer with its output."""
+
+    id: str
+    kind: str  # action or run
+    text: str
+
+
 class AgentAck(BaseModel):
     ok: bool
     server_time: str
     poll_seconds: int  # how soon the agent should report again
     update: UpdateOrder | None = None
     gate: GateSeen | None = None
+    command: CommandOrder | None = None
 
 
 class DeviceHealth(BaseModel):
@@ -88,6 +100,7 @@ class AgentService:
     events: EdgeEventRepository
     versions: SoftwareVersionRepository
     targets: UpdateTargetRepository
+    commands: CommandRepository
 
     def routes(self) -> list[_Route]:
         device_id = r"(?P<device_id>[A-Za-z0-9_-]{1,64})"
@@ -103,19 +116,29 @@ class AgentService:
         offset = clock_offset(report, now)
         if abs(offset) > MAX_CLOCK_SKEW_S:
             raise HttpError(422, "sent_at is more than a day from the hub's time")
+        before = self.agents.get(device.id)
         self.agents.save(
             AgentRecord(
                 id=device.id,
                 received_at=now,
                 clock_offset_s=round(offset, 1),
                 seen_ip=_caller_address(request),
+                console_seen_at=before.console_seen_at if before else None,
                 report=report,
             )
         )
+        order = hand_off(self.commands, device.id, now)
         ack = AgentAck(
             ok=True,
             server_time=now,
-            poll_seconds=POLL_SECONDS,
+            poll_seconds=agent_poll_seconds(
+                current(self.commands, device.id, now),
+                now,
+                POLL_SECONDS,
+                FAST_POLL_SECONDS,
+                before.console_seen_at if before else None,
+            ),
+            command=CommandOrder(id=order.id, kind=order.kind, text=order.text) if order else None,
             update=self._order(device, now),
             gate=GateSeen(
                 software_version=device.software_version,

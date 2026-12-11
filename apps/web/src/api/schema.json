@@ -32,6 +32,17 @@
         "clock_offset_s": {
           "type": "number"
         },
+        "console_seen_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
@@ -56,6 +67,7 @@
       },
       "required": [
         "clock_offset_s",
+        "console_seen_at",
         "id",
         "received_at",
         "report",
@@ -1394,6 +1406,133 @@
         "exact",
         "id",
         "map50_95"
+      ],
+      "type": "object"
+    },
+    "Command": {
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "device_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "action",
+            "run"
+          ],
+          "type": "string"
+        },
+        "output": {
+          "default": "",
+          "maxLength": 65536,
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "default": "queued",
+          "enum": [
+            "queued",
+            "running",
+            "done",
+            "failed",
+            "expired",
+            "cancelled"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "created_at",
+        "device_id",
+        "exit_code",
+        "finished_at",
+        "id",
+        "kind",
+        "output",
+        "started_at",
+        "status",
+        "text"
+      ],
+      "type": "object"
+    },
+    "CommandBody": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "action",
+            "run"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[\\x20-\\x7e]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "CommandPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Command"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
       ],
       "type": "object"
     },
@@ -5077,6 +5216,12 @@
     "CaptureReviewBody": {
       "$ref": "#/$defs/CaptureReviewBody"
     },
+    "CommandBody": {
+      "$ref": "#/$defs/CommandBody"
+    },
+    "CommandPage": {
+      "$ref": "#/$defs/CommandPage"
+    },
     "DeviceCreate": {
       "$ref": "#/$defs/DeviceCreate"
     },
@@ -5244,7 +5389,9 @@
     "ReleaseView",
     "SoftwareView",
     "SoftwareCreate",
-    "UpdateTargetBody"
+    "UpdateTargetBody",
+    "CommandPage",
+    "CommandBody"
   ],
   "title": "ApiContract",
   "type": "object",

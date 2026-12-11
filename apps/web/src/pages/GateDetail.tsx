@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ConsolePanel } from "../components/ConsolePanel";
 import { DevicePanel } from "../components/DevicePanel";
 import { FigureTable } from "../components/FigureTable";
 import { CaptureList } from "./CaptureList";
@@ -25,6 +26,7 @@ const TABS = [
   { path: "captures", label: "Captures" },
   { path: "performance", label: "Performance" },
   { path: "device", label: "Device" },
+  { path: "console", label: "Console" },
   { path: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["path"];
@@ -97,6 +99,7 @@ export function GateDetail() {
       {tab === "captures" && <CaptureList fixedDevice={device.id} />}
       {tab === "performance" && <Performance deviceId={device.id} />}
       {tab === "device" && <DevicePanel deviceId={device.id} />}
+      {tab === "console" && <ConsolePanel deviceId={device.id} />}
       {tab === "settings" && <Settings device={device} onChanged={() => void load()} onSecret={setSecret} />}
     </div>
   );

@@ -14,6 +14,7 @@ from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import (
     create_agent_record_repository,
     create_camera_control_repository,
+    create_command_repository,
     create_edge_repositories,
     create_object_store,
     create_release_repository,
@@ -28,6 +29,7 @@ from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, wor
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
+from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.software_api import SoftwareService
@@ -81,6 +83,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     agents = create_agent_record_repository(project, database)
     versions = create_software_version_repository(project, database)
     targets = create_update_target_repository(project, database)
+    commands = create_command_repository(project, database)
     clock = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     edge = EdgeService(
         devices=devices,
@@ -118,6 +121,14 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
                 events=events,
                 versions=versions,
                 targets=targets,
+                commands=commands,
+            ),
+            command_service=CommandService(
+                devices=devices,
+                commands=commands,
+                agents=agents,
+                clock=clock,
+                new_id=lambda: uuid.uuid4().hex[:12],
             ),
             software=SoftwareService(
                 devices=devices, versions=versions, targets=targets, agents=agents, clock=clock

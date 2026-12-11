@@ -39,26 +39,47 @@ class GateSeen:
 
 
 @dataclass(frozen=True)
+class CommandOrder:
+    """One command from the owner. `kind` is "action" (a fixed job by name) or "run" (a line)."""
+
+    id: str
+    kind: str
+    text: str
+
+
+@dataclass(frozen=True)
 class Ack:
     poll_seconds: int  # how soon to report again
     server_time: str | None = None
     update: UpdateOrder | None = None
     gate: GateSeen | None = None
+    command: CommandOrder | None = None
 
 
 class Hub(Protocol):
     def report(self, body: dict[str, object]) -> Ack: ...
 
+    def send_result(self, command_id: str, exit_code: int, output: str) -> None: ...
+
 
 class HttpHub:
     def __init__(self, base_url: str, token: str, timeout: float = REQUEST_TIMEOUT_S) -> None:
-        self._url = base_url.rstrip("/") + "/api/agent/report"
+        self._base = base_url.rstrip("/")
         self._token = token
         self._timeout = timeout
 
     def report(self, body: dict[str, object]) -> Ack:
+        return _ack(self._post("/api/agent/report", body))
+
+    def send_result(self, command_id: str, exit_code: int, output: str) -> None:
+        self._post(
+            f"/api/agent/commands/{command_id}/result",
+            {"exit_code": exit_code, "output": output},
+        )
+
+    def _post(self, path: str, body: dict[str, object]) -> object:
         request = urllib.request.Request(
-            self._url,
+            self._base + path,
             data=json.dumps(body).encode(),
             headers={
                 "Authorization": f"Bearer {self._token}",
@@ -69,12 +90,11 @@ class HttpHub:
         )
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as reply:
-                answer = json.loads(reply.read())
+                return json.loads(reply.read())
         except urllib.error.HTTPError as problem:
             raise HubError(f"the hub answered {problem.code}") from problem
         except (urllib.error.URLError, OSError, ValueError) as problem:
             raise HubError(f"could not reach the hub: {problem}") from problem
-        return _ack(answer)
 
 
 def _poll_seconds(answer: object) -> int:
@@ -94,7 +114,17 @@ def _ack(answer: object) -> Ack:
         server_time if isinstance(server_time, str) else None,
         _order(answer.get("update")),
         _gate(answer.get("gate")),
+        _command(answer.get("command")),
     )
+
+
+def _command(value: object) -> CommandOrder | None:
+    if not isinstance(value, dict):
+        return None
+    ident, kind, text = value.get("id"), value.get("kind"), value.get("text")
+    if not (isinstance(ident, str) and isinstance(kind, str) and isinstance(text, str)):
+        return None
+    return CommandOrder(ident, kind, text)
 
 
 def _order(value: object) -> UpdateOrder | None:

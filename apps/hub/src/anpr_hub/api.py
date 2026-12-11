@@ -34,6 +34,7 @@ from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.camera_api import CameraService
+from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
@@ -219,6 +220,7 @@ class HubDeps:
     cameras: CameraService | None = None
     agent: AgentService | None = None
     software: SoftwareService | None = None
+    command_service: CommandService | None = None
 
 
 Handler = Callable[..., Response]
@@ -271,6 +273,8 @@ class Hub:
             self._routes += deps.agent.routes()
         if deps.software is not None:
             self._routes += deps.software.routes()
+        if deps.command_service is not None:
+            self._routes += deps.command_service.routes()
 
     def handle(self, request: Request) -> Response:
         try:
