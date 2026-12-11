@@ -6,6 +6,7 @@ Dashboard calls (the admin token): register a device, list devices, events and s
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from collections import Counter
@@ -307,7 +308,7 @@ TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
 TALLY_DAYS = 30
 SAME_BOX = 0.01  # boxes this close, in share of the frame, count as unchanged
 
-SORTS = frozenset({"newest", "oldest", "least-sure"})
+SORTS = frozenset({"newest", "oldest", "least-sure", "random"})
 
 
 def _same_boxes(event: EdgeEvent, body: CaptureReviewBody) -> bool:
@@ -358,11 +359,18 @@ def _bulk_decision(event: EdgeEvent, action: str) -> CaptureReviewBody | str:
     return CaptureReviewBody(front=True, annotations=boxes, plate_text=event.digits)
 
 
-def _sorted(events: list[EdgeEvent], sort: str) -> list[EdgeEvent]:
+def _shuffle_key(seed: str, event_id: str) -> str:
+    return hashlib.sha256(f"{seed}:{event_id}".encode()).hexdigest()
+
+
+def _sorted(events: list[EdgeEvent], sort: str, seed: str = "") -> list[EdgeEvent]:
+    """Order captures. "random" is a repeatable shuffle: the same seed gives the same order."""
     if sort not in SORTS:
         raise HttpError(422, f"sort must be one of {sorted(SORTS)}")
     if sort == "oldest":
         return sorted(events, key=lambda e: (e.captured_at, e.id))
+    if sort == "random":
+        return sorted(events, key=lambda e: _shuffle_key(seed, e.id))
     if sort == "least-sure":
         # a capture with no read at all is the least sure of all, so it comes first
         return sorted(events, key=lambda e: (e.ocr_confidence is not None, e.ocr_confidence or 0.0))
@@ -919,7 +927,8 @@ class EdgeService:
         except TooManyEvents as error:
             raise HttpError(422, str(error)) from error
         found = apply_filters(read, spec)
-        return _sorted(found.events, query.get("sort", "newest")), found.counts, found.twins
+        ordered = _sorted(found.events, query.get("sort", "newest"), query.get("seed", ""))
+        return ordered, found.counts, found.twins
 
     def _list_events(self, request: Request) -> Response:
         events, counts, twins = self._select(request.query)

@@ -605,9 +605,17 @@ def test_captures_can_be_sorted_with_the_least_sure_read_first(world: World) -> 
     assert least[1] == "held"  # then 40%
 
 
+def test_a_random_sort_is_repeatable_for_a_seed_and_differs_between_seeds(world: World) -> None:
+    _mix(world)
+    first = _ids(world, sort="random", seed="a")
+    assert first == _ids(world, sort="random", seed="a")
+    assert sorted(first) == sorted(_ids(world))  # the same captures, only the order changes
+    assert any(_ids(world, sort="random", seed=str(n)) != first for n in range(5))
+
+
 @pytest.mark.parametrize(
     "query",
-    [{"view": "everything"}, {"sort": "random"}, {"backend": "maybe"}],
+    [{"view": "everything"}, {"sort": "shuffle"}, {"backend": "maybe"}],
 )
 def test_unknown_view_sort_or_backend_is_refused(world: World, query: dict[str, str]) -> None:
     assert world.call("GET", "/api/edge/events", query=query).status == 422
