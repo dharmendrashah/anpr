@@ -1,6 +1,6 @@
 # 25. One Check tab, and simpler Training and Releases: plan
 
-Status: plan only, nothing built. Written Fri 11 Dec. Revision 2 (after the first eight reviews).
+Status: plan only, nothing built. Written Fri 11 Dec. Revision 3 (after the first eight reviews, and the owner's note on training data and order).
 
 ## 0. Decisions for the owner (each has a default; say "go" to take them all)
 
@@ -13,6 +13,8 @@ Status: plan only, nothing built. Written Fri 11 Dec. Revision 2 (after the firs
 | D5 | Training page | Two groups up front: "Train a better model" and "Get and prepare pictures". Epochs and other settings sit under "Advanced". | An AI person finds them; others do not need them. |
 | D6 | Who presses a release to a gate? | You, as now. The page names the gate, the models and the version it replaces, then asks for the press. | Nothing goes to a gate without your yes. |
 | D7 | Gate side: pre-fill the plate with the device read (as today), or start empty with the read as a chip (as `/review` does)? | Keep today's pre-fill on the gate side. Pictures side stays empty with a chip. Blind checks are empty on both sides. | Pre-fill is the fast path for "the read is right". Empty avoids anchoring. We have no measurement of the trade, so we do not change a flow people use all day. Ask again after the baseline. |
+| D8 | Order of the lists | Newest first by capture time on both sides, in every view. A Sort control on both sides: Newest first (default), Oldest first; the gate side also keeps Least sure first and Random. | "Descending as possible" read as: the newest data first. Say if you meant the most useful first (see 12.2). |
+| D9 | How captures feed training and tests | Use what exists (section 12): checked captures train; golden and exam stay fixed and are topped up from new checks by the existing sample routes; nothing is tuned on golden. The new part is showing which checks matter most. | Keeps the rules you set: no tuning on the golden set, no promotion without the gates. |
 
 ## 1. What confuses people today (checked in the code and live data, 11 Dec)
 
@@ -65,6 +67,16 @@ One popup, one key map, one set of rules in one function, two ways to find a pic
 | Blind recheck (`audit`: a random accepted read, typed blind) | AI audit (`audit`: a sample of AI auto-accepted images) | two different checks |
 | n/a | No proposals (`new`), Plate missing (`needs_plate`), Auto-accepted, Rejected (`unusable`) | |
 | n/a | Test pictures (golden) | |
+
+### 3.1b Order
+
+Every list shows the newest capture first by default: `captured_at` descending on the gate side
+(already so: `sort=newest`, with `oldest`, `least-sure`, `random`) and on the pictures side. The pictures
+side orders each queue by its own key today (`image_query._QUEUES`, each queue with a `newest_first`
+flag); P3 sets every queue to capture time descending unless a queue has a stated reason (the blind AI
+audit stays in a fixed random order so the sample is not chosen by time), and adds an optional `sort`
+(`newest`, `oldest`) to `GET /api/images`. Pagination is stable: ties break by id. Tests: each queue's
+order, the sort param, ties.
 
 ### 3.2 Address
 
@@ -228,14 +240,14 @@ one pilot gate"; champion = "the model in use today".
 | # | Phase | Hours | Tests | When |
 |---|---|---|---|---|
 | P0 | Plain labels, glossary, outcome sentences, one Advanced fold on Training and Releases | 6 | a test per sentence builder; render tests | before Mon 14 |
-| P1 | `check_promotion`, `GET /api/models/<id>/promotion`, plain reason strings, tally by reviewed images, reason beside Promote | 8 | core test per rule (detector, reader, none); route 409; promote and check agree | before Mon 14 |
+| P1 | `check_promotion`, `GET /api/models/<id>/promotion`, plain reason strings, tally by reviewed images and "gate mistakes" count, reason beside Promote | 10 | core test per rule (detector, reader, none); route 409; promote and check agree | before Mon 14 |
 | P2 | Releases: two tracks, pilot draft form, "to all gates" draft, status words, per-gate stats | 12 | strip per data case; pilot needs a named gate; pinned draft is not fleet; no call without the press; stats per device | before Mon 21 |
-| P3 | `/check` shell: nav, switch, address, redirects, `CheckDialog` wrapping the two existing editors, gate panel | 10 | a redirect per row; address round trip; open by link; blind and exam hidden | after Tue 15 |
+| P3 | `/check` shell: nav, switch, address, redirects, newest-first order and `sort` on both sides, `CheckDialog` wrapping the two existing editors, gate panel | 13 | a redirect per row; address round trip; open by link; blind and exam hidden; order and ties per queue | after Tue 15 |
 | P4 | `review_rules.py`, both routes on it, exam 409, image route writes the capture, backfill, send back clears the event, one popup form and key map | 16 | contract test per answer on both routes; exam 409 on both; missing image record on the gate side; send back returns a capture to needs-a-look; half-write retry; key map test | after P3 |
 | P5 | Retire `CaptureCheck` and `ReviewDialog`; `CaptureView` becomes the gate panel; `CaptureList` and `Review` become the two tab bodies; optional bulk Send back and Reject bar (R6 of `.docs/24`); docs, lessons | 6 | old tests move, none deleted; coverage floor holds | after P4 |
 | P6 | Optional: one joined list | 12 | only if asked | later |
 
-Total P0 to P5: about 58 hours. Estimates come from the line counts of the files touched (Review 300 plus
+Total P0 to P5: about 63 hours. Estimates come from the line counts of the files touched (Review 300 plus
 editor 617, Captures 415 plus check 307, Training 336, Releases 275) and the R0 to R5 actuals. Each phase
 is its own commit with green CI and tests in the same commit. Contract changes follow `tools/export_schema.py`,
 `pnpm gen:types`, fixtures. Each bug found gets a regression test and a `.docs/lessons-learned.md` entry;
@@ -262,3 +274,29 @@ the exam-write hole in section 1 gets one first.
 - Keys change for pictures-side checkers (`s` to `k`, `r`). A one-line key legend sits in the popup.
 - Out of scope: the Gemini suggestion on the pictures side (R7, parked), Jetson, a new training lane, a stale
   guard on the gate side.
+
+## 12. Captures as training and test data
+
+12.1 What happens today (checked in code): a saved capture decision adopts the picture as a reviewed image
+(`image_id` on the event). `assign_splits` then uses it: one vehicle's pictures all fall on one side
+(train or validation), golden and exam pictures and their vehicles are excluded from training, and untrusted
+pictures are excluded. Golden (201 live) scores the plate finder and digit reader; the exam (25 live) scores
+the front finder before a pilot. The gate's real accuracy comes from the checks themselves (right,
+corrected, not front, unreadable) per release in `/api/edge/stats`.
+
+12.2 What the plan adds, small:
+- **Show the checks that teach most.** A gate read that was wrong (corrected, not front, unreadable) is
+  worth more than one that was right. The front-door line and the Training status line say "of the 47
+  new checks, 9 were gate mistakes", from counts that exist (`wrong` view).
+- **Count every new check**, from `/check` on either side, not only gate captures (P1 changes
+  `training-tally.waiting` to human-reviewed images since the last train job).
+- **Grow the tests from real traffic**, with the routes that exist: golden top-up (`POST /api/golden/sample`)
+  and exam v2 (`POST /api/exam/sample`, `fronts=160`, already on the schedule). Both take human-reviewed
+  pictures only and keep a vehicle's group out of training. Run by a person; never automatic.
+- **Train** with the existing jobs (`train`, lanes in parallel). **Test** with the gates already in the hub:
+  golden and exam scores, then a pilot on one gate, then the per-release right and corrected share.
+- **Rules that do not change:** no tuning against the golden set; no promotion without the gates; the
+  owner presses each gate; a model that is not better is not promoted (all four retrains on 11 Dec were
+  blocked this way).
+- Not in scope: a new automatic retrain loop, a rolling "fresh test" set (YAGNI until the golden top-up
+  shows it is needed).
