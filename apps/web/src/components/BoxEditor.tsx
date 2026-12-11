@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import { isDoubtful } from "../lib/review";
+import type { EditableBox } from "../lib/editableBox";
+import { isDoubtful, REAR_SIDE } from "../lib/review";
 import {
   boxAt,
   cornerAt,
@@ -12,23 +13,12 @@ import {
   type Rect,
 } from "../lib/geometry";
 
-export interface EditableBox {
-  classId: number;
-  rect: Rect;
-  origin: "ai" | "human";
-  /** How sure the AI was. Null for boxes a person drew. */
-  confidence: number | null;
-  /** The `r` key has just changed this box between front and rear or side, and nothing else since. */
-  converted?: boolean;
-}
-
 type Drag =
   | { mode: "draw"; start: { x: number; y: number }; now: { x: number; y: number } }
   | { mode: "move"; index: number; last: { x: number; y: number } }
   | { mode: "resize"; index: number; corner: Corner };
 
 const COLORS = ["#22c55e", "#f59e0b", "#38bdf8", "#e879f9"];
-const REAR_SIDE_CLASS = HUB_CLASSES.indexOf("rear_side");
 export const DOUBT_COLOR = "#ef4444";
 export const colorOf = (classId: number): string => COLORS[classId % COLORS.length] ?? "#22c55e";
 
@@ -187,7 +177,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
         ) : null,
       )}
       {boxes.map((box, index) =>
-        box.classId === REAR_SIDE_CLASS ? (
+        box.classId === REAR_SIDE ? (
           <span
             key={index}
             data-testid="rear-tag"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EditableBox } from "../components/BoxEditor";
+import type { EditableBox } from "./editableBox";
 import { pressRear } from "./rear";
 
 const PLATE = 0;

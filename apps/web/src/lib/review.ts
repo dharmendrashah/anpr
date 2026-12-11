@@ -1,5 +1,5 @@
 import type { ImageView, ReviewBody } from "../api/types.gen";
-import type { EditableBox } from "../components/BoxEditor";
+import type { EditableBox } from "./editableBox";
 import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN, REAR_VETO_IOU } from "../api/classes.gen";
 import { boxFromRect, contains, iou, normalizeRect, rectFromBox } from "./geometry";
 
@@ -53,9 +53,9 @@ const area = (box: EditableBox): number => (box.rect.x2 - box.rect.x1) * (box.re
 /** Below this the AI is more often wrong than right, so the box is flagged. */
 export const DOUBTFUL_CONFIDENCE = 0.5;
 
-const PLATE = HUB_CLASSES.indexOf("plate");
-const TRUCK_FRONT = HUB_CLASSES.indexOf("truck_front");
-const REAR_SIDE = HUB_CLASSES.indexOf("rear_side");
+export const PLATE = HUB_CLASSES.indexOf("plate");
+export const TRUCK_FRONT = HUB_CLASSES.indexOf("truck_front");
+export const REAR_SIDE = HUB_CLASSES.indexOf("rear_side");
 
 /**
  * An untouched AI box that is probably a mistake: not confident, or a plate that is not on the

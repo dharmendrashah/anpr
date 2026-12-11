@@ -255,6 +255,7 @@ describe("plate-only layout and the plate field", () => {
   });
 
   it("the chip button fills the field and puts the cursor back in it", async () => {
+    pointer(true);
     renderAt(OPEN, reviewApi([noPlate("a")]));
     await screen.findByTestId("plate-zoom");
     await userEvent.click(screen.getByRole("button", { name: /device's read 1568MH/ }));

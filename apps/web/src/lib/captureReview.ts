@@ -1,5 +1,5 @@
 import type { Annotation, CaptureReviewBody, EventView, NotFrontKind, Verification } from "../api/types.gen";
-import type { EditableBox } from "../components/BoxEditor";
+import type { EditableBox } from "./editableBox";
 import { HUB_CLASSES } from "../api/classes.gen";
 import { boxFromRect, normalizeRect, rectFromBox } from "./geometry";
 import { hasOneTruckFront, plateIsDecided, tidyPlate, type PlateEntry } from "./review";

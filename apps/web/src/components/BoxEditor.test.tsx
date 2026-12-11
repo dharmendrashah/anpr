@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BoxEditor, type EditableBox } from "./BoxEditor";
+import type { EditableBox } from "../lib/editableBox";
+import { BoxEditor } from "./BoxEditor";
 
 const existing: EditableBox = {
   classId: 0,

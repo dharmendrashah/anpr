@@ -85,6 +85,13 @@ describe("hit testing", () => {
   });
 });
 
+describe("moving by nothing", () => {
+  it("returns the same rectangle, so float noise cannot make it look edited", () => {
+    const odd = { x1: 0.1, y1: 0.2, x2: 0.1 + 0.3 + 1e-12, y2: 0.7 };
+    expect(moveRect(odd, 0, 0)).toBe(odd);
+  });
+});
+
 describe("overlap", () => {
   const a = { x1: 0, y1: 0, x2: 0.5, y2: 0.5 };
 

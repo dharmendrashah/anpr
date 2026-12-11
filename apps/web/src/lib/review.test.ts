@@ -132,6 +132,10 @@ describe("isDoubtful", () => {
   const kerb = { classId: 0, rect: { x1: 0.72, y1: 0.35, x2: 0.78, y2: 0.4 }, origin: "ai" as const, confidence: 0.6 };
   const weak = { ...goodPlate, confidence: 0.25 };
 
+  it("never flags a box the r key has just changed", () => {
+    expect(isDoubtful({ ...weak, converted: true }, [weak])).toBe(false);
+  });
+
   it("flags a weak AI box", () => {
     expect(isDoubtful(weak, [weak])).toBe(true);
   });

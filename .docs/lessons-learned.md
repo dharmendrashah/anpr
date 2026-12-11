@@ -116,3 +116,9 @@ The review editor kept its draft as "the last full draft", so two changes made i
 
 ## L60: signing image links is the slow part of a list
 A list of 25 images took 4 to 7 s on the live hub even when the records came from the cache: each image link is a separate call to Google (11 Dec measurement; counts took 0.12 s). `CachedUrlSigner` now hands out the same link for 15 minutes (links last 30), which also lets the browser reuse a picture it has.
+
+## L61: a click on a box turned the AI's box into a human one
+`BoxEditor` called `replace` after any drag, even a bare click or a corner click that moved nothing, and `replace` sets `origin: "human"`. The box then counted as checked by a person, and lost its "doubtful" mark. It now replaces only when the rectangle changed by value, and `moveRect` returns the same object for a zero move (float noise in `x1 + width` made an unmoved box look edited). Tests: `BoxEditor.test.tsx` (bare click, corner click), `geometry.test.ts`.
+
+## L62: the plate-only layout, found by the judges on 11 Dec
+Four bugs in the first R3: the layout was recomputed on every render, so drawing a plate box swapped the layout under the pointer; the audit queue showed a plate once a save had cleared `audit_pending`; `e` pressed before the plate picture loaded was tagged "plate only" in the timer; Ctrl or Cmd held in the plate field still fired the page keys. Now the layout is chosen once per image, one `hidesPlate(image, queue)` drives every blind rule, `setLayout(id, ...)` is remembered until the load, and the key handler ignores Ctrl, Meta, Alt and held keys. Tests: `ReviewPlate.test.tsx`, `reviewTimer.test.ts`, `reviewView.test.ts`.

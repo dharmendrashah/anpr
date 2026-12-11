@@ -90,6 +90,7 @@ export function moveRect(rect: Rect, dx: number, dy: number): Rect {
   const height = rect.y2 - rect.y1;
   const x1 = Math.min(1 - width, Math.max(0, rect.x1 + dx));
   const y1 = Math.min(1 - height, Math.max(0, rect.y1 + dy));
+  if (x1 === rect.x1 && y1 === rect.y1) return rect; // no move: do not let float noise change x2
   return { x1, y1, x2: x1 + width, y2: y1 + height };
 }
 

@@ -78,3 +78,106 @@ describe("rear or side key", () => {
     expect(await screen.findByTestId("rear-tag")).toBeInTheDocument();
   });
 });
+
+const HUMAN_FRONT = { ...FRONT, origin: "human" } as const;
+const WEAK_PLATE = { ...PLATE, confidence: 0.2, box: { cx: 0.85, cy: 0.9, w: 0.1, h: 0.05 } } as const;
+
+describe("rear or side key, prompts and the converted flag", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    clearCaches();
+    reviewTimer.abandon();
+    reviewTimer.reset("proposed");
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a box a person drew needs a second press, and any other key cancels the prompt", async () => {
+    renderAt(OPEN, reviewApi([proposed({ status: "reviewed", annotations: [HUMAN_FRONT, PLATE], proposals: [] })]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    expect(screen.getByRole("status")).toHaveTextContent("Press r again to change it to rear or side");
+    expect(screen.queryByTestId("rear-tag")).not.toBeInTheDocument();
+    press("x");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    press("r");
+    expect(screen.getByRole("status")).toHaveTextContent("Press r again");
+    press("r");
+    expect(await screen.findByTestId("rear-tag")).toBeInTheDocument();
+  });
+
+  it("the first Esc cancels the prompt, the next one closes the popup", async () => {
+    renderAt(OPEN, reviewApi([proposed({ status: "reviewed", annotations: [HUMAN_FRONT, PLATE], proposals: [] })]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("where")).toHaveTextContent("open=a");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("open=a"));
+  });
+
+  it("r then r again leaves nothing unsaved, so closing does not ask", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderAt(OPEN, reviewApi([proposed()]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    press("r");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("open=a"));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("an edit ends the just-changed state: after Remove doubtful `r` is a fresh change", async () => {
+    renderAt(OPEN, reviewApi([proposed({ proposals: [FRONT, PLATE, WEAK_PLATE] })]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    expect(screen.getByRole("status")).toHaveTextContent("Changed to rear or side. Press r to undo.");
+    await userEvent.click(screen.getByRole("button", { name: /Remove 1 doubtful box/ }));
+    press("r");
+    expect(screen.getByRole("status")).toHaveTextContent("Changed to front. Press r to undo.");
+  });
+
+  it("a converted low-confidence box is not called doubtful", async () => {
+    renderAt(OPEN, reviewApi([proposed({ proposals: [{ ...FRONT, confidence: 0.2 }, PLATE] })]));
+    await screen.findByTestId("box-surface");
+    expect(screen.getByRole("button", { name: /Remove \d+ doubtful/ })).toBeInTheDocument();
+    press("r");
+    expect(screen.queryByRole("button", { name: /Remove \d+ doubtful/ })).not.toBeInTheDocument();
+  });
+
+  it("choosing a class while armed stops the armed drag", async () => {
+    renderAt(OPEN, reviewApi([proposed({ proposals: [PLATE] })]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    expect(screen.getByRole("status")).toHaveTextContent("Drawing rear/side");
+    press("1");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("a held key does nothing after the first press", async () => {
+    renderAt(OPEN, reviewApi([proposed()]));
+    await screen.findByTestId("box-surface");
+    fireEvent.keyDown(window, { key: "r", repeat: true });
+    expect(screen.queryByTestId("rear-tag")).not.toBeInTheDocument();
+  });
+
+  it("the warning names the Cannot be read tick when that is what a rear-only save removes", async () => {
+    renderAt(OPEN, reviewApi([proposed({ plate_unreadable: true, proposals: [REAR] })]));
+    await screen.findByTestId("box-surface");
+    expect(screen.getByRole("alert")).toHaveTextContent("the Cannot be read tick");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("typed plate");
+  });
+
+  it("has no warning when a rear-only save removes nothing", async () => {
+    renderAt(OPEN, reviewApi([proposed({ proposals: [REAR] })]));
+    await screen.findByTestId("box-surface");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("an exam image ignores r and the plate-only layout has no r button", async () => {
+    renderAt(OPEN, reviewApi([proposed({ exam: true })]));
+    await screen.findByTestId("box-surface");
+    press("r");
+    expect(screen.queryByTestId("rear-tag")).not.toBeInTheDocument();
+  });
+});

@@ -1,10 +1,7 @@
-import { HUB_CLASSES } from "../api/classes.gen";
-import type { EditableBox } from "../components/BoxEditor";
-import { REAR_ON_FRONT_MESSAGE, rearOnFront } from "./review";
+import type { EditableBox } from "./editableBox";
+import { PLATE, REAR_ON_FRONT_MESSAGE, REAR_SIDE, rearOnFront, TRUCK_FRONT } from "./review";
 
-const PLATE = HUB_CLASSES.indexOf("plate");
-const TRUCK_FRONT = HUB_CLASSES.indexOf("truck_front");
-const REAR_SIDE = HUB_CLASSES.indexOf("rear_side");
+export const ARMED_NOTE = "Drawing rear/side: drag on the photo to mark it. Esc stops.";
 
 /** What one press of `r` does. The editor applies it; nothing here touches the screen. */
 export type RearPress =
@@ -46,7 +43,7 @@ export function pressRear(boxes: readonly EditableBox[], selected: number | null
   const only = vehicles.length === 1 ? vehicles[0] : undefined;
   const box = only === undefined ? undefined : boxes[only];
   if (only === undefined || box === undefined) {
-    return { kind: "armed", note: "Drawing rear/side: drag on the photo to mark it. Esc stops." };
+    return { kind: "armed", note: ARMED_NOTE };
   }
   if (box.origin === "ai" || box.converted === true || pending) return convert(boxes, only);
   const to = box.classId === TRUCK_FRONT ? "rear or side" : "front";

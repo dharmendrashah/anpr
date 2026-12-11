@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Annotation } from "../api/types.gen";
-import type { EditableBox } from "../components/BoxEditor";
+import type { EditableBox } from "./editableBox";
 import { boxesFromDetections, checklist, problemWith, startingPlate, toCaptureBody } from "./captureReview";
 
 const truck: Annotation = { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.4 }, confidence: 0.9, origin: "ai" };
