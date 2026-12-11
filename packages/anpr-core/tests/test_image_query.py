@@ -194,4 +194,79 @@ def test_rear_false_and_empty_values_are_handled() -> None:
         "device": None,
         "rear": None,
         "q": None,
+        "sort": None,
     }
+
+
+def named(image_id: str, name: str, **changes: object) -> ImageRecord:
+    record = image(image_id).model_copy(update={"uri": f"gs://b/images/edge/{name}.jpg"})
+    return record.model_copy(update=changes)
+
+
+def test_the_unreviewed_golden_and_auto_accepted_queues_start_with_the_newest_picture() -> None:
+    old = named("a", "20260101_100000_x_1", status=ReviewStatus.NEW)
+    new = named("b", "20260301_100000_x_2", status=ReviewStatus.NEW)
+    untimed = image("c", ReviewStatus.NEW)
+    assert ids(select([old, untimed, new], ImageQuery(status="new"))) == ["b", "a", "c"]
+    gold = [
+        r.model_copy(update={"status": ReviewStatus.REVIEWED, "golden": True}) for r in (old, new)
+    ]
+    assert ids(select(gold, ImageQuery(status="golden"))) == ["b", "a"]
+    auto = [r.model_copy(update={"status": ReviewStatus.AUTO_ACCEPTED}) for r in (old, new)]
+    assert ids(select(auto, ImageQuery(status="auto_accepted"))) == ["b", "a"]
+
+
+def test_plate_missing_puts_golden_first_then_the_newest_picture() -> None:
+    plain_new = named("a", "20260301_100000_x_1", status=ReviewStatus.REVIEWED)
+    plain_old = named("b", "20260101_100000_x_2", status=ReviewStatus.REVIEWED)
+    gold_old = named("c", "20250101_100000_x_3", status=ReviewStatus.REVIEWED, golden=True)
+    assert ids(select([plain_old, plain_new, gold_old], ImageQuery(status="needs_plate"))) == [
+        "c",
+        "a",
+        "b",
+    ]
+
+
+def test_an_explicit_sort_orders_by_picture_time_and_leaves_untimed_pictures_last_either_way() -> (
+    None
+):
+    old = named("a", "20260101_100000_x_1", status=ReviewStatus.REVIEWED)
+    new = named("b", "20260301_100000_x_2", status=ReviewStatus.REVIEWED)
+    untimed = image("c", ReviewStatus.REVIEWED)
+    records = [untimed, old, new]
+    assert ids(select(records, ImageQuery(status="reviewed", sort="newest"))) == ["b", "a", "c"]
+    assert ids(select(records, ImageQuery(status="reviewed", sort="oldest"))) == ["a", "b", "c"]
+    assert ids(select(records, ImageQuery(sort="oldest"))) == ["a", "b", "c"]
+
+
+def test_an_explicit_sort_replaces_golden_first_in_plate_missing() -> None:
+    plain_new = named("a", "20260301_100000_x_1", status=ReviewStatus.REVIEWED)
+    gold_old = named("c", "20250101_100000_x_3", status=ReviewStatus.REVIEWED, golden=True)
+    assert ids(select([gold_old, plain_new], ImageQuery(status="needs_plate", sort="newest"))) == [
+        "a",
+        "c",
+    ]
+
+
+def test_the_audit_sample_keeps_its_own_order_whatever_the_sort() -> None:
+    first = named("a", "20260301_100000_x_1", status=ReviewStatus.AUTO_ACCEPTED, audit_pending=True)
+    second = named(
+        "b", "20260101_100000_x_2", status=ReviewStatus.AUTO_ACCEPTED, audit_pending=True
+    )
+    assert ids(select([second, first], ImageQuery(status="audit", sort="newest"))) == ["a", "b"]
+
+
+def test_neighbours_follow_the_sort() -> None:
+    old = named("a", "20260101_100000_x_1", status=ReviewStatus.REVIEWED)
+    mid = named("b", "20260201_100000_x_2", status=ReviewStatus.REVIEWED)
+    new = named("c", "20260301_100000_x_3", status=ReviewStatus.REVIEWED)
+    records = [old, mid, new]
+    newest = select(records, ImageQuery(status="reviewed", sort="newest"))
+    oldest = select(records, ImageQuery(status="reviewed", sort="oldest"))
+    assert (neighbours(newest, "b").previous_id, neighbours(newest, "b").next_id) == ("c", "a")
+    assert (neighbours(oldest, "b").previous_id, neighbours(oldest, "b").next_id) == ("a", "c")
+
+
+def test_an_unknown_sort_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        ImageQuery.model_validate({"sort": "random"})

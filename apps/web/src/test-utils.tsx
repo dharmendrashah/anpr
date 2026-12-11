@@ -45,7 +45,7 @@ export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView 
   ],
   timings: { vehicle_ms: 72, plate_ms: 70, ocr_ms: 65, backend_ms: null, total_ms: 211 },
   verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" },
-  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, proposal: null, frames: [], ...over,
+  image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, image_id: null, exam: false, golden: false, proposal: null, frames: [], ...over,
 });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({

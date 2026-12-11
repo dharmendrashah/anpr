@@ -386,11 +386,15 @@ class Hub:
         status = query.get("status") or None
         if status is not None and status not in QUEUE_NAMES:
             raise HttpError(422, f"unknown status {status!r}")
+        raw_sort = query.get("sort") or None
+        if raw_sort not in (None, "newest", "oldest"):
+            raise HttpError(422, "sort must be newest or oldest")
         return ImageQuery(
             status=status,
             device=query.get("device"),
             rear=True if rear == "true" else None,
             q=query.get("q"),
+            sort="newest" if raw_sort == "newest" else "oldest" if raw_sort == "oldest" else None,
         )
 
     def _list_images(self, request: Request) -> Response:

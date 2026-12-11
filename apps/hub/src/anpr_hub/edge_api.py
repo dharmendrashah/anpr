@@ -218,6 +218,9 @@ class EventView(EdgeEvent):
     image_url: str | None
     reasons: list[str]  # why a person should look; empty when nobody needs to
     twin_of: str | None = None  # the earlier capture of the same truck from the gate's other camera
+    image_id: str | None = None  # the training image made from this picture, if it exists
+    exam: bool = False  # that image is in the exam: its labels are fixed (a hint; the hub decides)
+    golden: bool = False  # that image is in the golden set
 
 
 class EventDetail(EventView):
@@ -735,6 +738,15 @@ class EdgeService:
         event = self.events.get(event_id)
         if event is None:
             raise HttpError(404, f"unknown capture {event_id!r}")
+        if request.query.get("neighbours") == "0":  # a light read: no list is built
+            alone = EventDetail(
+                **self._event_view(event).model_dump(),
+                previous_id=None,
+                next_id=None,
+                position=None,
+                of=0,
+            )
+            return Response(200, alone.model_dump(mode="json"))
         selected, _, twins = self._select(request.query)
         ids = [e.id for e in selected]
         position = ids.index(event_id) if event_id in ids else None
@@ -1041,22 +1053,39 @@ class EdgeService:
             raise HttpError(422, "limit and offset must be whole numbers") from error
         if not 1 <= limit <= MAX_EVENT_PAGE or offset < 0:
             raise HttpError(422, f"limit must be 1 to {MAX_EVENT_PAGE} and offset not negative")
+        known = {r.id: r for r in self.records.list()} if self.records else {}
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
             items = list(
-                pool.map(lambda e: self._event_view(e, twins), events[offset : offset + limit])
+                pool.map(
+                    lambda e: self._event_view(e, twins, known), events[offset : offset + limit]
+                )
             )
         page = EventPage(items=items, total=len(events), counts=counts)
         return Response(200, page.model_dump(mode="json"))
 
-    def _event_view(self, event: EdgeEvent, twins: Mapping[str, str] | None = None) -> EventView:
+    def _event_view(
+        self,
+        event: EdgeEvent,
+        twins: Mapping[str, str] | None = None,
+        known: Mapping[str, ImageRecord] | None = None,
+    ) -> EventView:
         link = None
+        image: ImageRecord | None = None
         if event.image_uploaded and event.image_uri is not None:
             link = self.url_signer.sign(event.image_uri)
+            image_id = image_id_for(event.image_uri)
+            if known is not None:
+                image = known.get(image_id)
+            elif self.records is not None:
+                image = self.records.get(image_id)
         return EventView(
             **event.model_dump(),
             image_url=link,
             reasons=look_reasons(event),
             twin_of=(twins or {}).get(event.id),
+            image_id=image.id if image else None,
+            exam=bool(image and image.exam),
+            golden=bool(image and image.golden),
         )
 
     def _analytics(self, request: Request) -> Response:

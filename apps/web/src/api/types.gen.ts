@@ -1031,13 +1031,16 @@ export interface EventDetail {
   detections: Annotation[];
   device_id: string;
   digits: string | null;
+  exam: boolean;
   /**
    * @maxItems 30
    */
   frames: FrameRead[];
   frames_seen: number;
   gate: string;
+  golden: boolean;
   id: string;
+  image_id: string | null;
   image_uploaded: boolean;
   image_uri: string | null;
   image_url: string | null;
@@ -1170,13 +1173,16 @@ export interface EventView {
   detections: Annotation[];
   device_id: string;
   digits: string | null;
+  exam: boolean;
   /**
    * @maxItems 30
    */
   frames: FrameRead[];
   frames_seen: number;
   gate: string;
+  golden: boolean;
   id: string;
+  image_id: string | null;
   image_uploaded: boolean;
   image_uri: string | null;
   image_url: string | null;
@@ -1328,6 +1334,7 @@ export interface ImageQuery {
   device?: string | null;
   q?: string | null;
   rear?: boolean | null;
+  sort?: ("newest" | "oldest") | null;
   status?: string | null;
 }
 /**

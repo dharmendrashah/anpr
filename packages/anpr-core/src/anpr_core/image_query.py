@@ -7,7 +7,9 @@ new entry in `_QUEUES`, not a longer `if` chain.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import Literal
 
+from anpr_core.exam import taken_at
 from anpr_core.front_rules import REAR_SIDE
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.triage import review_priority
@@ -25,6 +27,8 @@ class ImageQuery(BaseModel):
     device: str | None = None  # exact gate name
     rear: bool | None = None  # only true: has a rear or side box that a person drew
     q: str | None = None  # plate text contains it, or it is the whole image id
+    # By the time the picture was taken. None: the queue's own order.
+    sort: Literal["newest", "oldest"] | None = None
 
     @field_validator("rear")
     @classmethod
@@ -43,12 +47,25 @@ class UnknownQueue(ValueError):
     pass
 
 
-def _golden_first_then_id(r: ImageRecord) -> tuple[object, ...]:
-    return (not r.golden, r.id)  # the golden plates are the exam the reader is marked on
-
-
 def _by_id(r: ImageRecord) -> tuple[object, ...]:
     return (r.id,)
+
+
+def _picture_time(r: ImageRecord, newest_first: bool) -> tuple[object, ...]:
+    """Pictures with no time go last in both directions, then by id."""
+    taken = taken_at(r)
+    if taken is None:
+        return (True, 0.0, r.id)
+    seconds = taken.timestamp()
+    return (False, -seconds if newest_first else seconds, r.id)
+
+
+def _newest_picture(r: ImageRecord) -> tuple[object, ...]:
+    return _picture_time(r, True)
+
+
+def _golden_first_then_newest(r: ImageRecord) -> tuple[object, ...]:
+    return (not r.golden, *_picture_time(r, True))
 
 
 def _most_unsure_first(r: ImageRecord) -> tuple[object, ...]:
@@ -81,11 +98,15 @@ def _golden(r: ImageRecord) -> bool:
 _QUEUES: dict[str, tuple[Callable[[ImageRecord], bool], Key, bool]] = {
     "proposed": (_status_is(ReviewStatus.PROPOSED), _most_unsure_first, False),
     "audit": (_auditable, _by_id, False),
-    "new": (_status_is(ReviewStatus.NEW), _by_id, False),
-    "needs_plate": (_needs_plate, _golden_first_then_id, False),
+    "new": (_status_is(ReviewStatus.NEW), _newest_picture, False),
+    "needs_plate": (
+        _needs_plate,
+        _golden_first_then_newest,
+        False,
+    ),  # golden plates mark the reader
     "reviewed": (_status_is(ReviewStatus.REVIEWED), lambda r: (r.reviewed_at or "", r.id), True),
-    "golden": (_golden, _by_id, False),
-    "auto_accepted": (_status_is(ReviewStatus.AUTO_ACCEPTED), _by_id, False),
+    "golden": (_golden, _newest_picture, False),
+    "auto_accepted": (_status_is(ReviewStatus.AUTO_ACCEPTED), _newest_picture, False),
     "unusable": (_status_is(ReviewStatus.UNUSABLE), lambda r: (r.reviewed_at or "", r.id), True),
 }
 
@@ -113,6 +134,14 @@ def _passes_filters(r: ImageRecord, query: ImageQuery) -> bool:
     return query.q is None or _matches_search(r, query.q.lower())
 
 
+def _everything(r: ImageRecord) -> bool:
+    return True
+
+
+# the sample queues keep their own order whatever `sort` says: time must not change who is shown
+_FIXED_ORDER = frozenset({"audit"})
+
+
 def _queue(name: str) -> tuple[Callable[[ImageRecord], bool], Key, bool]:
     try:
         return _QUEUES[name]
@@ -123,9 +152,14 @@ def _queue(name: str) -> tuple[Callable[[ImageRecord], bool], Key, bool]:
 def select(records: Sequence[ImageRecord], query: ImageQuery) -> list[ImageRecord]:
     """The images the query asks for, in the order the queue shows them."""
     kept = [r for r in records if _passes_filters(r, query)]
-    if query.status is None:
-        return sorted(kept, key=_by_id)
-    member, key, newest_first = _queue(query.status)
+    member: Callable[[ImageRecord], bool] = _everything
+    key: Key = _by_id
+    newest_first = False
+    if query.status is not None:
+        member, key, newest_first = _queue(query.status)
+    if query.sort is not None and query.status not in _FIXED_ORDER:
+        newest = query.sort == "newest"
+        return sorted((r for r in kept if member(r)), key=lambda r: _picture_time(r, newest))
     return sorted((r for r in kept if member(r)), key=key, reverse=newest_first)
 
 

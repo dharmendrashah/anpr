@@ -70,6 +70,7 @@ export interface ImageQuery {
   device?: string;
   rear?: "true";
   q?: string;
+  sort?: "newest" | "oldest";
   limit?: number;
   offset?: number;
 }

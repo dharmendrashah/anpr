@@ -2229,6 +2229,10 @@
           ],
           "default": null
         },
+        "exam": {
+          "default": false,
+          "type": "boolean"
+        },
         "frames": {
           "items": {
             "$ref": "#/$defs/FrameRead"
@@ -2244,9 +2248,24 @@
         "gate": {
           "type": "string"
         },
+        "golden": {
+          "default": false,
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "image_uploaded": {
           "default": false,
@@ -2493,10 +2512,13 @@
         "detections",
         "device_id",
         "digits",
+        "exam",
         "frames",
         "frames_seen",
         "gate",
+        "golden",
         "id",
+        "image_id",
         "image_uploaded",
         "image_uri",
         "image_url",
@@ -2585,6 +2607,10 @@
           ],
           "default": null
         },
+        "exam": {
+          "default": false,
+          "type": "boolean"
+        },
         "frames": {
           "items": {
             "$ref": "#/$defs/FrameRead"
@@ -2600,9 +2626,24 @@
         "gate": {
           "type": "string"
         },
+        "golden": {
+          "default": false,
+          "type": "boolean"
+        },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "image_uploaded": {
           "default": false,
@@ -2816,10 +2857,13 @@
         "detections",
         "device_id",
         "digits",
+        "exam",
         "frames",
         "frames_seen",
         "gate",
+        "golden",
         "id",
+        "image_id",
         "image_uploaded",
         "image_uri",
         "image_url",
@@ -3510,6 +3554,21 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "enum": [
+                "newest",
+                "oldest"
+              ],
+              "type": "string"
             },
             {
               "type": "null"
