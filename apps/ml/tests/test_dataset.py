@@ -178,3 +178,14 @@ def test_a_background_example_is_exported_as_a_picture_with_no_labels(
     assert split in ("train", "val")
     assert (tmp_path / "ds" / "labels" / split / "rear.txt").read_text() == ""
     assert (tmp_path / "ds" / "images" / split / "rear.jpg").exists()
+
+
+def test_the_exam_and_its_truck_never_go_into_a_detector_data_set(tmp_path: Path) -> None:
+    records = [_rec(f"i{k}", group=f"g{k}") for k in range(40)]
+    records[5] = records[5].model_copy(update={"exam": True})
+    records.append(_rec("sibling", group="g5"))
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    everywhere = [i for ids in manifest.image_ids.values() for i in ids]
+    assert "i5" not in everywhere
+    assert "sibling" not in everywhere

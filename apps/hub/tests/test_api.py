@@ -761,3 +761,40 @@ def test_a_reader_without_golden_metrics_cannot_be_promoted(world: World) -> Non
     world.models.save(_reader("blind", ModelStatus.CANDIDATE, None))
     response = world.call("POST", "/api/models/blind/promote")
     assert response.body == {"promoted": False, "reasons": ["the reader needs golden-set metrics"]}
+
+
+def test_an_image_can_be_put_in_the_exam_only_when_reviewed_and_not_golden(world: World) -> None:
+    world.records.save(_image("r", ReviewStatus.REVIEWED))
+    world.records.save(_image("new", ReviewStatus.NEW))
+    world.records.save(_image("g", ReviewStatus.REVIEWED, golden=True))
+    assert world.call("PUT", "/api/images/r/exam", {"exam": True}).body["exam"] is True  # type: ignore[index]
+    assert world.call("PUT", "/api/images/new/exam", {"exam": True}).status == 409
+    assert world.call("PUT", "/api/images/g/exam", {"exam": True}).status == 409
+    assert world.call("PUT", "/api/images/r/golden", {"golden": True}).status == 409
+    assert world.call("PUT", "/api/images/r/exam", {"exam": False}).body["exam"] is False  # type: ignore[index]
+    assert world.call("PUT", "/api/images/r/exam", {"exam": "maybe"}).status == 422
+
+
+def test_reopening_or_rejecting_an_exam_image_takes_it_out_of_the_exam(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.REVIEWED, exam=True))
+    world.call("PUT", "/api/images/a/reopen")
+    assert world.records.get("a") is not None
+    assert world.records.get("a").exam is False  # type: ignore[union-attr]
+
+
+def test_the_exam_sample_tops_up_from_checked_captures_and_a_repeat_adds_nothing(
+    world: World,
+) -> None:
+    for n in range(6):
+        world.records.save(
+            _image(f"nf{n}", ReviewStatus.REVIEWED, event_id=f"e-nf{n}", background=True)
+        )
+        world.records.save(
+            _image(f"f{n}", ReviewStatus.REVIEWED, event_id=f"e-f{n}", near_enough=True)
+        )
+    world.records.save(_image("import", ReviewStatus.REVIEWED, near_enough=True))
+    sized = {"non_fronts": 3, "fronts": 4}
+    assert world.call("POST", "/api/exam/sample", sized).body == {"added": 7, "exam_total": 7}
+    assert world.call("POST", "/api/exam/sample", sized).body == {"added": 0, "exam_total": 7}
+    assert not world.records.get("import").exam  # type: ignore[union-attr]
+    assert world.call("POST", "/api/exam/sample", {"fronts": -1}).status == 422

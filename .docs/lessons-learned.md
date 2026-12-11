@@ -86,3 +86,6 @@ On 11 Dec a truck's rear (tail lights, a plate low on the tailgate) was shown wi
 
 ## L50: a rear and a side are different things to ignore, and "no" must say which
 The check form's "No" only said "not a front", so a truck's rear, a side view and an empty road all looked alike in the data. The owner's rule is that a rear must never reach plate detection, reading or the backend, and the detector can only be taught that if we know how often it takes a rear for a front. "No" now asks what it is (rear of the vehicle, side, no vehicle) and stores `not_front_kind` on the check. Bulk checks and older checks leave it empty.
+
+## L51: keeping the exam out of training has to cover every tier, not only the typed one
+On 11 Dec the exam field was added. The first version kept exam images, their truck and their typed or backend digits out of the typed, verified and detector sets, but a photo that was never typed and only carried the device's own read in its file name (the weak tier) could still name an exam plate. A test with one such photo caught it before release. `ExamKeys.digits` is now checked against the device read too, and each export calls `leaks_exam()` as a last guard that fails the job instead of training on the exam. When a new tier of training data is added, add it to the exam test.

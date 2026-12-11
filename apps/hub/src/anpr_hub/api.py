@@ -28,7 +28,7 @@ from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
 from anpr_core.registry import champion_of, promote_if_better
-from anpr_core.splits import choose_golden
+from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
@@ -95,6 +95,24 @@ class GoldenBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     golden: bool
+
+
+class ExamBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    exam: bool
+
+
+class ExamSampleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    non_fronts: int = Field(default=25, ge=0, le=500)
+    fronts: int = Field(default=160, ge=0, le=1000)
+
+
+class ExamSampleResult(BaseModel):
+    added: int
+    exam_total: int
 
 
 class GoldenSampleBody(BaseModel):
@@ -207,7 +225,9 @@ class Hub:
             ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, "admin"),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, "admin"),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, "admin"),
+            ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/exam"), self._exam, "admin"),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/reopen"), self._reopen, "admin"),
+            ("POST", re.compile(r"/api/exam/sample"), self._sample_exam, "admin"),
             ("POST", re.compile(r"/api/golden/sample"), self._sample_golden, "admin"),
             ("GET", re.compile(r"/api/jobs"), self._list_jobs, "admin"),
             ("POST", re.compile(r"/api/jobs"), self._create_job, "admin"),
@@ -356,6 +376,7 @@ class Hub:
         record.plate_unreadable = False if body.unusable else body.plate_unreadable
         if body.unusable:
             record.golden = False
+            record.exam = False
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
 
@@ -365,6 +386,7 @@ class Hub:
         record.status = ReviewStatus.PROPOSED
         record.annotations = []
         record.golden = False
+        record.exam = False
         record.audit_pending = False
         record.reviewed_at = self._deps.clock()
         self._deps.records.save(record)
@@ -388,9 +410,35 @@ class Hub:
         record = self._record_or_404(image_id)
         if body.golden and record.status is not ReviewStatus.REVIEWED:
             raise HttpError(409, "only human-reviewed images can be part of the golden set")
+        if body.golden and record.exam:
+            raise HttpError(409, "this image is in the exam; take it out of the exam first")
         record.golden = body.golden
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
+
+    def _exam(self, request: Request, image_id: str) -> Response:
+        body = ExamBody.model_validate(request.body)
+        record = self._record_or_404(image_id)
+        if body.exam and record.status is not ReviewStatus.REVIEWED:
+            raise HttpError(409, "only human-reviewed images can be part of the exam")
+        if body.exam and record.golden:
+            raise HttpError(409, "this image is golden; take it out of the golden set first")
+        record.exam = body.exam
+        self._deps.records.save(record)
+        return Response(200, self._image_view(record))
+
+    def _sample_exam(self, request: Request) -> Response:
+        """Top the exam up from checked gate captures: non-fronts, and near fronts at random."""
+        body = ExamSampleBody.model_validate(request.body or {})
+        records = self._deps.records.list()
+        have = sum(r.exam for r in records)
+        chosen = set(choose_exam(records, non_fronts=body.non_fronts, fronts=body.fronts))
+        for record in records:
+            if record.id in chosen:
+                record.exam = True
+                self._deps.records.save(record)
+        result = ExamSampleResult(added=len(chosen), exam_total=have + len(chosen))
+        return Response(200, result.model_dump(mode="json"))
 
     # --- jobs ---------------------------------------------------------------------------
 

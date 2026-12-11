@@ -367,3 +367,23 @@ def test_untyped_data_fails_the_job_with_a_clear_message(
     finished = run_job(_queue(services), services)
     assert finished.status is JobStatus.FAILED
     assert "type the plate numbers" in finished.message
+
+
+def test_the_exam_its_truck_and_its_plate_never_reach_any_reading_tier(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = build_services(tmp_path)
+    exam = _plate_record("exam", "4471AK").model_copy(update={"exam": True})
+    records = [
+        *_typed(30),
+        exam,
+        _plate_record("same-plate", "4471TH"),
+        _backend_read("backend-same-plate", "4471"),
+        _device_named("weak-same-plate", "4471MA"),
+        _backend_read("backend-other", "6655"),
+    ]
+    _add(services, jpeg, records)
+    manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
+    used = {item.id for item in manifest.items}
+    assert used & {"exam", "same-plate", "backend-same-plate", "weak-same-plate"} == set()
+    assert "backend-other" in used

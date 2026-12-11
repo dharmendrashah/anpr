@@ -8,6 +8,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import yaml
+from anpr_core.exam import leaks_exam
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord
@@ -55,6 +56,9 @@ def export_dataset(
 
     splits = assign_splits(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
     used = [r for r in records if splits[r.id] != "excluded"]
+    leaked = leaks_exam(records, [r.id for r in used])
+    if leaked:  # the split already keeps them out, so this is a guard against a future change
+        raise DatasetError(f"exam images would be trained on: {leaked}")
     if not any(splits[r.id] == "train" for r in used) or not any(
         splits[r.id] == "val" for r in used
     ):

@@ -897,6 +897,7 @@ class EdgeService:
                 record.plate_text, record.plate_unreadable = None, False
                 record.background = False
                 record.golden = False
+                record.exam = False
                 record.near_enough, record.not_front_kind = None, None
                 record.reviewed_at = self.clock()
                 records.save(record)

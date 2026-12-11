@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Sequence
 from typing import Literal
 
+from anpr_core.exam import ExamKeys
 from anpr_core.gate import Decision
 from anpr_core.records import ImageRecord, ReviewStatus
 from pydantic import BaseModel, ConfigDict, Field
@@ -160,11 +161,14 @@ def assign_ocr_splits(
     """
     if not 0.0 < val_fraction < 1.0:
         raise ValueError("val_fraction must be between 0 and 1")
+    exam = ExamKeys(records)
     samples = [r for r in records if is_readable_sample(r)]
     golden_texts = {r.plate_text for r in samples if r.golden}
     result: dict[str, OcrSplit] = {}
     for record in samples:
-        if record.golden:
+        if exam.touches(record):
+            result[record.id] = "excluded"
+        elif record.golden:
             result[record.id] = "golden"
         elif record.plate_text in golden_texts:
             result[record.id] = "excluded"

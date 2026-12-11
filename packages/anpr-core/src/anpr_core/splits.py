@@ -6,6 +6,7 @@ import hashlib
 from collections.abc import Iterable, Sequence
 from typing import Literal
 
+from anpr_core.exam import ExamKeys
 from anpr_core.records import ImageRecord, ReviewStatus
 
 Split = Literal["train", "val", "golden", "excluded"]
@@ -26,6 +27,7 @@ def assign_splits(
       sit on both sides of the train/validation line.
     - The golden set is chosen by id and must be human-reviewed. The other images of a golden
       group are `excluded`, so the test vehicles never leak into training.
+    - Exam images, their group and their plate are `excluded` (see `anpr_core.exam`).
     - Images that are not trusted yet (no human review, not auto-accepted) are `excluded`.
     - The split of a group depends only on the seed and the group, so adding new images never
       moves an existing one.
@@ -37,10 +39,13 @@ def assign_splits(
     by_id = {record.id: record for record in records}
     _check_golden(golden, by_id)
     golden_groups = {by_id[record_id].group for record_id in golden}
+    exam = ExamKeys(records)
 
     result: dict[str, Split] = {}
     for record in records:
-        if record.group in golden_groups:
+        if exam.touches(record):
+            result[record.id] = "excluded"
+        elif record.group in golden_groups:
             result[record.id] = "golden" if record.id in golden else "excluded"
         elif record.training_labels() is None:
             result[record.id] = "excluded"
@@ -82,6 +87,7 @@ def choose_golden(
         for r in records
         if r.status is ReviewStatus.REVIEWED
         and not r.golden
+        and not r.exam
         and not r.background
         and r.group not in taken_groups
     ]
@@ -104,3 +110,49 @@ def choose_golden(
 
 def _order_key(seed: str, value: str) -> str:
     return hashlib.sha1(f"{seed}:{value}".encode(), usedforsecurity=False).hexdigest()
+
+
+def choose_exam(
+    records: Sequence[ImageRecord],
+    *,
+    non_fronts: int = 25,
+    fronts: int = 160,
+    seed: str = "exam-v1",
+) -> list[str]:
+    """Pick the images to add so the exam reaches `non_fronts` non-fronts and `fronts` near fronts.
+
+    Only checked gate captures can be picked (they have an `event_id`), by the lowest seeded hash
+    of that id, one per truck. Fronts must have been judged close enough to read. Images already in
+    the exam count toward the targets, golden images are never taken, and a truck already in the
+    exam is not taken again. Asking twice gives the same images.
+    """
+    if non_fronts < 0 or fronts < 0:
+        raise ValueError("counts must not be negative")
+    in_exam = [r for r in records if r.exam]
+    taken_groups = {r.group for r in in_exam}
+    candidates = [
+        r
+        for r in records
+        if r.status is ReviewStatus.REVIEWED
+        and r.event_id is not None
+        and not r.exam
+        and not r.golden
+        and r.group not in taken_groups
+    ]
+
+    def pick(pool: list[ImageRecord], want: int) -> list[str]:
+        chosen: list[str] = []
+        groups: set[str] = set()
+        for record in sorted(pool, key=lambda r: _order_key(seed, r.event_id or "")):
+            if len(chosen) >= want:
+                break
+            if record.group not in groups:
+                groups.add(record.group)
+                chosen.append(record.id)
+        return chosen
+
+    have_non = sum(r.background for r in in_exam)
+    have_front = len(in_exam) - have_non
+    return pick([r for r in candidates if r.background], non_fronts - have_non) + pick(
+        [r for r in candidates if not r.background and r.near_enough is True], fronts - have_front
+    )

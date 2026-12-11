@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from anpr_core.boxes import Box
+from anpr_core.exam import ExamKeys, leaks_exam
 from anpr_core.ocr import OcrSplit, assign_ocr_splits, is_readable_sample, split_plate
 from anpr_core.ports import ObjectStore
 from anpr_core.records import (
@@ -111,9 +112,12 @@ def weak_samples(
     left out when it is golden, was typed already, is marked unreadable, or reads like a golden
     plate: pretraining must never see the test.
     """
+    exam = ExamKeys(records)
     chosen = []
     for record in records:
         if record.id in typed_ids or record.golden or record.plate_unreadable:
+            continue
+        if exam.touches(record):
             continue
         if record.status not in (ReviewStatus.REVIEWED, ReviewStatus.AUTO_ACCEPTED):
             continue
@@ -121,7 +125,11 @@ def weak_samples(
             continue
         suggestion = suggest_plate(record.uri)
         digits = split_plate(suggestion)[0] if suggestion else ""
-        if MIN_BACKEND_DIGITS <= len(digits) <= MAX_PLATE_DIGITS and digits not in golden_digits:
+        if (
+            MIN_BACKEND_DIGITS <= len(digits) <= MAX_PLATE_DIGITS
+            and digits not in golden_digits
+            and digits not in exam.digits  # the device read can name an exam plate too
+        ):
             chosen.append(record.id)
     return chosen
 
@@ -133,12 +141,14 @@ def verified_samples(
 
     Plates that look like a golden or validation plate are left out: they must stay unseen.
     """
+    exam = ExamKeys(records)
     taken: dict[str, int] = {}
     chosen = []
     for record in sorted(records, key=lambda r: r.id):
         digits = record.backend_digits
         if (
             digits is None
+            or exam.touches(record)
             or record.backend_plate is None
             or record.id in typed_ids
             or record.golden
@@ -240,6 +250,9 @@ def export_ocr_dataset(
         raise DatasetError(
             "there are no typed plates to train on yet; type the plate numbers first"
         )
+    leaked = leaks_exam(records, [i.id for i in items])
+    if leaked:  # the splits already keep them out; this guards against a future change
+        raise DatasetError(f"exam images would be trained on: {leaked}")
     golden = sorted((i.id, i.text) for i in items if i.split == "golden")
     golden_version = (
         hashlib.sha1(json.dumps(golden).encode(), usedforsecurity=False).hexdigest()[:12]
