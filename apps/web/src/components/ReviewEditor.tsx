@@ -33,11 +33,14 @@ export interface ReviewDraft {
   plate: PlateEntry | null; // null: nothing typed yet, show what is saved
 }
 
+/** A change to the draft, applied to the newest copy, so two changes in one event both stay. */
+export type DraftChange = (current: ReviewDraft | undefined) => ReviewDraft;
+
 interface Props {
   image: ImageView;
   queue: string;
   draft: ReviewDraft | undefined;
-  onDraftChange: (draft: ReviewDraft) => void;
+  onDraftChange: (change: DraftChange) => void;
   canGoBack: boolean;
   onSaved: (saved: ImageView) => void;
   onSkip: () => void;
@@ -74,7 +77,7 @@ export function ReviewEditor({
   const start: ReviewDraft = { boxes: startingBoxes(image), selected: null, drawClass: 0, plate: null };
   const state = draft ?? start;
   const { boxes, selected, drawClass } = state;
-  const update = (change: Partial<ReviewDraft>) => onDraftChange({ ...state, ...change });
+  const update = (change: Partial<ReviewDraft>) => onDraftChange((now) => ({ ...(now ?? start), ...change }));
   const setBoxes = (next: EditableBox[]) => update({ boxes: next });
   const setSelected = (index: number | null) => update({ selected: index });
   const setDrawClass = (id: number) => update({ drawClass: id });
@@ -143,8 +146,10 @@ export function ReviewEditor({
 
   const removeSelected = useCallback(() => {
     if (selected === null) return;
-    onDraftChange({ ...state, boxes: boxes.filter((_, i) => i !== selected), selected: null });
-  }, [boxes, onDraftChange, selected, state]);
+    update({ boxes: boxes.filter((_, i) => i !== selected), selected: null });
+    // `update` is rebuilt every render and only reads what is listed here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boxes, onDraftChange, selected]);
 
   const fronts = truckFrontCount(boxes);
   const rearOnly = isRearOnly(boxes);
@@ -152,13 +157,14 @@ export function ReviewEditor({
   const tooManyFronts = fronts > 1;
   const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
   const removeDoubtful = () => {
-    onDraftChange({ ...state, boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
+    update({ boxes: boxes.filter((box) => !isDoubtful(box, boxes)), selected: null });
   };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
+      if (event.key === "Enter" && target?.tagName === "BUTTON") return; // the button acts, not Accept
       if (event.key === "Enter") void finish(false);
       else if (event.key === "Delete" || event.key === "Backspace") removeSelected();
       else if (event.key === "s") skip();
@@ -404,7 +410,7 @@ export function ReviewEditor({
                 <Undo /> Back <span className="hidden lg:inline">(b)</span>
               </Button>
             )}
-            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={onSkip}>
+            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
               <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
             </Button>
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>

@@ -6,6 +6,7 @@ import type { Api } from "../api/client";
 import { clearCaches } from "../lib/cache";
 import { ids, reviewApi, reviewImage } from "../reviewFixtures";
 import { renderAt } from "../test-utils";
+import { reviewTimer } from "../lib/reviewTimer";
 
 const three = () => [reviewImage("a"), reviewImage("b"), reviewImage("c")];
 const shown = () => screen.getByAltText("vehicle frame");
@@ -250,5 +251,92 @@ describe("Review popup", () => {
     renderAt("/review?open=zzz", reviewApi(three(), { image }));
     expect(await screen.findByAltText("vehicle frame", undefined, { timeout: 3000 })).toHaveAttribute("src", "https://x/zzz.jpg");
     expect(image).toHaveBeenCalledTimes(2);
+  });
+
+  it("a drawn box stays and is selected (two changes in one event both count)", async () => {
+    renderAt("/review?open=a", reviewApi(three()));
+    const surface = await screen.findByTestId("box-surface");
+    surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect;
+    const before = screen.getAllByTestId("box").length;
+    fireEvent.pointerDown(surface, { clientX: 50, clientY: 25, pointerId: 1 });
+    fireEvent.pointerMove(surface, { clientX: 150, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(surface, { clientX: 150, clientY: 100, pointerId: 1 });
+    expect(screen.getAllByTestId("box")).toHaveLength(before + 1);
+  });
+
+  it("does not move on to a row that was saved here when no later row is left", async () => {
+    renderAt("/review?open=b", reviewApi(three()));
+    await screen.findByAltText("vehicle frame");
+    await accept();
+    await waitFor(() => expect(shown()).toHaveAttribute("src", "https://x/c.jpg"));
+    await accept();
+    expect(await screen.findByText("End of this list.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Next image/ })).toBeDisabled();
+    expect(screen.getByTestId("where")).toHaveTextContent("open=c");
+  });
+
+  it("Skip on the last row stays and says it is the end", async () => {
+    renderAt("/review?open=c", reviewApi(three()));
+    await screen.findByAltText("vehicle frame");
+    await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    expect(await screen.findByText("End of this list.")).toBeInTheDocument();
+    expect(shown()).toHaveAttribute("src", "https://x/c.jpg");
+  });
+
+  it("keeps the rows it opened with: a refreshed list does not reshuffle the popup", async () => {
+    const api = reviewApi(three());
+    renderAt("/review?open=a", api);
+    await screen.findByAltText("vehicle frame");
+    vi.mocked(api.images).mockResolvedValue({ total: 1, items: [reviewImage("z")] });
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(shown()).toHaveAttribute("src", "https://x/b.jpg");
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(shown()).toHaveAttribute("src", "https://x/c.jpg");
+  });
+
+  it("forgets the typed plate of an image once it is saved", async () => {
+    renderAt("/review?open=a", reviewApi(three()));
+    const field = await screen.findByLabelText("Plate number");
+    await userEvent.clear(field);
+    await userEvent.type(field, "77");
+    await accept();
+    await waitFor(() => expect(shown()).toHaveAttribute("src", "https://x/b.jpg"));
+    await userEvent.click(screen.getByRole("button", { name: /Back/ }));
+    expect(screen.getByLabelText("Plate number")).not.toHaveValue("");
+  });
+
+  it("shows the hub's message, not 'not found', when an image outside the rows fails to load", async () => {
+    const image = vi.fn(async () => Promise.reject(new ApiError(500, "hub broke")));
+    renderAt("/review?open=zzz", reviewApi(three(), { image }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("hub broke");
+    expect(screen.queryByText("Image not found.")).not.toBeInTheDocument();
+  });
+
+  it("clears an old message when the person moves to another image", async () => {
+    const image = vi.fn(async () => Promise.reject(new ApiError(500, "hub broke")));
+    renderAt("/review?open=a", reviewApi(three(), { image }));
+    fireEvent.error(await screen.findByAltText("vehicle frame"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("hub broke");
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("closing the popup ends the running image so its time is not counted later", async () => {
+    const abandon = vi.spyOn(reviewTimer, "abandon");
+    renderAt("/review?open=a", reviewApi(three()));
+    await screen.findByAltText("vehicle frame");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("open="));
+    expect(abandon).toHaveBeenCalled();
+  });
+
+  it("Enter right after a Next click accepts the image instead of pressing Next again", async () => {
+    const api = reviewApi(three());
+    renderAt("/review?open=a", api);
+    await screen.findByAltText("vehicle frame");
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(document.activeElement).not.toHaveAttribute("type", "button");
+    fireEvent.keyDown(document.activeElement ?? window, { key: "Enter" });
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith("b", expect.anything()));
   });
 });

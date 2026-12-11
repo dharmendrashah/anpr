@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ImageView, QueueCounts } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Filter } from "../components/Filter";
@@ -45,9 +45,14 @@ export function Review() {
   // everything the person chose lives in the address, so a link opens the same list and image
   const [raw, setQuery] = useQueryState(REVIEW_DEFAULTS);
   const view = parseReviewQuery(raw);
-  const filters = toImageFilters(view);
-  const filterKey = JSON.stringify(filters);
-  const countKey = JSON.stringify(toImageFilters(view, false));
+  const filters = useMemo(
+    () => toImageFilters({ queue: view.queue, device: view.device, rear: view.rear, q: view.q }),
+    [view.queue, view.device, view.rear, view.q],
+  );
+  const countFilters = useMemo(
+    () => toImageFilters({ queue: view.queue, device: view.device, rear: view.rear, q: view.q }, false),
+    [view.queue, view.device, view.rear, view.q],
+  );
   const offset = (view.page - 1) * PAGE_SIZE;
 
   const [listing, setListing] = useState<Listing | null>(null);
@@ -64,7 +69,7 @@ export function Review() {
 
   const load = useCallback(
     async (fresh: boolean) => {
-      const key = JSON.stringify({ filterKey, offset });
+      const key = JSON.stringify({ filters, offset });
       const hit = fresh ? undefined : pages.get(key);
       if (isListing(hit)) {
         setListing(hit);
@@ -75,7 +80,7 @@ export function Review() {
       setLoading(true);
       setError(null);
       try {
-        const page = await retryOnce429(() => api.images({ ...JSON.parse(filterKey), limit: PAGE_SIZE, offset }));
+        const page = await retryOnce429(() => api.images({ ...filters, limit: PAGE_SIZE, offset }));
         if (mine !== request.current) return;
         const items = page.items.map((image) => ({ ...image, url: stableLink(image.id, image.url) ?? image.url }));
         const value = { total: page.total, items };
@@ -87,16 +92,17 @@ export function Review() {
         if (mine === request.current) setLoading(false);
       }
     },
-    [api, filterKey, offset],
+    [api, filters, offset],
   );
 
   const loadCounts = useCallback(async () => {
     try {
-      setCounts(await retryOnce429(() => api.imageCounts(JSON.parse(countKey))));
-    } catch {
-      // the tabs simply show no numbers
+      setCounts(await retryOnce429(() => api.imageCounts(countFilters)));
+    } catch (e) {
+      // the tabs simply show no numbers; the list's own errors are shown by the list
+      console.warn("review: queue counts failed", e);
     }
-  }, [api, countKey]);
+  }, [api, countFilters]);
 
   useEffect(() => {
     void load(false);
@@ -120,6 +126,7 @@ export function Review() {
   const open = (id: string) => setQuery({ open: id });
   const move = (id: string) => setQuery({ open: id }, { replace: true });
   const close = () => {
+    reviewTimer.abandon(); // the time spent on the last image is not a sample
     setQuery({ open: "" }, { replace: true });
     if (changed.current) {
       changed.current = false;
@@ -131,7 +138,7 @@ export function Review() {
     saved,
     drafts,
     history,
-    setDraft: (id, draft) => setDrafts((all) => ({ ...all, [id]: draft })),
+    setDraft: (id, change) => setDrafts((all) => ({ ...all, [id]: change(all[id]) })),
     recordSaved: (image) => {
       setSaved((all) => ({ ...all, [image.id]: image }));
       setHistory((all) => [image.id, ...all.filter((id) => id !== image.id)].slice(0, HISTORY));

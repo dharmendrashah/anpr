@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import type { ImageQuery } from "../api/client";
+import { ApiError, type ImageQuery } from "../api/client";
 import type { ImageDetail, ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,7 +12,7 @@ import { PAGE_SIZE, isDirty, leavesQueue } from "../lib/review";
 import { retryOnce429 } from "../lib/retry";
 import { PaceStats } from "./PaceStats";
 import { reviewTimer } from "../lib/reviewTimer";
-import { ReviewEditor, type ReviewDraft } from "./ReviewEditor";
+import { ReviewEditor, type DraftChange, type ReviewDraft } from "./ReviewEditor";
 
 const NEAR_END = 3; // rows from the end of the loaded list at which the next page is fetched
 const AHEAD = 2; // pictures fetched ahead of the open one
@@ -23,7 +23,7 @@ export interface ReviewSession {
   saved: Record<string, ImageView>;
   drafts: Record<string, ReviewDraft>;
   history: readonly string[];
-  setDraft: (id: string, draft: ReviewDraft) => void;
+  setDraft: (id: string, change: DraftChange) => void;
   /** A decision was saved: keep the copy, add it to the history, drop its draft. */
   recordSaved: (image: ImageView) => void;
   /** Keep a newer copy of an image without making it a step in the history. */
@@ -61,9 +61,17 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const left = useRef(new Set<string>()); // saved here and gone from this queue
   const asked = useRef(-1); // the loaded length at which the next page was last asked for
   const refreshed = useRef(new Set<string>());
+  const content = useRef<HTMLDivElement>(null);
+
+  // No button holds the focus after a move, so Enter accepts the image instead of pressing it.
+  useEffect(() => {
+    content.current?.focus();
+    setNote(null);
+  }, [openId]);
 
   const index = frozen.findIndex((image) => image.id === openId);
   const inList = index >= 0;
@@ -77,7 +85,11 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       .then((found) => {
         if (live) setOutside({ id: openId, detail: { ...found, url: stableLink(found.id, found.url) ?? found.url } });
       })
-      .catch(() => live && setOutside({ id: openId, missing: true }));
+      .catch((e: unknown) => {
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 404) setOutside({ id: openId, missing: true });
+        else setProblem(message(e));
+      });
     return () => {
       live = false;
     };
@@ -121,8 +133,8 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const previousId = inList ? (frozen[index - 1]?.id ?? null) : detail?.in_list ? detail.previous_id : null;
   const nextId = inList ? (frozen[index + 1]?.id ?? null) : detail?.in_list ? detail.next_id : null;
   const afterSave = (): string | null => {
-    const later = inList ? frozen.slice(index + 1).find((image) => !left.current.has(image.id)) : undefined;
-    return later?.id ?? nextId;
+    if (!inList) return nextId;
+    return frozen.slice(index + 1).find((image) => !left.current.has(image.id))?.id ?? null;
   };
 
   const dirty = view !== undefined && isDirty(view, session.drafts[view.id]);
@@ -130,6 +142,8 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const goTo = (id: string | null) => {
     if (id !== null && mayLeave()) {
       setJustSaved(null);
+      setProblem(null);
+      setNote(null);
       onOpen(id);
     }
   };
@@ -144,8 +158,9 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     const blind = queue === "audit" || view?.audit_pending === true;
     session.recordSaved(kept(done));
     if (leavesQueue(queue, done)) left.current.add(done.id);
-    if (blind) setJustSaved(done.id);
-    else moveOn(afterSave());
+    const target = afterSave();
+    if (blind || target === null) setJustSaved(done.id); // the panel says Saved, and the end of the list
+    else onOpen(target);
   };
 
   const sentBack = (done: ImageView) => {
@@ -161,6 +176,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     if (id === undefined) return;
     session.forget(id);
     setJustSaved(null);
+    setProblem(null);
     onOpen(id);
   };
 
@@ -178,7 +194,16 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
 
   return (
     <Dialog open onOpenChange={(now) => !now && close()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl" aria-describedby={undefined}>
+      <DialogContent
+        ref={content}
+        tabIndex={-1}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          content.current?.focus();
+        }}
+        className="max-h-[92vh] overflow-y-auto sm:max-w-6xl"
+        aria-describedby={undefined}
+      >
         <DialogTitle className="sr-only">Review image</DialogTitle>
         <DialogDescription className="sr-only">The picture, its boxes and the plate number.</DialogDescription>
         <div className="flex items-center gap-2 pr-10">
@@ -197,6 +222,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             session.onPace();
           }}
         />
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
         {problem && (
           <Alert variant="destructive">
             <AlertDescription>{problem}</AlertDescription>
@@ -214,8 +240,9 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
         ) : justSaved === view.id ? (
           <div className="space-y-3 py-10 text-center">
             <p className="font-medium">Saved.</p>
+            {afterSave() === null && <p className="text-sm text-muted-foreground">End of this list.</p>}
             <div className="flex justify-center gap-2">
-              <Button type="button" autoFocus disabled={nextId === null} onClick={() => goTo(nextId)}>
+              <Button type="button" autoFocus disabled={afterSave() === null} onClick={() => goTo(afterSave())}>
                 Next image <ArrowRight />
               </Button>
               <Button type="button" variant="outline" onClick={onClose}>
@@ -229,10 +256,10 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             image={view}
             queue={queue}
             draft={session.drafts[view.id]}
-            onDraftChange={(draft) => session.setDraft(view.id, draft)}
+            onDraftChange={(change) => session.setDraft(view.id, change)}
             canGoBack={session.history.length > 0}
             onSaved={saved}
-            onSkip={() => goTo(nextId)}
+            onSkip={() => (nextId === null ? setNote("End of this list.") : goTo(nextId))}
             onBack={back}
             onSentBack={sentBack}
             onGoldenChanged={(updated) => session.update(kept(updated))}

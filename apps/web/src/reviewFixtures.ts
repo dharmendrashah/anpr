@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Api } from "./api/client";
+import { ApiError, type Api } from "./api/client";
 import type { ImageView, QueueCounts } from "./api/types.gen";
 
 export const reviewImage = (id: string, over: Partial<ImageView> = {}): ImageView => ({
@@ -45,7 +45,7 @@ export function reviewApi(items: ImageView[], over: Partial<Api> = {}, total = i
     imageCounts: vi.fn(async () => counts),
     image: vi.fn(async (id: string) => {
       const found = items.find((item) => item.id === id);
-      if (!found) throw Object.assign(new Error(`unknown image ${id}`), { status: 404 });
+      if (!found) throw new ApiError(404, `unknown image ${id}`);
       return { ...found, previous_id: null, next_id: null, in_list: true };
     }),
     review: vi.fn(async (id: string, body: { annotations: unknown[] }) =>

@@ -30,6 +30,7 @@ from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, wor
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.cached_records import wrap_records
+from anpr_hub.cached_signer import CachedUrlSigner
 from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService
@@ -43,6 +44,7 @@ from flask import Response as FlaskResponse
 
 _SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 RECORD_CACHE_SECONDS = 10  # lists and counts may be this far behind another writer
+LINK_CACHE_SECONDS = 15 * 60  # image links last 30 minutes, so a reused one has 15 left
 
 
 def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]:
@@ -115,7 +117,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             fresh_records=fresh_records,
             models=models,
             jobs=jobs,
-            signer=signer,
+            signer=CachedUrlSigner(signer, LINK_CACHE_SECONDS, time.monotonic),
             launch=launch,
             vm_exists=worker_vm_exists,
             clock=clock,

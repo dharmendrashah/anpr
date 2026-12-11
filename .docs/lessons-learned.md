@@ -110,3 +110,9 @@ The first real agent run (11 Dec, a Jetson on Python 3.10) died in `_temperature
 
 ## L58: the record list is cached for 10 seconds; code that counts what is there must not read the cache
 Reading all records takes about 3 s, so the hub lists from `CachedRecords` (10 s). A write by an ML worker or another instance shows up to 10 s late; our own saves show at once. `list` returns the cached objects, so a route that changes a record must take it from `get`. The two sampling routes count what is already golden or exam before they add more, so they read `fresh_records`; a stale count would overshoot the target. New code that counts and then writes must do the same.
+
+## L59: two changes in one event, and Enter on a focused button
+The review editor kept its draft as "the last full draft", so two changes made in one pointer event (draw a box, then select it) both started from the same old draft and the second wiped the first: a drawn box vanished (found by the build judges, 11 Dec). `onDraftChange` now takes a function that is applied to the newest draft. Same review: the window handler turned Enter into Accept even when a button (Next, Previous) had focus, so one Enter could both press the button and save. Enter on a button now does what the button does, and the popup takes the focus back after every move so Enter means Accept. Tests: "a drawn box stays and is selected", "Enter right after a Next click accepts".
+
+## L60: signing image links is the slow part of a list
+A list of 25 images took 4 to 7 s on the live hub even when the records came from the cache: each image link is a separate call to Google (11 Dec measurement; counts took 0.12 s). `CachedUrlSigner` now hands out the same link for 15 minutes (links last 30), which also lets the browser reuse a picture it has.

@@ -52,5 +52,8 @@ describe("what a row and the popup know", () => {
     expect(leavesQueue("reviewed", reviewed)).toBe(false);
     expect(leavesQueue("unusable", reviewed)).toBe(true);
     expect(leavesQueue("unusable", reviewImage("a", { status: "unusable" }))).toBe(false);
+    expect(leavesQueue("reviewed", reviewImage("a", { status: "unusable" }))).toBe(true);
+    expect(leavesQueue("golden", reviewImage("a", { status: "reviewed", golden: true }))).toBe(false);
+    expect(leavesQueue("golden", reviewImage("a", { status: "reviewed", golden: false }))).toBe(true);
   });
 });

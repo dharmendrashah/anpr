@@ -137,8 +137,7 @@ export interface ReviewView {
 
 /** A pasted link with a bad value falls back to the default, so the page never shows a 422. */
 export function parseReviewQuery(raw: typeof REVIEW_DEFAULTS): ReviewView {
-  const queues: readonly string[] = QUEUES.map((queue) => queue.value);
-  const queue = queues.includes(raw.queue) ? (raw.queue as QueueName) : "proposed";
+  const queue = QUEUES.find((known) => known.value === raw.queue)?.value ?? "proposed";
   const page = Number(raw.page);
   return {
     queue,
@@ -151,7 +150,10 @@ export function parseReviewQuery(raw: typeof REVIEW_DEFAULTS): ReviewView {
 }
 
 /** The filters the hub understands. `withQueue` is false for the counts, which cover every queue. */
-export function toImageFilters(view: ReviewView, withQueue = true) {
+export function toImageFilters(
+  view: Pick<ReviewView, "queue" | "device" | "rear" | "q">,
+  withQueue = true,
+) {
   return {
     ...(withQueue ? { status: view.queue } : {}),
     ...(view.device ? { device: view.device } : {}),
@@ -199,8 +201,9 @@ export function boxSummary(image: ImageView): string {
 export function leavesQueue(queue: string, saved: ImageView): boolean {
   switch (queue) {
     case "reviewed":
+      return saved.status !== "reviewed";
     case "golden":
-      return false;
+      return !saved.golden || saved.status !== "reviewed";
     case "unusable":
       return saved.status !== "unusable";
     default:

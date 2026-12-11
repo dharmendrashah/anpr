@@ -64,6 +64,7 @@ export class ApiError extends Error {
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** What goes in the address. The hub parses it into the generated `ImageQuery`, so `rear` is a word here. */
 export interface ImageQuery {
   status?: string;
   device?: string;
