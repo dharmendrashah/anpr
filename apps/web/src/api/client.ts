@@ -33,6 +33,7 @@ import type {
   HealthPage,
   GoldenSampleBody,
   GoldenSampleResult,
+  ImageDetail,
   ImagePage,
   ImageView,
   JobBody,
@@ -40,6 +41,7 @@ import type {
   JobPage,
   ModelPage,
   Promotion,
+  QueueCounts,
   ReleaseCreate,
   ReleasePage,
   ReleaseView,
@@ -64,6 +66,9 @@ type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface ImageQuery {
   status?: string;
+  device?: string;
+  rear?: "true";
+  q?: string;
   limit?: number;
   offset?: number;
 }
@@ -107,6 +112,10 @@ export interface AnalyticsQuery {
 export interface Api {
   stats(): Promise<Stats>;
   images(query?: ImageQuery): Promise<ImagePage>;
+  /** Queue sizes under the filters (the queue itself is ignored) and every gate that has images. */
+  imageCounts(query?: ImageQuery): Promise<QueueCounts>;
+  /** One image; with filters it also names the images either side of it in that list. */
+  image(id: string, query?: ImageQuery): Promise<ImageDetail>;
   review(id: string, body: ReviewBody): Promise<ImageView>;
   setGolden(id: string, golden: boolean): Promise<ImageView>;
   reopen(id: string): Promise<ImageView>;
@@ -206,6 +215,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
   return {
     stats: () => call("GET", "/api/stats"),
     images: (query = {}) => call("GET", `/api/images${queryString(query)}`),
+    imageCounts: (query = {}) => call("GET", `/api/image-counts${queryString(query)}`),
+    image: (id, query = {}) => call("GET", `/api/images/${encodeURIComponent(id)}${queryString(query)}`),
     review: (id, body) => call("PUT", `/api/images/${encodeURIComponent(id)}/review`, body),
     setGolden: (id, golden) => {
       const body: GoldenBody = { golden };

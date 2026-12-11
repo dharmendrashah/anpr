@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
 import {
   canAccept,
+  defaultPlate,
   isDoubtful,
   isRearOnly,
   plateIsDecided,
@@ -44,6 +45,7 @@ interface Props {
   onSentBack: (saved: ImageView) => void;
   onGoldenChanged: (saved: ImageView) => void;
   onPace: () => void; // the stopwatch lives outside React; the page redraws its numbers
+  onPictureError?: () => void;
 }
 
 function message(error: unknown): string {
@@ -63,6 +65,7 @@ export function ReviewEditor({
   onSentBack,
   onGoldenChanged,
   onPace,
+  onPictureError,
 }: Props) {
   const api = useApi();
   const [busy, setBusy] = useState(false);
@@ -76,11 +79,7 @@ export function ReviewEditor({
   const setSelected = (index: number | null) => update({ selected: index });
   const setDrawClass = (id: number) => update({ drawClass: id });
 
-  const plate: PlateEntry = state.plate ?? {
-    // what the person saved before, else what the device read (a starting point only)
-    text: image.plate_text ?? image.suggested_plate ?? "",
-    unreadable: image.plate_unreadable,
-  };
+  const plate: PlateEntry = state.plate ?? defaultPlate(image);
   const setPlate = (entry: PlateEntry) => update({ plate: entry });
   const plateDecided = plateIsDecided(plate);
   const shownPlate = plateToShow(boxes, selected);
@@ -188,6 +187,7 @@ export function ReviewEditor({
             drawClass={drawClass}
             onChange={setBoxes}
             onSelect={setSelected}
+            onError={onPictureError}
             onLoad={() => {
               reviewTimer.imageLoaded(image.id, queue);
               onPace();
@@ -394,7 +394,7 @@ export function ReviewEditor({
       </div>
 
       {(
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
+        <div className="sticky bottom-0 z-20 -mx-1 border-t bg-background/95 p-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
             <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>

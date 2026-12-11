@@ -37,9 +37,11 @@ interface Props {
   onSelect: (index: number | null) => void;
   /** The picture has loaded, so the plate can first be read. */
   onLoad?: () => void;
+  /** The picture would not load, for example because its signed link ran out. */
+  onError?: () => void;
 }
 
-export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSelect, onLoad }: Props) {
+export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSelect, onLoad, onError }: Props) {
   const surface = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -118,7 +120,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
 
   return (
     <div className="relative select-none bg-black">
-      <img src={imageUrl} alt="vehicle frame" className="block w-full" draggable={false} onLoad={onLoad} />
+      <img src={imageUrl} alt="vehicle frame" className="block w-full" draggable={false} onLoad={onLoad} onError={onError} />
       <svg
         ref={surface}
         data-testid="box-surface"

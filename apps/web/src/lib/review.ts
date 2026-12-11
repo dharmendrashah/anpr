@@ -107,3 +107,103 @@ export function toReviewBody(
     ? { annotations, plate_unreadable: true }
     : { annotations, plate_text: tidyPlate(plate.text) };
 }
+
+export const QUEUES = [
+  { value: "proposed", label: "To review" },
+  { value: "audit", label: "AI audit" },
+  { value: "new", label: "No proposals" },
+  { value: "needs_plate", label: "Plate missing" },
+  { value: "reviewed", label: "Reviewed" },
+  { value: "golden", label: "Golden set" },
+  { value: "auto_accepted", label: "Auto-accepted" },
+  { value: "unusable", label: "Rejected" },
+] as const;
+
+export type QueueName = (typeof QUEUES)[number]["value"];
+
+export const PAGE_SIZE = 25;
+
+/** Everything the review page keeps in its address. `open` is the image in the popup. */
+export const REVIEW_DEFAULTS = { queue: "proposed", device: "", rear: "", q: "", page: "1", open: "" };
+
+export interface ReviewView {
+  queue: QueueName;
+  device: string;
+  rear: boolean;
+  q: string;
+  page: number;
+  open: string;
+}
+
+/** A pasted link with a bad value falls back to the default, so the page never shows a 422. */
+export function parseReviewQuery(raw: typeof REVIEW_DEFAULTS): ReviewView {
+  const queues: readonly string[] = QUEUES.map((queue) => queue.value);
+  const queue = queues.includes(raw.queue) ? (raw.queue as QueueName) : "proposed";
+  const page = Number(raw.page);
+  return {
+    queue,
+    device: raw.device,
+    rear: raw.rear === "true",
+    q: raw.q.trim(),
+    page: Number.isInteger(page) && page >= 1 ? page : 1,
+    open: raw.open,
+  };
+}
+
+/** The filters the hub understands. `withQueue` is false for the counts, which cover every queue. */
+export function toImageFilters(view: ReviewView, withQueue = true) {
+  return {
+    ...(withQueue ? { status: view.queue } : {}),
+    ...(view.device ? { device: view.device } : {}),
+    ...(view.rear ? { rear: "true" as const } : {}),
+    ...(view.q ? { q: view.q } : {}),
+  };
+}
+
+/** Exam images and the AI audit are blind: a saved plate must not show next to them. */
+export const hidesPlate = (image: ImageView, queue: string): boolean =>
+  image.exam || image.audit_pending || queue === "audit";
+
+/** The plate field starts from what a person saved, else what the device read. */
+export function defaultPlate(image: ImageView): PlateEntry {
+  return { text: image.plate_text ?? image.suggested_plate ?? "", unreadable: image.plate_unreadable };
+}
+
+/** Has the person changed anything on this image that is not saved yet? */
+export function isDirty(
+  image: ImageView,
+  draft: { boxes: readonly EditableBox[]; plate: PlateEntry | null } | undefined,
+): boolean {
+  if (draft === undefined) return false;
+  const same = (a: readonly EditableBox[], b: readonly EditableBox[]) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(draft.boxes, startingBoxes(image))) return true;
+  if (draft.plate === null) return false;
+  const start = defaultPlate(image);
+  return draft.plate.text !== start.text || draft.plate.unreadable !== start.unreadable;
+}
+
+const BOX_WORD: Record<string, string> = { plate: "plate", truck_front: "front", rear_side: "rear" };
+
+/** "1 front, 1 plate", or a dash when there are no boxes. */
+export function boxSummary(image: ImageView): string {
+  const counts = new Map<string, number>();
+  for (const box of startingBoxes(image)) {
+    const name = HUB_CLASSES[box.classId] ?? "box";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const parts = (["truck_front", "plate", "rear_side"] as const).filter((name) => counts.has(name)).map((name) => `${counts.get(name)} ${BOX_WORD[name] ?? name}`);
+  return parts.length ? parts.join(", ") : "none";
+}
+
+/** Does saving a decision take the image out of this queue? Used to find the next page's start. */
+export function leavesQueue(queue: string, saved: ImageView): boolean {
+  switch (queue) {
+    case "reviewed":
+    case "golden":
+      return false;
+    case "unusable":
+      return saved.status !== "unusable";
+    default:
+      return true;
+  }
+}

@@ -5,6 +5,7 @@ import type { Api } from "../api/client";
 import type { ImageView } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
 import { renderAt } from "../test-utils";
+import { clearCaches } from "../lib/cache";
 
 const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
   id,
@@ -42,6 +43,8 @@ const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
 function fakeApi(items: ImageView[]): Api {
   return {
     images: vi.fn(async () => ({ total: items.length, items })),
+    imageCounts: vi.fn(async () => ({ queues: { proposed: items.length }, devices: ["wb1"] })),
+    image: vi.fn(async (id: string) => ({ ...(items.find((i) => i.id === id) ?? image(id)), previous_id: null, next_id: null, in_list: true })),
     review: vi.fn(async (id: string, body: { annotations: unknown[] }) =>
       image(id, {
         status: "reviewed",
@@ -53,18 +56,20 @@ function fakeApi(items: ImageView[]): Api {
   } as unknown as Api;
 }
 
-function show(api: Api, url = "/review") {
+function show(api: Api, url = "/review?open=a") {
   return renderAt(url, api);
 }
 
 describe("Review", () => {
-  beforeEach(() => sessionStorage.clear());
+  beforeEach(() => {
+    sessionStorage.clear();
+    clearCaches();
+  });
 
   it("shows the first image of the queue with the AI's box", async () => {
     show(fakeApi([image("a"), image("b")]));
     expect(await screen.findByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
     expect(screen.getAllByTestId("box")).toHaveLength(2);
-    expect(screen.getByText("2 images in this queue")).toBeInTheDocument();
   });
 
   it("accepting saves the boxes and moves to the next image", async () => {
@@ -80,7 +85,6 @@ describe("Review", () => {
       ],
       plate_text: "1871",
     });
-    expect(screen.getByText("1 images in this queue")).toBeInTheDocument();
   });
 
   it("marking an image unusable sends no boxes", async () => {
@@ -191,9 +195,8 @@ describe("Review", () => {
 
   it("a rejected image can be restored once the front is drawn in", async () => {
     const api = fakeApi([image("a", { status: "unusable" })]);
-    show(api);
-    await userEvent.selectOptions(await screen.findByLabelText("Queue"), "unusable");
-    await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "unusable", limit: 20 }));
+    show(api, "/review?queue=unusable&open=a");
+    await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "unusable", limit: 25, offset: 0 }));
     expect(await screen.findByRole("button", { name: /Restore/ })).toBeEnabled();
   });
 
@@ -208,7 +211,6 @@ describe("Review", () => {
     await userEvent.click(screen.getByRole("button", { name: /Back/ }));
     expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
     expect(screen.getAllByTestId("box")).toHaveLength(2); // what was saved, ready to edit
-    expect(screen.getByText("2 images in this queue")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
     await waitFor(() => expect(api.review).toHaveBeenCalledTimes(2));
@@ -232,8 +234,7 @@ describe("Review", () => {
 
   it("sends a wrongly accepted image back to the review queue", async () => {
     const api = fakeApi([image("a", { status: "reviewed", reviewed_at: "2026-12-05T10:00:00Z" }), image("b", { status: "reviewed" })]);
-    show(api);
-    await userEvent.selectOptions(await screen.findByLabelText("Queue"), "reviewed");
+    show(api, "/review?queue=reviewed&open=a");
     await userEvent.click(await screen.findByRole("button", { name: /Send back to review/ }));
     expect(api.reopen).toHaveBeenCalledWith("a");
     await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
@@ -311,7 +312,7 @@ describe("Review", () => {
 
   it("says so when the queue is empty", async () => {
     show(fakeApi([]));
-    expect(await screen.findByText("Nothing in this queue.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing in this list.")).toBeInTheDocument();
   });
 
   it("reviewed images can join the golden set", async () => {
@@ -322,17 +323,17 @@ describe("Review", () => {
     expect(await screen.findByRole("button", { name: /Remove from golden set/ })).toBeInTheDocument();
   });
 
-  it("reloads the queue when the person picks another one", async () => {
+  it("reloads the list when the person picks another queue", async () => {
     const api = fakeApi([image("a")]);
-    show(api);
-    await screen.findByAltText("vehicle frame");
-    await userEvent.selectOptions(screen.getByLabelText("Queue"), "audit");
-    await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "audit", limit: 20 }));
+    show(api, "/review");
+    await screen.findByTestId("image-row");
+    await userEvent.click(screen.getByRole("tab", { name: /AI audit/ }));
+    await waitFor(() => expect(api.images).toHaveBeenLastCalledWith({ status: "audit", limit: 25, offset: 0 }));
   });
 
   it("opens the queue named in the address and asks the hub for it", async () => {
     const api = fakeApi([image("a")]);
-    show(api, "/review?queue=reviewed");
+    show(api, "/review?queue=reviewed&open=a");
     await screen.findByAltText("vehicle frame");
     expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "reviewed" }));
   });
@@ -340,9 +341,9 @@ describe("Review", () => {
   it("puts the chosen queue in the address, and ignores a queue it does not know", async () => {
     const api = fakeApi([image("a")]);
     show(api, "/review?queue=nonsense");
-    await screen.findByAltText("vehicle frame");
+    await screen.findByTestId("image-row");
     expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "proposed" }));
-    await userEvent.selectOptions(screen.getByRole("combobox"), "audit");
+    await userEvent.click(screen.getByRole("tab", { name: /AI audit/ }));
     expect(screen.getByTestId("where")).toHaveTextContent("/review?queue=audit");
   });
 
@@ -351,10 +352,11 @@ describe("Review", () => {
     const field = await screen.findByLabelText("Plate number");
     await userEvent.clear(field);
     await userEvent.type(field, "999");
-    await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
     await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
     expect(screen.getByLabelText("Plate number")).toHaveValue("1871");
-    await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Previous/ }));
     await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg"));
     expect(screen.getByLabelText("Plate number")).toHaveValue("999");
   });
@@ -363,7 +365,7 @@ describe("Review", () => {
     const load = () => fireEvent.load(screen.getByAltText("vehicle frame"));
 
     it("counts images saved after their picture loaded, and shows too few under five", async () => {
-      show(fakeApi([image("p1"), image("p2")]));
+      show(fakeApi([image("p1"), image("p2")]), "/review?open=p1");
       await screen.findByAltText("vehicle frame");
       load();
       await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
@@ -373,7 +375,7 @@ describe("Review", () => {
     });
 
     it("shows the median and quartiles from five images, and Reset clears them", async () => {
-      show(fakeApi(["q1", "q2", "q3", "q4", "q5", "q6"].map((id) => image(id))));
+      show(fakeApi(["q1", "q2", "q3", "q4", "q5", "q6"].map((id) => image(id))), "/review?open=q1");
       for (let i = 0; i < 5; i += 1) {
         await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", `https://x/q${i + 1}.jpg`));
         load();
@@ -386,7 +388,7 @@ describe("Review", () => {
     });
 
     it("does not count a reject, a skip or an exam image", async () => {
-      show(fakeApi([image("r1"), image("r2"), image("r3", { exam: true }), image("r4")]));
+      show(fakeApi([image("r1"), image("r2"), image("r3", { exam: true }), image("r4")]), "/review?open=r1");
       await screen.findByAltText("vehicle frame");
       load();
       await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
@@ -403,7 +405,7 @@ describe("Review", () => {
     it("counts nothing when the save fails", async () => {
       const api = fakeApi([image("f1")]);
       vi.mocked(api.review).mockRejectedValueOnce(new Error("boom"));
-      show(api);
+      show(api, "/review?open=f1");
       await screen.findByAltText("vehicle frame");
       load();
       await userEvent.click(screen.getByRole("button", { name: /Accept/ }));

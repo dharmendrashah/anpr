@@ -28,7 +28,7 @@ Nothing here is deleted. It is not worried about now, and the documents that des
 |---|---|
 | The 11 gates, camera onboarding, rollout across gates | 01, 02, 05, 07 |
 | Barrier, traffic light, safety interlock, the controller's own changes, enclosure and heat | 05, 13 |
-| Dashboard, web app, API server, users, languages | 07 |
+| Users, languages, a public dashboard (the training hub web app, including the Review page, is built and in use) | 07, 24 |
 | Automatic training from a UI, canary and shadow rollout | 06 |
 | Countries other than Oman | 11 |
 | Central server design beyond what training needs | 02, 08 |

@@ -1,143 +1,236 @@
-import { useCallback, useEffect, useState } from "react";
-import type { ImageView } from "../api/types.gen";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ImageView, QueueCounts } from "../api/types.gen";
 import { useApi } from "../ApiContext";
-import { ReviewEditor, type ReviewDraft } from "../components/ReviewEditor";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { oneOf, useQueryState } from "../lib/urlState";
+import { Filter } from "../components/Filter";
 import { PaceStats } from "../components/PaceStats";
+import { ReviewDialog, type ReviewSession } from "../components/ReviewDialog";
+import type { ReviewDraft } from "../components/ReviewEditor";
+import { ReviewTable } from "../components/ReviewTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { pages, stableLink } from "../lib/cache";
+import { PAGE_SIZE, QUEUES, REVIEW_DEFAULTS, parseReviewQuery, toImageFilters } from "../lib/review";
+import { retryOnce429 } from "../lib/retry";
 import { reviewTimer } from "../lib/reviewTimer";
+import { useQueryState } from "../lib/urlState";
 
-const QUEUES = [
-  { value: "proposed", label: "To review (least sure first)" },
-  { value: "audit", label: "AI audit" },
-  { value: "new", label: "No proposals" },
-  { value: "needs_plate", label: "Reviewed, plate number missing" },
-  { value: "reviewed", label: "Reviewed (newest first)" },
-  { value: "golden", label: "Golden set" },
-  { value: "auto_accepted", label: "Auto-accepted" },
-  { value: "unusable", label: "Rejected (no vehicle front)" },
-] as const;
-
-const PAGE = 20;
-const REVIEW_DEFAULTS = { queue: "proposed" };
 const HISTORY = 30; // how many decisions of this session can be stepped back through
+const SEARCH_WAIT_MS = 400;
+
+interface Listing {
+  total: number;
+  items: ImageView[];
+}
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
 
+function isListing(value: unknown): value is Listing {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "items" in value &&
+    Array.isArray(value.items) &&
+    "total" in value &&
+    typeof value.total === "number"
+  );
+}
+
 export function Review() {
   const api = useApi();
-  // which queue is open lives in the address, so a link opens the same queue
-  const [query, setQuery] = useQueryState(REVIEW_DEFAULTS);
-  const queue = oneOf(query.queue, QUEUES.map((q) => q.value), "proposed") as string;
-  const setQueue = (next: string) => setQuery({ queue: next });
-  const [images, setImages] = useState<ImageView[]>([]);
-  const [total, setTotal] = useState(0);
-  // Unsaved edits, one per image id, so an image never shows another one's boxes and an edit
-  // survives a step to another image (L14).
-  const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
-  const [history, setHistory] = useState<ImageView[]>([]);
+  // everything the person chose lives in the address, so a link opens the same list and image
+  const [raw, setQuery] = useQueryState(REVIEW_DEFAULTS);
+  const view = parseReviewQuery(raw);
+  const filters = toImageFilters(view);
+  const filterKey = JSON.stringify(filters);
+  const countKey = JSON.stringify(toImageFilters(view, false));
+  const offset = (view.page - 1) * PAGE_SIZE;
+
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [counts, setCounts] = useState<QueueCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState(view.q);
+  const [saved, setSaved] = useState<Record<string, ImageView>>({});
+  const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
+  const [history, setHistory] = useState<string[]>([]);
   const [, setPaceTick] = useState(0); // the stopwatch lives outside React; this redraws its numbers
+  const changed = useRef(false); // something was saved since the list was loaded
+  const request = useRef(0);
 
-  const current = images[0];
-  const dropDraft = (id: string) =>
-    setDrafts((all) => {
-      const { [id]: _gone, ...rest } = all;
-      return rest;
-    });
+  const load = useCallback(
+    async (fresh: boolean) => {
+      const key = JSON.stringify({ filterKey, offset });
+      const hit = fresh ? undefined : pages.get(key);
+      if (isListing(hit)) {
+        setListing(hit);
+        setLoading(false);
+        return;
+      }
+      const mine = ++request.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const page = await retryOnce429(() => api.images({ ...JSON.parse(filterKey), limit: PAGE_SIZE, offset }));
+        if (mine !== request.current) return;
+        const items = page.items.map((image) => ({ ...image, url: stableLink(image.id, image.url) ?? image.url }));
+        const value = { total: page.total, items };
+        pages.set(key, value);
+        setListing(value);
+      } catch (e) {
+        if (mine === request.current) setError(message(e));
+      } finally {
+        if (mine === request.current) setLoading(false);
+      }
+    },
+    [api, filterKey, offset],
+  );
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadCounts = useCallback(async () => {
     try {
-      const page = await api.images({ status: queue, limit: PAGE });
-      setImages(page.items);
-      setTotal(page.total);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setLoading(false);
+      setCounts(await retryOnce429(() => api.imageCounts(JSON.parse(countKey))));
+    } catch {
+      // the tabs simply show no numbers
     }
-  }, [api, queue]);
+  }, [api, countKey]);
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
+
+  useEffect(() => {
+    void loadCounts();
+  }, [loadCounts]);
 
   useEffect(() => () => reviewTimer.abandon(), []); // leaving the page ends any running image
 
-  const saved = useCallback(
-    (done: ImageView) => {
-      dropDraft(done.id);
-      const rest = images.slice(1);
-      setHistory((h) => [done, ...h.filter((i) => i.id !== done.id)].slice(0, HISTORY));
-      // in the "reviewed" queue the image stays; elsewhere it leaves the queue
-      setImages(queue === "reviewed" ? [...rest, done] : rest);
-      setTotal((n) => (queue === "reviewed" ? n : n - 1));
-      if (rest.length === 0 && queue !== "reviewed") void load();
+  useEffect(() => setSearch(view.q), [view.q]); // a link or the Back button changed the search
+
+  useEffect(() => {
+    if (search === view.q) return;
+    const wait = setTimeout(() => setQuery({ q: search, page: "" }, { replace: true }), SEARCH_WAIT_MS);
+    return () => clearTimeout(wait);
+  }, [search, view.q, setQuery]);
+
+  const change = (patch: Partial<typeof REVIEW_DEFAULTS>) => setQuery({ ...patch, page: "" });
+  const open = (id: string) => setQuery({ open: id });
+  const move = (id: string) => setQuery({ open: id }, { replace: true });
+  const close = () => {
+    setQuery({ open: "" }, { replace: true });
+    if (changed.current) {
+      changed.current = false;
+      void load(true);
+    }
+  };
+
+  const session: ReviewSession = {
+    saved,
+    drafts,
+    history,
+    setDraft: (id, draft) => setDrafts((all) => ({ ...all, [id]: draft })),
+    recordSaved: (image) => {
+      setSaved((all) => ({ ...all, [image.id]: image }));
+      setHistory((all) => [image.id, ...all.filter((id) => id !== image.id)].slice(0, HISTORY));
+      setDrafts(({ [image.id]: _gone, ...rest }) => rest);
+      pages.clear();
+      changed.current = true;
+      void loadCounts();
     },
-    [images, load, queue],
-  );
-
-  const goBack = useCallback(() => {
-    const [last, ...older] = history;
-    if (!last) return;
-    setHistory(older);
-    dropDraft(last.id); // start from what was saved, not from an old edit
-    setImages((list) => [last, ...list.filter((i) => i.id !== last.id)]);
-    setTotal((n) => (queue === "reviewed" ? n : n + 1));
-  }, [history, queue]);
-
-  const sentBack = useCallback(
-    (done: ImageView) => {
-      setHistory((h) => h.filter((i) => i.id !== done.id));
-      dropDraft(done.id);
-      setImages((list) => list.slice(1));
-      setTotal((n) => (queue === "proposed" ? n : Math.max(0, n - 1)));
+    update: (image) => {
+      setSaved((all) => ({ ...all, [image.id]: image }));
+      pages.clear();
+      changed.current = true;
+      void loadCounts();
     },
-    [queue],
-  );
+    forget: (id) => {
+      setHistory((all) => all.filter((other) => other !== id));
+      setDrafts(({ [id]: _gone, ...rest }) => rest);
+    },
+    popHistory: () => {
+      const [last, ...older] = history;
+      setHistory(older);
+      return last;
+    },
+    onPace: () => setPaceTick((n) => n + 1),
+  };
 
-  const skip = useCallback(() => {
-    setImages((list) => (list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list));
-  }, []);
-
-  const nativeSelect =
-    "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const items = listing?.items ?? [];
+  const total = listing?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const gates = counts?.devices ?? [];
 
   return (
-    <div className="flex flex-col gap-4 pb-24 lg:pb-0">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Review images</h2>
-          <p className="text-sm text-muted-foreground">
-            Check the boxes the AI drew. Fix them if needed, then accept.
-          </p>
+          <p className="text-sm text-muted-foreground">Open an image, check the boxes and the plate, then accept.</p>
         </div>
-        <label className="block w-full text-sm sm:w-72">
-          <span className="mb-1 block font-medium">Queue</span>
-          <select className={nativeSelect} value={queue} onChange={(e) => setQueue(e.target.value)}>
-            {QUEUES.map((q) => (
-              <option key={q.value} value={q.value}>
-                {q.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Button type="button" disabled={items.length === 0} onClick={() => items[0] && open(items[0].id)}>
+          Start reviewing
+        </Button>
       </div>
 
-      <PaceStats
-        stats={reviewTimer.stats(queue)}
-        onReset={() => {
-          reviewTimer.reset(queue);
-          setPaceTick((n) => n + 1);
-        }}
-      />
+      <div role="tablist" aria-label="Queues" className="flex flex-wrap gap-1 border-b">
+        {QUEUES.map((queue) => (
+          <button
+            key={queue.value}
+            type="button"
+            role="tab"
+            aria-selected={view.queue === queue.value}
+            onClick={() => change({ queue: queue.value })}
+            className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground aria-selected:border-primary aria-selected:font-medium aria-selected:text-foreground"
+          >
+            {queue.label}
+            {counts && <span className="ml-1.5 tabular-nums text-xs">{counts.queues[queue.value] ?? 0}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Filter
+          label="Gate"
+          value={view.device}
+          onChange={(device) => change({ device })}
+          options={[{ value: "", label: "All gates" }, ...gates.map((gate) => ({ value: gate, label: gate }))]}
+        />
+        <Filter
+          label="Rear or side box"
+          value={view.rear ? "true" : ""}
+          onChange={(rear) => change({ rear })}
+          options={[
+            { value: "", label: "Any" },
+            { value: "true", label: "Has one" },
+          ]}
+        />
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+          Search
+          <Input
+            type="search"
+            className="h-9 w-56 text-sm"
+            placeholder="image id or plate"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <Button type="button" variant="outline" onClick={() => void Promise.all([load(true), loadCounts()])}>
+          Refresh
+        </Button>
+      </div>
+
+      {view.open === "" && (
+        <PaceStats
+          stats={reviewTimer.stats(view.queue)}
+          onReset={() => {
+            reviewTimer.reset(view.queue);
+            setPaceTick((n) => n + 1);
+          }}
+        />
+      )}
 
       {error && (
         <Alert variant="destructive">
@@ -145,36 +238,56 @@ export function Review() {
         </Alert>
       )}
 
-      {current ? (
-        <ReviewEditor
-          key={current.id}
-          image={current}
-          queue={queue}
-          draft={drafts[current.id]}
-          onDraftChange={(draft) => setDrafts((all) => ({ ...all, [current.id]: draft }))}
-          canGoBack={history.length > 0}
-          onSaved={saved}
-          onSkip={skip}
-          onBack={goBack}
-          onSentBack={sentBack}
-          onGoldenChanged={(updated) => setImages((list) => list.map((image, i) => (i === 0 ? updated : image)))}
-          onPace={() => setPaceTick((n) => n + 1)}
-        />
-      ) : (
-        <Card className="overflow-hidden py-0">
-          {loading ? (
-            <Skeleton className="aspect-video w-full" />
-          ) : (
-            <CardContent className="py-16 text-center text-muted-foreground">Nothing in this queue.</CardContent>
-          )}
+      {loading && items.length === 0 ? (
+        <Skeleton className="h-64 w-full" />
+      ) : items.length === 0 ? (
+        <Card>
+          <CardContent className="py-16 text-center text-muted-foreground">Nothing in this list.</CardContent>
         </Card>
+      ) : (
+        <ReviewTable images={items} queue={view.queue} onOpen={open} />
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">This queue</CardTitle>
-          <CardDescription>{total} images in this queue</CardDescription>
-        </CardHeader>
-      </Card>
+
+      <div className="flex items-center justify-between text-sm text-muted-foreground">
+        <span>{total} images in this list</span>
+        <span className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={view.page <= 1}
+            onClick={() => setQuery({ page: String(view.page - 1) })}
+          >
+            Previous page
+          </Button>
+          <span>
+            Page {view.page} of {pageCount}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={view.page >= pageCount}
+            onClick={() => setQuery({ page: String(view.page + 1) })}
+          >
+            Next page
+          </Button>
+        </span>
+      </div>
+
+      {view.open !== "" && !loading && (
+        <ReviewDialog
+          openId={view.open}
+          items={items}
+          base={offset}
+          total={total}
+          queue={view.queue}
+          filters={filters}
+          session={session}
+          onOpen={move}
+          onClose={close}
+        />
+      )}
     </div>
   );
 }
