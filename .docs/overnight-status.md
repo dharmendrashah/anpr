@@ -255,16 +255,18 @@ Plan stopped at revision 13 (owner: stop at round 13). Revision 13 plus the last
 
 Eight judges, overall score per round. Plan revision N is scored in round N. Live figures in the plan could not be checked by the judges.
 
-| Judge | R1 | R2 | R3 | R4 |
-|---|---|---|---|---|
-| Comprehension | 6.2 | 7.8 | 8.6 | 8.8 |
-| Zoom-out | 6.0 | 7.8 | 8.3 | 8.7 |
-| Codebase details | 6.4 | 7.8 | 8.2 | 8.8 |
-| Style | 6.4 | 7.6 | 8.2 | 8.6 |
-| Design | 5.5 | 7.0 | 8.2 | 8.7 |
-| Structural | 5.8 | 7.3 | 8.3 | 8.8 |
-| Implementation readiness | 6.4 | 7.3 | 8.0 | 8.5 |
-| Inventive catalyst | 5.4 | 7.3 | 7.9 | 8.7 |
-| Mean | 6.0 | 7.5 | 8.2 | 8.7 |
+| Judge | R1 | R2 | R3 | R4 | R5 |
+|---|---|---|---|---|---|
+| Comprehension | 6.2 | 7.8 | 8.6 | 8.8 | 9.3 |
+| Zoom-out | 6.0 | 7.8 | 8.3 | 8.7 | 9.0 |
+| Codebase details | 6.4 | 7.8 | 8.2 | 8.8 | 9.3 |
+| Style | 6.4 | 7.6 | 8.2 | 8.6 | 8.9 |
+| Design | 5.5 | 7.0 | 8.2 | 8.7 | 9.1 |
+| Structural | 5.8 | 7.3 | 8.3 | 8.8 | 9.0 |
+| Implementation readiness | 6.4 | 7.3 | 8.0 | 8.5 | 8.8 |
+| Inventive catalyst | 5.4 | 7.3 | 7.9 | 8.7 | 9.1 |
+| Mean | 6.0 | 7.5 | 8.2 | 8.7 | 9.1 |
 
 Revision 5 answers round 3 (D10 and gate mistakes, D9 re-score mechanism, the `_apply_review` split and write order, exam guard list, file list, hours 73, Replaced wording). Round 4 (mean 8.7): comprehension 8.8, zoom-out 8.7, inventive 8.7, design 8.7, style 8.6, code details 8.8, implementation readiness 8.5, structural 8.8. Revision 6 answers it.
+
+Revision 7 answers round 5: the exam paired-test reasoning and `since`, the exam guard before any write, `ExamLocked` mapped at each call site, `CaptureReview.via` for the gate speed bar, the corrected-or-not-a-front count, the golden 409 while a reader champion exists, 76 hours.
