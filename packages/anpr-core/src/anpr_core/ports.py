@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 
+from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
 from anpr_core.jobs import JobRecord
@@ -82,6 +83,16 @@ class EdgeDeviceRepository(Protocol):
     def list(self) -> list[EdgeDevice]: ...
 
     def save(self, device: EdgeDevice) -> None: ...
+
+
+class AgentRecordRepository(Protocol):
+    """The latest report of each device agent. Kept apart from the device so the two never race."""
+
+    def get(self, device_id: str) -> AgentRecord | None: ...
+
+    def list(self) -> list[AgentRecord]: ...
+
+    def save(self, record: AgentRecord) -> None: ...
 
 
 class CameraControlRepository(Protocol):

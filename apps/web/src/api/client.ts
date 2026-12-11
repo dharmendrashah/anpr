@@ -1,4 +1,5 @@
 import type {
+  AgentDetail,
   AnalyticsView,
   BulkReviewBody,
   CameraCopy,
@@ -25,6 +26,7 @@ import type {
   EdgeStats,
   EventPage,
   GoldenBody,
+  HealthPage,
   GoldenSampleBody,
   GoldenSampleResult,
   ImagePage,
@@ -107,6 +109,8 @@ export interface Api {
   models(task?: string): Promise<ModelPage>;
   promote(modelId: string): Promise<Promotion>;
   edgeDevices(): Promise<DevicePage>;
+  agentHealth(): Promise<HealthPage>;
+  agentDevice(id: string): Promise<AgentDetail>;
   createDevice(body: DeviceCreate): Promise<DeviceCreated>;
   setDeviceEnabled(id: string, enabled: boolean): Promise<DeviceView>;
   rotateDeviceToken(id: string): Promise<DeviceCreated>;
@@ -199,6 +203,8 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),
     promote: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/promote`),
     edgeDevices: () => call("GET", "/api/edge/devices"),
+    agentHealth: () => call("GET", "/api/agent/health"),
+    agentDevice: (id) => call("GET", `/api/agent/devices/${encodeURIComponent(id)}`),
     createDevice: (body) => call("POST", "/api/edge/devices", body),
     setDeviceEnabled: (id, enabled) => {
       const body: DeviceEnable = { enabled };

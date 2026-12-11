@@ -12,6 +12,7 @@ from pathlib import Path
 
 from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import (
+    create_agent_record_repository,
     create_camera_control_repository,
     create_edge_repositories,
     create_object_store,
@@ -22,6 +23,7 @@ from anpr_gcp.clients import (
 from anpr_gcp.compute import VmLauncher, vm_exists
 from anpr_gcp.gemini import DEFAULT_MODEL, GeminiProposer
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
+from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
@@ -103,6 +105,11 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
             releases=release_service,
+            agent=AgentService(
+                devices=devices,
+                agents=create_agent_record_repository(project, database),
+                clock=clock,
+            ),
             cameras=CameraService(
                 devices=devices,
                 controls=controls,

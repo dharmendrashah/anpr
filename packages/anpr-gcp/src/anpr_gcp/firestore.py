@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from typing import Generic, Protocol, TypeVar
 
+from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl, control_id
 from anpr_core.capture_filter import captured_within, newest_first, stored_bounds
 from anpr_core.edge import EdgeDevice, EdgeEvent
@@ -196,6 +197,25 @@ class FirestoreEdgeDeviceRepository:
 
     def save(self, device: EdgeDevice) -> None:
         self._docs.save(device.id, device)
+
+
+class FirestoreAgentRecordRepository:
+    def __init__(
+        self,
+        client: FirestoreClient,
+        field_filter: FieldFilterFactory,
+        name: str = "agent_reports",
+    ) -> None:
+        self._docs = _Documents(client, name, AgentRecord, field_filter)
+
+    def get(self, device_id: str) -> AgentRecord | None:
+        return self._docs.get(device_id)
+
+    def list(self) -> list[AgentRecord]:
+        return sorted(self._docs.stream(), key=lambda record: record.id)
+
+    def save(self, record: AgentRecord) -> None:
+        self._docs.save(record.id, record)
 
 
 class FirestoreCameraControlRepository:

@@ -115,3 +115,13 @@ describe("api client", () => {
     expect([calls[1]?.[0], calls[1]?.[1].method]).toEqual(["/api/edge/events/evt%2F1/review", "DELETE"]);
   });
 });
+
+describe("device agent calls", () => {
+  it("asks for every gate's health and for one gate's report by its id", async () => {
+    const { api, fetchFn } = setup(reply(200, {}));
+    await api.agentHealth();
+    await api.agentDevice("gate/01");
+    const urls = (fetchFn.mock.calls as unknown as [string][]).map((c) => c[0]);
+    expect(urls).toEqual(["/api/agent/health", "/api/agent/devices/gate%2F01"]);
+  });
+});

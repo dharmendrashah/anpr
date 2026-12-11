@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 import type { Api } from "./api/client";
-import type { AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, VehicleCounts } from "./api/types.gen";
+import type { AgentDetail, AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
 import { ROUTES } from "./routes";
 
@@ -16,6 +16,23 @@ export const stats = (id = "gate-01", over: Partial<DeviceStats> = {}): DeviceSt
   device_id: id, median_plate_width_px: 112, by_version: [{ camera_id: "cam-1", settings_version: 1, events: 6, mean_ocr_confidence: 0.9, median_plate_width_px: 112, checked: 2, right: 1 }], gate: "WB01 in", online: true, last_seen_at: null, events: 10, read: 8, held: 2, no_plate: 0, mean_ocr_confidence: 0.9,
   shaky_reads: 1, mean_latency_ms: 200, needs_look: 3, checked: 1, last_event_at: "2026-12-09T09:59:00Z", mean_vehicle_ms: 80, mean_plate_ms: 50,
   mean_ocr_ms: 60, mean_backend_ms: 300, mean_total_ms: 490, slowest_total_ms: 1200, verified: 5, not_found: 2, backend_problems: 1, unsent_pictures: 0, right: 0, ...over,
+});
+
+export const agentDetail = (over: Partial<AgentDetail> = {}): AgentDetail => ({
+  device_id: "gate-01",
+  health: { status: "green", reasons: [], agent: true },
+  record: {
+    id: "gate-01", received_at: "2026-12-09T10:00:00Z", clock_offset_s: 1.2, seen_ip: "203.0.113.9",
+    report: {
+      agent_version: "0.1.0", container_restarts_hour: 0, container_started_at: null, container_state: "running", cpu_load_pct: 30, cpu_temp_c: 51,
+      disks: [{ path: "/", total_gb: 200, used_gb: 100 }], dns: ["8.8.8.8"], gate_image: "ghcr.io/x/anpr-edge:1.7.0", gateway: "172.19.22.1", gpu_load_pct: 12, gpu_temp_c: 50,
+      hardware: "Jetson Orin Nano", hostname: "jetson-wb1",
+      interfaces: [{ name: "eth0", up: true, mac: "aa:bb:cc:dd:ee:ff", addresses: ["172.19.22.40"] }],
+      kernel: "5.15", os: "Ubuntu 22.04", power_mode: "15W", ram_total_mb: 7600, ram_used_mb: 3800, reboot_required: false, rtt_ms: { hub: 40 },
+      sent_at: "2026-12-09T10:00:00Z", swap_total_mb: 0, swap_used_mb: 0, throttled: false, update_note: null, update_state: null, uptime_s: 3600,
+    },
+  },
+  ...over,
 });
 
 export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView => ({
@@ -60,6 +77,8 @@ export const analytics = (over: Partial<AnalyticsView> = {}): AnalyticsView => {
 export function fakeApi(extra: Partial<Api> = {}): Api {
   return {
     edgeDevices: vi.fn(async () => ({ items: [device()] })),
+    agentHealth: vi.fn(async () => ({ items: [] })),
+    agentDevice: vi.fn(async () => agentDetail()),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeAnalytics: vi.fn(async () => analytics()),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),

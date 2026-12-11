@@ -61,6 +61,7 @@ export type JobStatus = "queued" | "running" | "succeeded" | "failed";
 export type ReviewStatus = "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
 
 export interface ApiContract {
+  AgentDetail: AgentDetail;
   AnalyticsView: AnalyticsView;
   BulkReviewBody: BulkReviewBody;
   BulkReviewResult: BulkReviewResult;
@@ -82,6 +83,7 @@ export interface ApiContract {
   GoldenBody: GoldenBody;
   GoldenSampleBody: GoldenSampleBody;
   GoldenSampleResult: GoldenSampleResult;
+  HealthPage: HealthPage;
   ImagePage: ImagePage;
   ImageView: ImageView;
   IngestParams: IngestParams;
@@ -105,6 +107,284 @@ export interface ApiContract {
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
   VideoPlan: VideoPlan;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AgentDetail".
+ */
+export interface AgentDetail {
+  device_id: string;
+  health: Health;
+  record: AgentRecord | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Health".
+ */
+export interface Health {
+  agent: boolean;
+  reasons: HealthReason[];
+  status: "green" | "amber" | "red";
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "HealthReason".
+ */
+export interface HealthReason {
+  level: "amber" | "red";
+  text: string;
+}
+/**
+ * The latest report of one device, with what the hub saw when it arrived.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AgentRecord".
+ */
+export interface AgentRecord {
+  clock_offset_s: number;
+  id: string;
+  received_at: string;
+  report: AgentReport;
+  seen_ip: string | null;
+}
+/**
+ * One reading of the gate machine. Any reading may be missing; a missing one is never bad.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "AgentReport".
+ */
+export interface AgentReport {
+  agent_version: string;
+  container_restarts_hour: number;
+  container_started_at: string | null;
+  container_state: string | null;
+  cpu_load_pct: number | null;
+  cpu_temp_c: number | null;
+  /**
+   * @maxItems 8
+   */
+  disks:
+    | []
+    | [DiskUse]
+    | [DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse, DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse]
+    | [DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse, DiskUse];
+  /**
+   * @maxItems 8
+   */
+  dns:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  gate_image: string | null;
+  gateway: string | null;
+  gpu_load_pct: number | null;
+  gpu_temp_c: number | null;
+  hardware: string;
+  hostname: string;
+  /**
+   * @maxItems 16
+   */
+  interfaces:
+    | []
+    | [NetworkInterface]
+    | [NetworkInterface, NetworkInterface]
+    | [NetworkInterface, NetworkInterface, NetworkInterface]
+    | [NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface]
+    | [NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface]
+    | [NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface, NetworkInterface]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ]
+    | [
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface,
+        NetworkInterface
+      ];
+  kernel: string;
+  os: string;
+  power_mode: string | null;
+  ram_total_mb: number | null;
+  ram_used_mb: number | null;
+  reboot_required: boolean;
+  rtt_ms: {
+    [k: string]: number | null;
+  };
+  sent_at: string;
+  swap_total_mb: number | null;
+  swap_used_mb: number | null;
+  throttled: boolean | null;
+  update_note: string | null;
+  update_state: string | null;
+  uptime_s: number | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DiskUse".
+ */
+export interface DiskUse {
+  path: string;
+  total_gb: number;
+  used_gb: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "NetworkInterface".
+ */
+export interface NetworkInterface {
+  /**
+   * @maxItems 8
+   */
+  addresses:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  mac: string | null;
+  name: string;
+  up: boolean;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -880,6 +1160,22 @@ export interface GoldenSampleBody {
 export interface GoldenSampleResult {
   added: number;
   golden_total: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "HealthPage".
+ */
+export interface HealthPage {
+  items: DeviceHealth[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "DeviceHealth".
+ */
+export interface DeviceHealth {
+  device_id: string;
+  health: Health;
+  report_at: string | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

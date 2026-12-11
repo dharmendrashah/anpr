@@ -1,6 +1,7 @@
 """The in-memory fakes must satisfy the same contracts as the real adapters."""
 
 from anpr_core.contracts import (
+    check_agent_record_repository,
     check_camera_control_repository,
     check_edge_device_repository,
     check_edge_event_repository,
@@ -11,6 +12,7 @@ from anpr_core.contracts import (
     check_release_repository,
 )
 from anpr_core.fakes import (
+    MemoryAgentRecordRepository,
     MemoryCameraControlRepository,
     MemoryEdgeDeviceRepository,
     MemoryEdgeEventRepository,
@@ -44,6 +46,10 @@ def test_edge_device_repository_fake() -> None:
 
 def test_camera_control_repository_fake() -> None:
     check_camera_control_repository(MemoryCameraControlRepository())
+
+
+def test_agent_record_repository_fake_meets_the_contract() -> None:
+    check_agent_record_repository(MemoryAgentRecordRepository())
 
 
 def test_edge_event_repository_fake() -> None:

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Plus } from "lucide-react";
-import type { DeviceStats, DeviceView } from "../api/types.gen";
+import type { DeviceHealth, DeviceStats, DeviceView } from "../api/types.gen";
+import { DeviceHealthBadge } from "../components/DeviceHealthBadge";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,13 +25,16 @@ export function Fleet() {
   const api = useApi();
   const [devices, setDevices] = useState<DeviceView[] | null>(null);
   const [stats, setStats] = useState<DeviceStats[]>([]);
+  const [health, setHealth] = useState<Map<string, DeviceHealth>>(new Map());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [d, s] = await Promise.all([api.edgeDevices(), api.edgeStats(24)]);
+      // the health column is extra: a gate list without it is still useful
+      const [d, s, h] = await Promise.all([api.edgeDevices(), api.edgeStats(24), api.agentHealth().catch(() => null)]);
       setDevices(d.items);
       setStats(s.devices);
+      setHealth(new Map((h?.items ?? []).map((item) => [item.device_id, item])));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "something went wrong");
@@ -83,6 +87,7 @@ export function Fleet() {
             <TableRow>
               <TableHead>Gate</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Health</TableHead>
               <TableHead className="text-right">Needs a look</TableHead>
               <TableHead className="hidden text-right sm:table-cell">Vehicles, 24 h</TableHead>
               <TableHead className="hidden text-right md:table-cell">Read</TableHead>
@@ -95,20 +100,20 @@ export function Fleet() {
             {devices === null &&
               Array.from({ length: 4 }, (_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={8}>
+                  <TableCell colSpan={9}>
                     <Skeleton className="h-8 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {devices !== null && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
                   No gates yet. Add the first one, then run the installer on the gate machine.
                 </TableCell>
               </TableRow>
             )}
             {rows.map((row) => (
-              <GateRow key={row.device.id} row={row} />
+              <GateRow key={row.device.id} row={row} health={health.get(row.device.id)} />
             ))}
           </TableBody>
         </Table>
@@ -117,7 +122,7 @@ export function Fleet() {
   );
 }
 
-function GateRow({ row }: { row: FleetRow }) {
+function GateRow({ row, health }: { row: FleetRow; health: DeviceHealth | undefined }) {
   const { device, stats, status } = row;
   const needs = stats?.needs_look ?? 0;
   return (
@@ -135,6 +140,18 @@ function GateRow({ row }: { row: FleetRow }) {
             {problem}
           </div>
         ))}
+      </TableCell>
+      <TableCell>
+        {health && row.status !== "disabled" ? (
+          <>
+            <DeviceHealthBadge health={health.health} />
+            {health.health.reasons.slice(0, 2).map((reason) => (
+              <div key={reason.text} className="mt-1 text-xs text-muted-foreground">
+                {reason.text}
+              </div>
+            ))}
+          </>
+        ) : null}
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {needs > 0 ? (

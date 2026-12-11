@@ -6,6 +6,7 @@ from anpr_core.fakes import (
     FakePlateProposer,
     FakeUploadSigner,
     FakeUrlSigner,
+    MemoryAgentRecordRepository,
     MemoryCameraControlRepository,
     MemoryEdgeDeviceRepository,
     MemoryEdgeEventRepository,
@@ -16,6 +17,7 @@ from anpr_core.fakes import (
     MemoryReleaseRepository,
 )
 from anpr_core.jobs import JobRecord
+from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
@@ -42,6 +44,7 @@ class World:
     store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
     releases: MemoryReleaseRepository = field(default_factory=MemoryReleaseRepository)
     controls: MemoryCameraControlRepository = field(default_factory=MemoryCameraControlRepository)
+    agents: MemoryAgentRecordRepository = field(default_factory=MemoryAgentRecordRepository)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
     proposer: FakePlateProposer = field(default_factory=FakePlateProposer)
@@ -87,6 +90,7 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
     store = MemoryObjectStore()
     releases = MemoryReleaseRepository()
     controls = MemoryCameraControlRepository()
+    agents = MemoryAgentRecordRepository()
     proposer = FakePlateProposer()
     edge = EdgeService(
         devices=devices,
@@ -120,6 +124,7 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
         token=token,
         edge=edge,
         releases=release_service,
+        agent=AgentService(devices=devices, agents=agents, clock=lambda: holder["w"].now),
         cameras=CameraService(
             devices=devices,
             controls=controls,
@@ -146,6 +151,7 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
         store=store,
         releases=releases,
         controls=controls,
+        agents=agents,
         proposer=proposer,
     )
     holder["w"] = created

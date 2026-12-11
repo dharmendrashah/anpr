@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from anpr_core.agent import AgentRecord, AgentReport
 from anpr_core.camera_control import CameraControl
 from anpr_core.edge import EdgeDecision, EdgeDevice, EdgeEvent
 from anpr_core.errors import TooManyEvents
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import (
+    AgentRecordRepository,
     CameraControlRepository,
     EdgeDeviceRepository,
     EdgeEventRepository,
@@ -138,6 +140,28 @@ def check_edge_device_repository(repo: EdgeDeviceRepository) -> None:
     updated = repo.get("b-gate")
     assert updated is not None
     assert (updated.last_seen_at, updated.queue_depth) == ("2026-12-09T10:00:00Z", 3)
+    assert len(repo.list()) == 2  # saving again replaces
+
+
+def check_agent_record_repository(repo: AgentRecordRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("gate") is None
+    assert repo.list() == []
+    for device in ("gate-b", "gate-a"):
+        report = AgentReport(agent_version="0.1.0", sent_at="2026-12-11T10:00:00Z")
+        repo.save(
+            AgentRecord(
+                id=device, received_at="2026-12-11T10:00:00Z", clock_offset_s=0.0, report=report
+            )
+        )
+    assert [r.id for r in repo.list()] == ["gate-a", "gate-b"]
+    stored = repo.get("gate-a")
+    assert stored is not None
+    newer = stored.model_copy(update={"seen_ip": "10.0.0.7"})
+    repo.save(newer)
+    again = repo.get("gate-a")
+    assert again is not None
+    assert again.seen_ip == "10.0.0.7"
     assert len(repo.list()) == 2  # saving again replaces
 
 

@@ -40,6 +40,21 @@ describe("Gates table", () => {
     expect(within(rows[0]!).getByText("cam-2: no frames for 40 s")).toBeInTheDocument();
   });
 
+  it("shows each gate's health and its first two reasons", async () => {
+    const health = { status: "amber" as const, agent: true, reasons: [{ level: "amber" as const, text: "disk / is 90% full" }, { level: "amber" as const, text: "a reboot is needed" }, { level: "amber" as const, text: "third" }] };
+    renderAt("/gates", fakeApi({ agentHealth: vi.fn(async () => ({ items: [{ device_id: "gate-01", health, report_at: "2026-12-09T10:00:00Z" }] })) }));
+    await screen.findByText("Needs attention");
+    const row = screen.getAllByRole("row")[1]!;
+    expect(within(row).getByText("disk / is 90% full")).toBeInTheDocument();
+    expect(within(row).queryByText("third")).not.toBeInTheDocument();
+  });
+
+  it("lists the gates even when the health call fails", async () => {
+    renderAt("/gates", fakeApi({ agentHealth: vi.fn(async () => Promise.reject(new Error("no"))) }));
+    expect(await screen.findByText("WB01 in")).toBeInTheDocument();
+    expect(screen.queryByText("Healthy")).not.toBeInTheDocument();
+  });
+
   it("flags a gate that runs an older model release", async () => {
     renderAt("/gates", fakeApi({ edgeDevices: vi.fn(async () => ({ items: [device("gate-01", { up_to_date: false })] })) }));
     expect(await screen.findByText("Behind")).toBeInTheDocument();

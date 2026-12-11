@@ -1,5 +1,378 @@
 {
   "$defs": {
+    "AgentDetail": {
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "device_id",
+        "health",
+        "record"
+      ],
+      "type": "object"
+    },
+    "AgentRecord": {
+      "description": "The latest report of one device, with what the hub saw when it arrived.",
+      "properties": {
+        "clock_offset_s": {
+          "type": "number"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "received_at": {
+          "type": "string"
+        },
+        "report": {
+          "$ref": "#/$defs/AgentReport"
+        },
+        "seen_ip": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "clock_offset_s",
+        "id",
+        "received_at",
+        "report",
+        "seen_ip"
+      ],
+      "type": "object"
+    },
+    "AgentReport": {
+      "description": "One reading of the gate machine. Any reading may be missing; a missing one is never bad.",
+      "properties": {
+        "agent_version": {
+          "maxLength": 32,
+          "type": "string"
+        },
+        "container_restarts_hour": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "container_started_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "container_state": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cpu_load_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cpu_temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "disks": {
+          "items": {
+            "$ref": "#/$defs/DiskUse"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "dns": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "gate_image": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "gateway": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "gpu_load_pct": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "gpu_temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hardware": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "hostname": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "interfaces": {
+          "items": {
+            "$ref": "#/$defs/NetworkInterface"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "kernel": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "os": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "power_mode": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ram_total_mb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ram_used_mb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reboot_required": {
+          "default": false,
+          "type": "boolean"
+        },
+        "rtt_ms": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxProperties": 8,
+          "type": "object"
+        },
+        "sent_at": {
+          "type": "string"
+        },
+        "swap_total_mb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "swap_used_mb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "throttled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "update_note": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "update_state": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "uptime_s": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "agent_version",
+        "container_restarts_hour",
+        "container_started_at",
+        "container_state",
+        "cpu_load_pct",
+        "cpu_temp_c",
+        "disks",
+        "dns",
+        "gate_image",
+        "gateway",
+        "gpu_load_pct",
+        "gpu_temp_c",
+        "hardware",
+        "hostname",
+        "interfaces",
+        "kernel",
+        "os",
+        "power_mode",
+        "ram_total_mb",
+        "ram_used_mb",
+        "reboot_required",
+        "rtt_ms",
+        "sent_at",
+        "swap_total_mb",
+        "swap_used_mb",
+        "throttled",
+        "update_note",
+        "update_state",
+        "uptime_s"
+      ],
+      "type": "object"
+    },
     "AnalyticsBucket": {
       "properties": {
         "confirmed": {
@@ -1075,6 +1448,32 @@
       ],
       "type": "object"
     },
+    "DeviceHealth": {
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "health": {
+          "$ref": "#/$defs/Health"
+        },
+        "report_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "device_id",
+        "health",
+        "report_at"
+      ],
+      "type": "object"
+    },
     "DevicePage": {
       "properties": {
         "items": {
@@ -1479,6 +1878,28 @@
         "up_to_date",
         "update_status",
         "video"
+      ],
+      "type": "object"
+    },
+    "DiskUse": {
+      "properties": {
+        "path": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "total_gb": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "used_gb": {
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "path",
+        "total_gb",
+        "used_gb"
       ],
       "type": "object"
     },
@@ -2429,6 +2850,66 @@
       ],
       "type": "object"
     },
+    "Health": {
+      "properties": {
+        "agent": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/HealthReason"
+          },
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "green",
+            "amber",
+            "red"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "reasons",
+        "status"
+      ],
+      "type": "object"
+    },
+    "HealthPage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DeviceHealth"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "HealthReason": {
+      "properties": {
+        "level": {
+          "enum": [
+            "amber",
+            "red"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "text"
+      ],
+      "type": "object"
+    },
     "ImageCounts": {
       "properties": {
         "audit_pending": {
@@ -3091,6 +3572,43 @@
         "retired"
       ],
       "type": "string"
+    },
+    "NetworkInterface": {
+      "properties": {
+        "addresses": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "mac": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "name": {
+          "maxLength": 32,
+          "type": "string"
+        },
+        "up": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "addresses",
+        "mac",
+        "name",
+        "up"
+      ],
+      "type": "object"
     },
     "NotFrontKind": {
       "description": "What a capture that is not a front shows. A rear or side must never reach the plate steps.",
@@ -4352,6 +4870,9 @@
   },
   "additionalProperties": false,
   "properties": {
+    "AgentDetail": {
+      "$ref": "#/$defs/AgentDetail"
+    },
     "AnalyticsView": {
       "$ref": "#/$defs/AnalyticsView"
     },
@@ -4414,6 +4935,9 @@
     },
     "GoldenSampleResult": {
       "$ref": "#/$defs/GoldenSampleResult"
+    },
+    "HealthPage": {
+      "$ref": "#/$defs/HealthPage"
     },
     "ImagePage": {
       "$ref": "#/$defs/ImagePage"
@@ -4486,6 +5010,8 @@
     }
   },
   "required": [
+    "AgentDetail",
+    "HealthPage",
     "CameraSave",
     "CameraReset",
     "CameraCopy",

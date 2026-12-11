@@ -1,6 +1,6 @@
 # Device agent: self-update, health and remote commands
 
-Status: plan, 11 Dec 2026. Nothing is built. It reuses what exists: the device login, the heartbeat, the work queue the camera control already uses, and the installer.
+Status: plan, 11 Dec 2026. Owner decisions are in section 6. Build status is in section 5. It reuses what exists: the device login, the heartbeat, the work queue the camera control already uses, and the installer.
 
 ## 0. Why, and what stays the same
 
@@ -88,7 +88,7 @@ A hub that is down or an image that cannot be pulled changes nothing.
 
 | Step | What | Done when |
 |---|---|---|
-| A | Hub: device agent report, health rules, Device page (read-only) | health shows from a fake agent; tests for each rule |
+| A | Hub: device agent report, health rules, Device page (read-only) | health shows from a fake agent; tests for each rule. BUILT 11 Dec: `anpr_core/agent.py`, `anpr_hub/agent_api.py` (`POST /api/agent/report`, `GET /api/agent/health`, `GET /api/agent/devices/<id>`), Health column on Gates, Device tab on a gate. Only the latest report is kept; the 5-minute history for trend lines is not built yet. |
 | B | Agent core: host readers, reporter, state file, systemd unit, installer step | a bench machine shows in the hub and survives reboot |
 | C | Update state machine with fakes, then real Docker on the bench; the pass, the fail and the rollback each tested for real by shipping a deliberately broken image tag | all three paths shown on the bench |
 | D | Commands: queue on the hub, typed actions and the read-only list, Console tab | each action tested with fakes; a real run on the bench |
@@ -100,7 +100,9 @@ Tests: fakes for every interface; contract tests that the agent's JSON equals th
 
 Effort, honest guess: A and B 1 to 1.5 days, C 1 day (the part that must not fail), D 1 day, E half a day, F 1 day, with the bench test between each. About 5 days of work, so it runs beside, not before, the pilot on Mon 21. The first gate install should wait until the pilot gate is stable.
 
-## 6. Decisions for the owner
+## 6. Decisions (owner answered 11 Dec)
+
+All four recommendations were accepted: (1) per-gate choice with optional follow stable; (2) command console with levels 1 to 3, and NO real terminal will be built (use Tailscale SSH or Cloudflare Access if one is ever needed); (3) signed commands from step D; (4) keep the saved GitHub token on each gate. The shared hub token risk is accepted for now. The original questions follow.
 
 1. **Update policy.** Recommended: hub publishes a version, the owner chooses per gate (or ticks "follow stable"), and the agent only updates when the gate is quiet. Alternative: every gate follows the newest version without a press. That breaks the "nothing reaches a gate without the owner's yes" rule, so it needs an explicit change.
 2. **Console depth.** Recommended: command console with levels 1 to 3 as above. If you need a true terminal (vim, interactive tools), the sound way is a tunnel product (Tailscale SSH or Cloudflare Access) rather than building one on this hub. It is a separate, small decision.

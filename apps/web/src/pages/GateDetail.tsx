@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DevicePanel } from "../components/DevicePanel";
+import { FigureTable } from "../components/FigureTable";
 import { CaptureList } from "./CaptureList";
 import { formatMs } from "../lib/edge";
 import { MIN_PLATE_PX, percent } from "../lib/captures";
@@ -22,6 +24,7 @@ import { oneOf, useQueryState } from "../lib/urlState";
 const TABS = [
   { path: "captures", label: "Captures" },
   { path: "performance", label: "Performance" },
+  { path: "device", label: "Device" },
   { path: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["path"];
@@ -93,6 +96,7 @@ export function GateDetail() {
 
       {tab === "captures" && <CaptureList fixedDevice={device.id} />}
       {tab === "performance" && <Performance deviceId={device.id} />}
+      {tab === "device" && <DevicePanel deviceId={device.id} />}
       {tab === "settings" && <Settings device={device} onChanged={() => void load()} onSecret={setSecret} />}
     </div>
   );
@@ -196,32 +200,6 @@ function Performance({ deviceId }: { deviceId: string }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function FigureTable({ title, rows, note }: { title: string; rows: [string, string][]; note?: string }) {
-  return (
-    <div className="space-y-2">
-      <div className="overflow-hidden rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{title}</TableHead>
-              <TableHead className="text-right"> </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map(([name, value]) => (
-              <TableRow key={name}>
-                <TableCell>{name}</TableCell>
-                <TableCell className="text-right tabular-nums">{value}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      {note && <p className="text-xs text-muted-foreground">{note}</p>}
     </div>
   );
 }

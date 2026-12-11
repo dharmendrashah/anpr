@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from anpr_core.agent import AgentRecord
 from anpr_core.camera_control import CameraControl
 from anpr_core.capture_filter import captured_within, newest_first
 from anpr_core.edge import EdgeDevice, EdgeEvent, ProposedRead
@@ -95,6 +96,20 @@ class MemoryEdgeDeviceRepository:
 
     def save(self, device: EdgeDevice) -> None:
         self._devices[device.id] = device
+
+
+class MemoryAgentRecordRepository:
+    def __init__(self) -> None:
+        self._records: dict[str, AgentRecord] = {}
+
+    def get(self, device_id: str) -> AgentRecord | None:
+        return self._records.get(device_id)
+
+    def list(self) -> list[AgentRecord]:
+        return sorted(self._records.values(), key=lambda r: r.id)
+
+    def save(self, record: AgentRecord) -> None:
+        self._records[record.id] = record
 
 
 class MemoryCameraControlRepository:

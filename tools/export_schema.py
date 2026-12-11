@@ -21,6 +21,7 @@ from anpr_core.job_params import (
 from anpr_core.models import ModelRecord
 from anpr_core.records import PLATE_PATTERN
 from anpr_core.tasks import HUB_CLASSES
+from anpr_hub.agent_api import AgentDetail, HealthPage
 from anpr_hub.analytics_api import AnalyticsView
 from anpr_hub.api import (
     GoldenBody,
@@ -61,6 +62,8 @@ from pydantic import BaseModel
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.json"
 
 CONTRACT: tuple[type[BaseModel], ...] = (
+    AgentDetail,
+    HealthPage,
     CameraSave,
     CameraReset,
     CameraCopy,
