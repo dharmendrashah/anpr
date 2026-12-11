@@ -171,3 +171,10 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Also pushed: the front scorer (`apps/ml/src/anpr_ml/front_scorer.py`, `tools/score_front.py`) and its rule `front_exam.py`; `seed` and `negative_repeat` for the front training job; bulk not-front with a kind; "Why look" filter; the not-front pool and exam size in the training tally.
 - Nothing was run on a gate or on a GPU. The scorer has only been tested with fakes; its first real run needs the exam chosen (`POST /api/exam/sample`) and two weight files.
 - Edge image tag not pushed: the edge changes since 1.5.0 (plate finder after front, front area in the frame log) wait for the rear fix so gates get one release.
+
+## Fri 11 Dec, afternoon: GitHub Actions blocked
+- From about 07:36 UTC every workflow run is refused: "recent account payments have failed or your spending limit needs to be increased". Main CI, the hub deploy and the `edge-v1.6.0` image build all fail in 3 to 4 seconds. The owner was messaged on WhatsApp.
+- Effect: the hub on Cloud Run stays on the last deploy (`chore: edge 1.6.0`); later commits (`dc7899e` is in it, `2b9ebec` sampler is not, and it needs no hub change) are not deployed. The edge 1.6.0 image is not published. Nothing reaches a gate without a press, so no gate is affected.
+- When billing is fixed: `gh run rerun 48737662959` (the tag build), and check that the deploy runs for `main`.
+- Local checks (`./scripts/check.sh`) still pass and are used before every push.
+- New: `tools/sample_frames.py` (raw frames from gate video).
