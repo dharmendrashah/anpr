@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 
 from anpr_agent.collect import Targets
 from anpr_agent.docker import ContainerInfo
 from anpr_agent.hub import Ack, HubError
 from anpr_agent.report import Report
-from anpr_agent.shell import NOT_RUN, ShellResult
+from anpr_agent.shell import NOT_RUN, Running, ShellResult
 
 
 class FakeShell:
@@ -16,11 +16,32 @@ class FakeShell:
     def __init__(self, answers: dict[str, ShellResult] | None = None) -> None:
         self.answers = answers or {}
         self.calls: list[tuple[str, ...]] = []
+        self.envs: list[Mapping[str, str] | None] = []
 
-    def run(self, args: Sequence[str], timeout: float) -> ShellResult:
+    def run(
+        self, args: Sequence[str], timeout: float, env: Mapping[str, str] | None = None
+    ) -> ShellResult:
         self.calls.append(tuple(args))
+        self.envs.append(env)
         assert timeout > 0
         return self.answers.get(" ".join(args), ShellResult(NOT_RUN, ""))
+
+    def start(self, args: Sequence[str], env: Mapping[str, str] | None = None) -> Running:
+        self.calls.append(tuple(args))
+        self.envs.append(env)
+        return FakeRunning(self.answers.get(" ".join(args), ShellResult(NOT_RUN, "")))
+
+
+class FakeRunning:
+    def __init__(self, result: ShellResult | None) -> None:
+        self.result = result
+        self.killed = False
+
+    def poll(self) -> ShellResult | None:
+        return self.result
+
+    def kill(self) -> None:
+        self.killed = True
 
 
 class FakeHost:

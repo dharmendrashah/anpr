@@ -4,7 +4,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from anpr_agent.cli import main
+from anpr_agent.cli import build_updater, main
+from anpr_agent.config import load_config
 from anpr_core.agent import AgentReport
 
 ROOT = Path(__file__).parents[3]
@@ -28,6 +29,17 @@ def test_print_shows_one_report_the_hub_would_accept_without_sending_anything(
     assert report.agent_version == "0.1.0"
     assert set(report.rtt_ms) == {"hub", "camera-left"}  # nothing listens there: no answer
     assert report.rtt_ms["hub"] is None
+
+
+def test_the_updater_reads_the_image_from_the_env_file_and_keeps_its_state_beside_the_spool(
+    tmp_path: Path,
+) -> None:
+    install = _install(tmp_path)
+    (install / "compose.yml").write_text("image: ${ANPR_IMAGE:?set in .env}\n")
+    (install / ".env").write_text("ANPR_IMAGE=ghcr.io/dharmendrashah/anpr-edge:1.6.0\n")
+    config = load_config(install)
+    assert build_updater(config).status() == ("idle", "")
+    assert config.state_dir == Path("/var/lib/anpr-edge")
 
 
 def test_once_with_an_unreachable_hub_fails_with_a_status_code(tmp_path: Path) -> None:

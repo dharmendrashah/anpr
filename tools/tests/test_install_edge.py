@@ -213,12 +213,16 @@ def test_the_secrets_are_kept_out_of_the_config_and_the_files_are_private(
         assert (box["install"] / name).stat().st_mode & 0o077 == 0, f"{name} is readable by others"
     assert ANSWERS["DEVICE_TOKEN"] not in (box["install"] / "config.json").read_text()
     assert ANSWERS["DEVICE_TOKEN"] not in (box["install"] / "compose.yml").read_text()
+    assert (box["install"] / ".env").stat().st_mode & 0o077 == 0
 
 
 def test_on_a_jetson_the_gpu_image_and_runtime_are_used(box: dict[str, Path]) -> None:
     run(box)
     compose = (box["install"] / "compose.yml").read_text()
-    assert "image: ghcr.io/dharmendrashah/anpr-edge:" + __version__ + "\n" in compose
+    assert "image: ${ANPR_IMAGE:?set in .env}\n" in compose  # the version lives in .env
+    assert (box["install"] / ".env").read_text() == (
+        f"ANPR_IMAGE=ghcr.io/dharmendrashah/anpr-edge:{__version__}\n"
+    )
     assert "runtime: nvidia" in compose
     assert "restart: unless-stopped" in compose
     assert "${VIDEO_GID:-44}" in compose  # left for compose to fill in
@@ -229,8 +233,30 @@ def test_on_an_ordinary_computer_the_cpu_image_is_used_without_the_gpu_runtime(
 ) -> None:
     run(box, FAKE_ARCH="x86_64")
     compose = (box["install"] / "compose.yml").read_text()
-    assert f"anpr-edge:{__version__}-cpu" in compose
+    assert f"anpr-edge:{__version__}-cpu" in (box["install"] / ".env").read_text()
     assert "runtime: nvidia" not in compose
+
+
+def test_running_again_keeps_the_version_the_agent_moved_the_gate_to(box: dict[str, Path]) -> None:
+    """The agent edits .env, so the saved answers are older than what is running."""
+    run(box)
+    env_file = box["install"] / ".env"
+    moved = "ghcr.io/dharmendrashah/anpr-edge:9.9.9"
+    env_file.write_text(f"ANPR_IMAGE={moved}\n")
+    done = run(box)
+    assert done.returncode == 0, done.stderr
+    assert env_file.read_text() == f"ANPR_IMAGE={moved}\n"
+    assert "IMAGE_VERSION=9.9.9" in (box["install"] / "install.answers").read_text()
+
+
+def test_running_again_ignores_an_image_it_does_not_recognise(box: dict[str, Path]) -> None:
+    run(box)
+    (box["install"] / ".env").write_text("ANPR_IMAGE=example.com/other/thing:9.9.9\n")
+    done = run(box)
+    assert done.returncode == 0, done.stderr
+    assert (box["install"] / ".env").read_text() == (
+        f"ANPR_IMAGE=ghcr.io/dharmendrashah/anpr-edge:{__version__}\n"
+    )
 
 
 def test_an_unknown_machine_type_is_refused(box: dict[str, Path]) -> None:

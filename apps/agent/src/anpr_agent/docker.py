@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from anpr_agent.shell import Shell
+from anpr_agent.shell import Running, Shell, ShellResult
 
 DOCKER_TIMEOUT_S = 30.0
+CHECK_TIMEOUT_S = 120.0  # the new image's own configuration check
+UP_TIMEOUT_S = 120.0  # stopping the old container and starting the new one
 NEVER_STARTED = "0001-01-01"  # what Docker writes for a container that has not run
 
 
@@ -24,6 +26,22 @@ class ContainerInfo:
 class Docker(Protocol):
     def gate_container(self) -> ContainerInfo | None:
         """None when Docker did not answer: that says nothing about the gate."""
+        ...
+
+
+class GateDocker(Protocol):
+    """What an update needs from Docker, besides looking at the container."""
+
+    def gate_container(self) -> ContainerInfo | None: ...
+
+    def start_pull(self, image: str) -> Running: ...
+
+    def check(self, image: str) -> ShellResult:
+        """Run the image's own configuration check against this gate's files. Changes nothing."""
+        ...
+
+    def up(self) -> ShellResult:
+        """Start the gate as the compose file now describes it."""
         ...
 
 
@@ -47,6 +65,36 @@ class ComposeDocker:
         if not inspected.ok:
             return None
         return parse_inspect(inspected.out)
+
+    def start_pull(self, image: str) -> Running:
+        return self._shell.start(["docker", "pull", image])
+
+    def check(self, image: str) -> ShellResult:
+        # The variable in the environment wins over the .env file, so this tries the new image
+        # without touching the file the gate is started from.
+        return self._shell.run(
+            [
+                "docker",
+                "compose",
+                "-f",
+                str(self._compose_file),
+                "run",
+                "--rm",
+                "-T",
+                self._service,
+                "--config",
+                "/etc/anpr-edge/config.json",
+                "--check",
+            ],
+            CHECK_TIMEOUT_S,
+            env={"ANPR_IMAGE": image},
+        )
+
+    def up(self) -> ShellResult:
+        return self._shell.run(
+            ["docker", "compose", "-f", str(self._compose_file), "up", "-d", self._service],
+            UP_TIMEOUT_S,
+        )
 
 
 def parse_inspect(text: str) -> ContainerInfo | None:

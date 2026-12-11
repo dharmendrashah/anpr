@@ -18,6 +18,8 @@ from anpr_agent.host import LinuxHost
 from anpr_agent.hub import HttpHub, HubError
 from anpr_agent.loop import Agent
 from anpr_agent.shell import SubprocessShell
+from anpr_agent.update import Updater
+from anpr_agent.update_files import EnvFileImage, JsonStateStore
 
 DEFAULT_INSTALL_DIR = "/opt/anpr-edge"
 log = logging.getLogger("anpr_agent")
@@ -31,6 +33,15 @@ def build_collector(config: AgentConfig) -> Collector:
         ComposeDocker(shell, config.compose_file),
         TcpProber(),
         config.targets,
+    )
+
+
+def build_updater(config: AgentConfig) -> Updater:
+    return Updater(
+        ComposeDocker(SubprocessShell(), config.compose_file),
+        EnvFileImage(config.compose_file.with_name(".env"), config.compose_file),
+        JsonStateStore(config.state_dir / "agent-update.json"),
+        time.monotonic,
     )
 
 
@@ -62,5 +73,5 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         return 0
     log.info("anpr-agent %s reporting to %s", __version__, config.hub_url)
-    Agent(collector, hub, time.sleep).run()
+    Agent(collector, hub, time.sleep, build_updater(config)).run()
     return 0

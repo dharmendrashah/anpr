@@ -6,7 +6,10 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from anpr_agent.hub import HttpHub, HubError
+from anpr_agent.hub import GateSeen as AgentGateSeen
+from anpr_agent.hub import HttpHub, HubError, _ack
+from anpr_agent.hub import UpdateOrder as AgentUpdateOrder
+from anpr_hub.agent_api import AgentAck, GateSeen, UpdateOrder
 
 seen: dict[str, object] = {}
 reply: dict[str, object] = {"status": 200, "body": b'{"ok": true, "poll_seconds": 30}'}
@@ -69,3 +72,39 @@ def test_an_answer_that_is_not_json_is_an_error(base_url: str) -> None:
 def test_nothing_listening_is_an_error_not_a_crash() -> None:
     with pytest.raises(HubError, match="could not reach"):
         HttpHub("http://127.0.0.1:9", "t", timeout=1.0).report({})
+
+
+def test_the_hubs_own_answer_is_read_in_full() -> None:
+    ack = _ack(
+        AgentAck(
+            ok=True,
+            server_time="2026-12-11T10:00:00Z",
+            poll_seconds=30,
+            update=UpdateOrder(target="1.7.0", quiet=True),
+            gate=GateSeen(
+                software_version="1.6.0",
+                last_seen_at="2026-12-11T09:59:50Z",
+                models={"plate": "plate-1", "plate_digits": "d-1"},
+                camera_status={"cam-1": "ok"},
+                queue_depth=2,
+            ),
+        ).model_dump(mode="json")
+    )
+    assert ack.server_time == "2026-12-11T10:00:00Z"
+    assert ack.update == AgentUpdateOrder("1.7.0", True)
+    assert ack.gate == AgentGateSeen(
+        "1.6.0", "2026-12-11T09:59:50Z", ("plate", "plate_digits"), {"cam-1": "ok"}, 2
+    )
+
+
+def test_an_answer_without_an_order_is_no_order() -> None:
+    ack = _ack({"ok": True, "poll_seconds": 30, "server_time": "t", "update": None, "gate": None})
+    assert (ack.update, ack.gate) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "update",
+    [{"target": 7, "quiet": True}, {"target": "1.7.0"}, {"target": "1.7.0", "quiet": "yes"}, "x"],
+)
+def test_an_odd_order_is_no_order_not_a_guess(update: object) -> None:
+    assert _ack({"poll_seconds": 30, "update": update}).update is None

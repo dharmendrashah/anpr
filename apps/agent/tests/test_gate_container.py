@@ -62,3 +62,20 @@ def test_an_unexpected_inspect_answer_is_not_trusted(text: str) -> None:
 def test_a_container_that_never_ran_has_no_start_time() -> None:
     info = parse_inspect(_inspect("created", "0001-01-01T00:00:00Z"))
     assert info == ContainerInfo("created", None, "ghcr.io/x/anpr-edge:1.7.0")
+
+
+def test_pull_check_and_up_are_asked_of_docker_the_way_the_installer_does() -> None:
+    shell = FakeShell(
+        {
+            "docker pull img:1": ShellResult(0, ""),
+            "docker compose -f /opt/anpr-edge/compose.yml run --rm -T edge "
+            "--config /etc/anpr-edge/config.json --check": ShellResult(0, ""),
+            "docker compose -f /opt/anpr-edge/compose.yml up -d edge": ShellResult(0, ""),
+        }
+    )
+    docker = ComposeDocker(shell, COMPOSE)
+    assert docker.start_pull("img:1").poll() == ShellResult(0, "")
+    assert docker.check("img:2").ok
+    assert docker.up().ok
+    # the new image is tried through the environment, which beats the .env file
+    assert shell.envs == [None, {"ANPR_IMAGE": "img:2"}, None]

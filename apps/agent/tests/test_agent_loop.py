@@ -6,7 +6,9 @@ from anpr_agent.collect import Collector, RestartCounter
 from anpr_agent.docker import ContainerInfo
 from anpr_agent.hub import Ack, HubError
 from anpr_agent.loop import Agent
+from anpr_agent.update import IMAGE_REPO
 from anpr_core.agent import AgentReport
+from update_support import World
 
 RUNNING = ContainerInfo("running", "2026-12-10T08:00:00Z", "ghcr.io/x/anpr-edge:1.7.0")
 
@@ -85,3 +87,35 @@ def test_a_odd_poll_time_from_the_hub_is_made_sane(answer: object) -> None:
     from anpr_agent.hub import _poll_seconds
 
     assert 2 <= _poll_seconds({"poll_seconds": answer}) <= 300
+
+
+def test_the_report_carries_the_update_state_and_the_ack_moves_the_update_on() -> None:
+    world = World()
+    hub = FakeHub(world.ack("1.7.0"))
+    updater = world.updater()
+    agent = Agent(_collector(FakeDocker(RUNNING), FakeClock()), hub, lambda _: None, updater)
+    assert agent.step() == 5.0  # the update is busy, so the hub is visited sooner
+    assert hub.sent[0]["update_state"] == "idle"
+    assert world.calls == [f"pull {IMAGE_REPO}:1.7.0"]
+    agent.step()
+    assert hub.sent[1]["update_state"] == "updating"
+    assert "downloading" in str(hub.sent[1]["update_note"])
+
+
+def test_a_hub_that_cannot_be_reached_does_not_move_an_update() -> None:
+    world = World()
+    updater = world.updater()
+    agent = Agent(
+        _collector(FakeDocker(RUNNING), FakeClock()),
+        FakeHub(HubError("down")),
+        lambda _: None,
+        updater,
+    )
+    agent.step()
+    assert world.calls == []
+
+
+def test_an_agent_without_an_updater_reports_no_update_state() -> None:
+    hub = FakeHub(Ack(30))
+    Agent(_collector(FakeDocker(RUNNING), FakeClock()), hub, lambda _: None).step()
+    assert hub.sent[0]["update_state"] is None

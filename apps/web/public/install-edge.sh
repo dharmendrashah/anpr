@@ -41,6 +41,14 @@ CONFIG="$INSTALL_DIR/config.json"
 ENVFILE="$INSTALL_DIR/edge.env"
 PREV_ENV="$INSTALL_DIR/install.answers"
 [ -f "$PREV_ENV" ] && . "$PREV_ENV"
+# The agent may have moved the gate to another version since the answers were saved: the version
+# in .env is the one that is running, so a re-run starts from it and never goes back.
+IMAGE_ENV="$INSTALL_DIR/.env"
+if [ -f "$IMAGE_ENV" ]; then
+  running="$(sed -n "s|^ANPR_IMAGE=$IMAGE_REPO:\([0-9][0-9.]*\)\(-cpu\)\{0,1\}\$|\1|p" "$IMAGE_ENV")"
+  running="${running%%$'\n'*}" # the first match only
+  [ -n "$running" ] && IMAGE_VERSION="$running"
+fi
 
 # ask VAR "question" "default" [secret]: sets VAR. A value already in the environment wins in
 # non-interactive mode; in interactive mode it is offered as the default.
@@ -209,11 +217,14 @@ if [ -z "$TAG_SUFFIX" ]; then
 else
   RUNTIME_LINES='    user: "999:994"'
 fi
+# The image is named in .env, not in compose.yml, so the agent can change the version by editing
+# that one line.
+printf 'ANPR_IMAGE=%s\n' "$IMAGE" >"$IMAGE_ENV"
 cat >"$INSTALL_DIR/compose.yml" <<YML
 name: anpr-edge
 services:
   edge:
-    image: $IMAGE
+    image: \${ANPR_IMAGE:?set in .env}
 $RUNTIME_LINES
     restart: unless-stopped
     stop_grace_period: 30s

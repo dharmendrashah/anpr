@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 
 from anpr_agent.collect import Collector
 from anpr_agent.hub import DEFAULT_POLL_S, Hub, HubError
+from anpr_agent.report import Report
+from anpr_agent.update import Updater
 
 MAX_BACKOFF_S = 300
 log = logging.getLogger("anpr_agent")
@@ -18,16 +21,18 @@ class Agent:
         collector: Collector,
         hub: Hub,
         sleep: Callable[[float], None],
+        updater: Updater | None = None,
     ) -> None:
         self._collector = collector
         self._hub = hub
         self._sleep = sleep
+        self._updater = updater
         self._failures = 0
 
     def step(self) -> float:
         """Send one report; return how many seconds to wait before the next."""
         try:
-            ack = self._hub.report(self._collector.collect().to_json())
+            ack = self._hub.report(self._report().to_json())
         except HubError as problem:
             self._failures += 1
             wait = float(min(MAX_BACKOFF_S, DEFAULT_POLL_S * 2 ** (self._failures - 1)))
@@ -41,7 +46,19 @@ class Agent:
         if self._failures:
             log.info("the hub answers again after %d failed reports", self._failures)
         self._failures = 0
-        return float(ack.poll_seconds)
+        wait = float(ack.poll_seconds)
+        if self._updater is None:
+            return wait
+        self._updater.advance(ack)
+        hint = self._updater.wait_hint()
+        return wait if hint is None else min(wait, hint)
+
+    def _report(self) -> Report:
+        report = self._collector.collect()
+        if self._updater is None:
+            return report
+        state, note = self._updater.status()
+        return replace(report, update_state=state, update_note=note or None)
 
     def run(self, stop: Callable[[], bool] = lambda: False) -> None:
         while not stop():
