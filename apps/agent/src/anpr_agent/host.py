@@ -78,7 +78,9 @@ class LinuxHost:
     def _file(self, relative: str) -> str | None:
         try:
             return (self._root / relative).read_text(errors="replace")
-        except OSError:
+        except (OSError, TypeError):
+            # Python 3.10 raises TypeError, not OSError, when a sysfs file read gives no data
+            # (seen on a Jetson thermal zone), so a file like that counts as unreadable.
             return None
 
     def _exists(self, relative: str) -> bool:

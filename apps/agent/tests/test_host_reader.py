@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
+import pytest
 from agent_support import FakeShell
 from anpr_agent.host import LinuxHost
 from anpr_agent.shell import ShellResult
@@ -192,3 +194,22 @@ def test_a_pc_without_a_device_tree_names_itself_from_dmi(tmp_path: Path) -> Non
     _write(tmp_path, "sys/class/thermal/thermal_zone0/temp", "61000\n")
     report = _host(tmp_path, FakeShell()).read()
     assert (report.hardware, report.cpu_temp_c) == ("OptiPlex 7090", 61.0)
+
+
+def test_a_sysfs_file_that_fails_the_way_a_jetson_thermal_zone_does_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression L56: Python 3.10 raised TypeError on one thermal zone and the agent died."""
+    _jetson(tmp_path)
+    broken = tmp_path / "sys/class/thermal/thermal_zone0/temp"
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == broken:
+            raise TypeError("can't concat NoneType to bytes")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    report = _host(tmp_path, _shell()).read()
+    assert (report.cpu_temp_c, report.gpu_temp_c) == (None, 49.0)
+    assert report.hardware  # the rest of the machine is still read
