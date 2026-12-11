@@ -2811,6 +2811,76 @@
       ],
       "type": "object"
     },
+    "GateUpdate": {
+      "properties": {
+        "device_id": {
+          "type": "string"
+        },
+        "effective": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "follow_stable": {
+          "type": "boolean"
+        },
+        "running": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "update_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "update_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "device_id",
+        "effective",
+        "follow_stable",
+        "running",
+        "target",
+        "update_note",
+        "update_state"
+      ],
+      "type": "object"
+    },
     "GoldenBody": {
       "additionalProperties": false,
       "properties": {
@@ -4247,6 +4317,91 @@
       ],
       "type": "object"
     },
+    "SoftwareCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "default": "",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "type": "object"
+    },
+    "SoftwareVersion": {
+      "description": "A gate software version the owner has listed as available to install.",
+      "properties": {
+        "note": {
+          "default": "",
+          "maxLength": 300,
+          "type": "string"
+        },
+        "published_at": {
+          "type": "string"
+        },
+        "stable_since": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "version": {
+          "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "note",
+        "published_at",
+        "stable_since",
+        "version"
+      ],
+      "type": "object"
+    },
+    "SoftwareView": {
+      "properties": {
+        "gates": {
+          "items": {
+            "$ref": "#/$defs/GateUpdate"
+          },
+          "type": "array"
+        },
+        "stable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "versions": {
+          "items": {
+            "$ref": "#/$defs/SoftwareVersion"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "gates",
+        "stable",
+        "versions"
+      ],
+      "type": "object"
+    },
     "Stats": {
       "properties": {
         "champions": {
@@ -4543,6 +4698,28 @@
         "front_negatives_needed",
         "waiting"
       ],
+      "type": "object"
+    },
+    "UpdateTargetBody": {
+      "additionalProperties": false,
+      "properties": {
+        "follow_stable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
       "type": "object"
     },
     "VehicleCounts": {
@@ -4990,6 +5167,12 @@
     "ReviewBody": {
       "$ref": "#/$defs/ReviewBody"
     },
+    "SoftwareCreate": {
+      "$ref": "#/$defs/SoftwareCreate"
+    },
+    "SoftwareView": {
+      "$ref": "#/$defs/SoftwareView"
+    },
     "Stats": {
       "$ref": "#/$defs/Stats"
     },
@@ -5004,6 +5187,9 @@
     },
     "TrainingTally": {
       "$ref": "#/$defs/TrainingTally"
+    },
+    "UpdateTargetBody": {
+      "$ref": "#/$defs/UpdateTargetBody"
     },
     "VideoPlan": {
       "$ref": "#/$defs/VideoPlan"
@@ -5055,7 +5241,10 @@
     "CaptureReviewBody",
     "ReleaseCreate",
     "ReleasePage",
-    "ReleaseView"
+    "ReleaseView",
+    "SoftwareView",
+    "SoftwareCreate",
+    "UpdateTargetBody"
   ],
   "title": "ApiContract",
   "type": "object",

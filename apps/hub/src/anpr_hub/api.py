@@ -37,6 +37,7 @@ from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.software_api import SoftwareService
 from anpr_hub.video_api import VideoService
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, model_validator
 
@@ -217,6 +218,7 @@ class HubDeps:
     video: VideoService | None = None
     cameras: CameraService | None = None
     agent: AgentService | None = None
+    software: SoftwareService | None = None
 
 
 Handler = Callable[..., Response]
@@ -267,6 +269,8 @@ class Hub:
             if deps.edge is None:
                 raise ValueError("the agent logs in as a device, so the edge service is needed")
             self._routes += deps.agent.routes()
+        if deps.software is not None:
+            self._routes += deps.software.routes()
 
     def handle(self, request: Request) -> Response:
         try:

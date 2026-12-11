@@ -14,6 +14,7 @@ from anpr_core.models import ModelRecord
 from anpr_core.ports import ProposalError
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import Release, version_key
+from anpr_core.software import SoftwareVersion, UpdateTarget
 
 
 class MemoryObjectStore:
@@ -110,6 +111,34 @@ class MemoryAgentRecordRepository:
 
     def save(self, record: AgentRecord) -> None:
         self._records[record.id] = record
+
+
+class MemorySoftwareVersionRepository:
+    def __init__(self) -> None:
+        self._versions: dict[str, SoftwareVersion] = {}
+
+    def get(self, version: str) -> SoftwareVersion | None:
+        return self._versions.get(version)
+
+    def list(self) -> list[SoftwareVersion]:
+        return sorted(self._versions.values(), key=lambda v: version_key(v.version))
+
+    def save(self, version: SoftwareVersion) -> None:
+        self._versions[version.version] = version
+
+
+class MemoryUpdateTargetRepository:
+    def __init__(self) -> None:
+        self._targets: dict[str, UpdateTarget] = {}
+
+    def get(self, device_id: str) -> UpdateTarget | None:
+        return self._targets.get(device_id)
+
+    def list(self) -> list[UpdateTarget]:
+        return sorted(self._targets.values(), key=lambda t: t.id)
+
+    def save(self, target: UpdateTarget) -> None:
+        self._targets[target.id] = target
 
 
 class MemoryCameraControlRepository:

@@ -15,6 +15,8 @@ from anpr_gcp.firestore import (
     FirestoreModelRepository,
     FirestoreRecordRepository,
     FirestoreReleaseRepository,
+    FirestoreSoftwareVersionRepository,
+    FirestoreUpdateTargetRepository,
 )
 from anpr_gcp.gcs import GcsObjectStore
 from anpr_gcp.signing import GcsUrlSigner
@@ -69,6 +71,22 @@ def create_agent_record_repository(
     firestore = importlib.import_module("google.cloud.firestore")
     client = firestore.Client(project=project, database=database, credentials=credentials)
     return FirestoreAgentRecordRepository(client, _field_filter())
+
+
+def create_software_version_repository(
+    project: str, database: str, credentials: object | None = None
+) -> FirestoreSoftwareVersionRepository:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    return FirestoreSoftwareVersionRepository(client, _field_filter())
+
+
+def create_update_target_repository(
+    project: str, database: str, credentials: object | None = None
+) -> FirestoreUpdateTargetRepository:
+    firestore = importlib.import_module("google.cloud.firestore")
+    client = firestore.Client(project=project, database=database, credentials=credentials)
+    return FirestoreUpdateTargetRepository(client, _field_filter())
 
 
 def create_camera_control_repository(

@@ -15,6 +15,8 @@ from anpr_core.fakes import (
     MemoryObjectStore,
     MemoryRecordRepository,
     MemoryReleaseRepository,
+    MemorySoftwareVersionRepository,
+    MemoryUpdateTargetRepository,
 )
 from anpr_core.jobs import JobRecord
 from anpr_hub.agent_api import AgentService
@@ -23,6 +25,7 @@ from anpr_hub.camera_api import CameraService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.software_api import SoftwareService
 from anpr_hub.video_api import VideoService
 
 TOKEN = "t" * 24
@@ -45,6 +48,10 @@ class World:
     releases: MemoryReleaseRepository = field(default_factory=MemoryReleaseRepository)
     controls: MemoryCameraControlRepository = field(default_factory=MemoryCameraControlRepository)
     agents: MemoryAgentRecordRepository = field(default_factory=MemoryAgentRecordRepository)
+    versions: MemorySoftwareVersionRepository = field(
+        default_factory=MemorySoftwareVersionRepository
+    )
+    targets: MemoryUpdateTargetRepository = field(default_factory=MemoryUpdateTargetRepository)
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
     proposer: FakePlateProposer = field(default_factory=FakePlateProposer)
@@ -91,6 +98,8 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
     releases = MemoryReleaseRepository()
     controls = MemoryCameraControlRepository()
     agents = MemoryAgentRecordRepository()
+    versions = MemorySoftwareVersionRepository()
+    targets = MemoryUpdateTargetRepository()
     proposer = FakePlateProposer()
     edge = EdgeService(
         devices=devices,
@@ -124,7 +133,21 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
         token=token,
         edge=edge,
         releases=release_service,
-        agent=AgentService(devices=devices, agents=agents, clock=lambda: holder["w"].now),
+        agent=AgentService(
+            devices=devices,
+            agents=agents,
+            clock=lambda: holder["w"].now,
+            events=events,
+            versions=versions,
+            targets=targets,
+        ),
+        software=SoftwareService(
+            devices=devices,
+            versions=versions,
+            targets=targets,
+            agents=agents,
+            clock=lambda: holder["w"].now,
+        ),
         cameras=CameraService(
             devices=devices,
             controls=controls,
@@ -152,6 +175,8 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
         releases=releases,
         controls=controls,
         agents=agents,
+        versions=versions,
+        targets=targets,
         proposer=proposer,
     )
     holder["w"] = created

@@ -101,11 +101,14 @@ export interface ApiContract {
   ReleasePage: ReleasePage;
   ReleaseView: ReleaseView;
   ReviewBody: ReviewBody;
+  SoftwareCreate: SoftwareCreate;
+  SoftwareView: SoftwareView;
   Stats: Stats;
   TidyParams: TidyParams;
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
+  UpdateTargetBody: UpdateTargetBody;
   VideoPlan: VideoPlan;
 }
 /**
@@ -1490,6 +1493,48 @@ export interface AnnotationIn {
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "SoftwareCreate".
+ */
+export interface SoftwareCreate {
+  note?: string;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "SoftwareView".
+ */
+export interface SoftwareView {
+  gates: GateUpdate[];
+  stable: string | null;
+  versions: SoftwareVersion[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "GateUpdate".
+ */
+export interface GateUpdate {
+  device_id: string;
+  effective: string | null;
+  follow_stable: boolean;
+  running: string | null;
+  target: string | null;
+  update_note: string | null;
+  update_state: string | null;
+}
+/**
+ * A gate software version the owner has listed as available to install.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "SoftwareVersion".
+ */
+export interface SoftwareVersion {
+  note: string;
+  published_at: string;
+  stable_since: string | null;
+  version: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "Stats".
  */
 export interface Stats {
@@ -1569,6 +1614,14 @@ export interface TrainingTally {
   front_negatives: number;
   front_negatives_needed: number;
   waiting: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "UpdateTargetBody".
+ */
+export interface UpdateTargetBody {
+  follow_stable?: boolean;
+  target?: string | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

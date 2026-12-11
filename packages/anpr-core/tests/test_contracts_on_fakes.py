@@ -10,6 +10,8 @@ from anpr_core.contracts import (
     check_object_store,
     check_record_repository,
     check_release_repository,
+    check_software_version_repository,
+    check_update_target_repository,
 )
 from anpr_core.fakes import (
     MemoryAgentRecordRepository,
@@ -21,6 +23,8 @@ from anpr_core.fakes import (
     MemoryObjectStore,
     MemoryRecordRepository,
     MemoryReleaseRepository,
+    MemorySoftwareVersionRepository,
+    MemoryUpdateTargetRepository,
 )
 
 
@@ -58,3 +62,11 @@ def test_edge_event_repository_fake() -> None:
 
 def test_release_repository_fake() -> None:
     check_release_repository(MemoryReleaseRepository())
+
+
+def test_software_version_repository_fake() -> None:
+    check_software_version_repository(MemorySoftwareVersionRepository())
+
+
+def test_update_target_repository_fake() -> None:
+    check_update_target_repository(MemoryUpdateTargetRepository())

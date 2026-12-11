@@ -32,7 +32,9 @@ def test_a_report_is_stored_and_the_agent_is_told_when_to_call_again(world: Worl
     token = _gate(world)
     reply = world.call("POST", "/api/agent/report", REPORT, token=token)
     assert reply.status == 200
-    assert reply.body == {"ok": True, "server_time": NOW, "poll_seconds": 30}
+    body: Any = reply.body
+    assert (body["ok"], body["server_time"], body["poll_seconds"]) == (True, NOW, 30)
+    assert body["update"] is None
     detail: Any = world.call("GET", "/api/agent/devices/gate-01").body
     assert detail["record"]["report"]["hostname"] == "jetson-wb1"
     assert detail["record"]["clock_offset_s"] == 0.0

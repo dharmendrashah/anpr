@@ -15,6 +15,7 @@ from anpr_core.jobs import JobRecord
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import Release, version_key
+from anpr_core.software import SoftwareVersion, UpdateTarget
 from pydantic import BaseModel
 
 TIMEOUT_SECONDS = 60.0
@@ -216,6 +217,44 @@ class FirestoreAgentRecordRepository:
 
     def save(self, record: AgentRecord) -> None:
         self._docs.save(record.id, record)
+
+
+class FirestoreSoftwareVersionRepository:
+    def __init__(
+        self,
+        client: FirestoreClient,
+        field_filter: FieldFilterFactory,
+        name: str = "software_versions",
+    ) -> None:
+        self._docs = _Documents(client, name, SoftwareVersion, field_filter)
+
+    def get(self, version: str) -> SoftwareVersion | None:
+        return self._docs.get(version)
+
+    def list(self) -> list[SoftwareVersion]:
+        return sorted(self._docs.stream(), key=lambda v: version_key(v.version))
+
+    def save(self, version: SoftwareVersion) -> None:
+        self._docs.save(version.version, version)
+
+
+class FirestoreUpdateTargetRepository:
+    def __init__(
+        self,
+        client: FirestoreClient,
+        field_filter: FieldFilterFactory,
+        name: str = "update_targets",
+    ) -> None:
+        self._docs = _Documents(client, name, UpdateTarget, field_filter)
+
+    def get(self, device_id: str) -> UpdateTarget | None:
+        return self._docs.get(device_id)
+
+    def list(self) -> list[UpdateTarget]:
+        return sorted(self._docs.stream(), key=lambda target: target.id)
+
+    def save(self, target: UpdateTarget) -> None:
+        self._docs.save(target.id, target)
 
 
 class FirestoreCameraControlRepository:

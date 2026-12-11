@@ -56,6 +56,7 @@ from anpr_hub.edge_api import (
     TrainingTally,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
+from anpr_hub.software_api import SoftwareCreate, SoftwareView, UpdateTargetBody
 from anpr_hub.video_api import VideoPlan
 from pydantic import BaseModel
 
@@ -108,6 +109,9 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     ReleaseCreate,
     ReleasePage,
     ReleaseView,
+    SoftwareView,
+    SoftwareCreate,
+    UpdateTargetBody,
 )
 
 
@@ -128,6 +132,8 @@ REQUESTS = {
     CaptureReviewBody,
     BulkReviewBody,
     ReleaseCreate,
+    SoftwareCreate,
+    UpdateTargetBody,
 }
 
 

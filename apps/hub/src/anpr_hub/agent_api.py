@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta, timezone
 
 from anpr_core.agent import (
     POLL_SECONDS,
@@ -18,8 +19,15 @@ from anpr_core.agent import (
     assess,
     clock_offset,
 )
-from anpr_core.edge import EdgeDevice
-from anpr_core.ports import AgentRecordRepository, EdgeDeviceRepository
+from anpr_core.edge import EdgeDevice, parse_time
+from anpr_core.ports import (
+    AgentRecordRepository,
+    EdgeDeviceRepository,
+    EdgeEventRepository,
+    SoftwareVersionRepository,
+    UpdateTargetRepository,
+)
+from anpr_core.software import effective_target, stable_of
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel
 
@@ -28,10 +36,32 @@ _Route = tuple[str, re.Pattern[str], Callable[..., Response], str]
 MAX_CLOCK_SKEW_S = 24 * 3600  # a clock further off than this is a broken reading, not a report
 
 
+QUIET_FOR = timedelta(minutes=5)  # a gate with no vehicle for this long may be updated
+
+
+class UpdateOrder(BaseModel):
+    """The version this gate is asked to run, and whether now is a good moment to switch."""
+
+    target: str
+    quiet: bool  # no vehicle pass was seen from this gate in the last few minutes
+
+
+class GateSeen(BaseModel):
+    """What the gate software itself last told the hub. The agent checks an update against it."""
+
+    software_version: str | None
+    last_seen_at: str | None
+    models: dict[str, str]
+    camera_status: dict[str, str]
+    queue_depth: int | None
+
+
 class AgentAck(BaseModel):
     ok: bool
     server_time: str
     poll_seconds: int  # how soon the agent should report again
+    update: UpdateOrder | None = None
+    gate: GateSeen | None = None
 
 
 class DeviceHealth(BaseModel):
@@ -55,6 +85,9 @@ class AgentService:
     devices: EdgeDeviceRepository
     agents: AgentRecordRepository
     clock: Callable[[], str]
+    events: EdgeEventRepository
+    versions: SoftwareVersionRepository
+    targets: UpdateTargetRepository
 
     def routes(self) -> list[_Route]:
         device_id = r"(?P<device_id>[A-Za-z0-9_-]{1,64})"
@@ -79,9 +112,28 @@ class AgentService:
                 report=report,
             )
         )
-        return Response(
-            200, AgentAck(ok=True, server_time=now, poll_seconds=POLL_SECONDS).model_dump()
+        ack = AgentAck(
+            ok=True,
+            server_time=now,
+            poll_seconds=POLL_SECONDS,
+            update=self._order(device, now),
+            gate=GateSeen(
+                software_version=device.software_version,
+                last_seen_at=device.last_seen_at,
+                models=device.models,
+                camera_status=device.camera_status,
+                queue_depth=device.queue_depth,
+            ),
         )
+        return Response(200, ack.model_dump())
+
+    def _order(self, device: EdgeDevice, now: str) -> UpdateOrder | None:
+        target = effective_target(self.targets.get(device.id), stable_of(self.versions.list()))
+        if target is None:
+            return None
+        since = (parse_time(now) - QUIET_FOR).astimezone(timezone.utc)
+        recent = self.events.list_since(since.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return UpdateOrder(target=target, quiet=all(e.device_id != device.id for e in recent))
 
     def _health(self, request: Request) -> Response:
         now = self.clock()

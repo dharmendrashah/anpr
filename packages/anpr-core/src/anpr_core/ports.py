@@ -13,6 +13,7 @@ from anpr_core.labels import Annotation
 from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import Release
+from anpr_core.software import SoftwareVersion, UpdateTarget
 
 
 class DetectionError(RuntimeError):
@@ -93,6 +94,24 @@ class AgentRecordRepository(Protocol):
     def list(self) -> list[AgentRecord]: ...
 
     def save(self, record: AgentRecord) -> None: ...
+
+
+class SoftwareVersionRepository(Protocol):
+    def get(self, version: str) -> SoftwareVersion | None: ...
+
+    def list(self) -> list[SoftwareVersion]: ...
+
+    def save(self, version: SoftwareVersion) -> None: ...
+
+
+class UpdateTargetRepository(Protocol):
+    """What each gate is asked to run. Kept apart from the device, whose heartbeat rewrites it."""
+
+    def get(self, device_id: str) -> UpdateTarget | None: ...
+
+    def list(self) -> list[UpdateTarget]: ...
+
+    def save(self, target: UpdateTarget) -> None: ...
 
 
 class CameraControlRepository(Protocol):

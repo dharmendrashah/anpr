@@ -8,6 +8,8 @@ from anpr_core.contracts import (
     check_model_repository,
     check_record_repository,
     check_release_repository,
+    check_software_version_repository,
+    check_update_target_repository,
 )
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_gcp.firestore import (
@@ -20,6 +22,8 @@ from anpr_gcp.firestore import (
     FirestoreModelRepository,
     FirestoreRecordRepository,
     FirestoreReleaseRepository,
+    FirestoreSoftwareVersionRepository,
+    FirestoreUpdateTargetRepository,
 )
 from fakes import FakeFirestoreClient, tuple_filter
 
@@ -107,3 +111,15 @@ def test_edge_records_live_in_their_own_collections_without_secrets_in_clear() -
     stored = client.data["edge_devices"]["a-gate"]
     assert stored["token_hash"] == "hash-a"
     assert "token" not in stored  # only the hash is ever written
+
+
+def test_software_version_repository_meets_the_contract() -> None:
+    check_software_version_repository(
+        FirestoreSoftwareVersionRepository(FakeFirestoreClient(), tuple_filter)
+    )
+
+
+def test_update_target_repository_meets_the_contract() -> None:
+    check_update_target_repository(
+        FirestoreUpdateTargetRepository(FakeFirestoreClient(), tuple_filter)
+    )

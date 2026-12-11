@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 import type { Api } from "./api/client";
-import type { AgentDetail, AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, VehicleCounts } from "./api/types.gen";
+import type { AgentDetail, AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, SoftwareView, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
 import { ROUTES } from "./routes";
 
@@ -52,6 +52,16 @@ export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDeta
   ...capture(id), previous_id: null, next_id: "evt-2", position: 1, of: 3, ...over,
 });
 
+export const softwareView = (over: Partial<SoftwareView> = {}): SoftwareView => ({
+  stable: "1.6.0",
+  versions: [
+    { version: "1.6.0", note: "last good", published_at: "2026-12-09T09:00:00Z", stable_since: "2026-12-09T09:30:00Z" },
+    { version: "1.7.0", note: "veto only", published_at: "2026-12-10T09:00:00Z", stable_since: null },
+  ],
+  gates: [{ device_id: "gate-01", running: "1.6.0", target: null, follow_stable: false, effective: null, update_state: "idle", update_note: null }],
+  ...over,
+});
+
 /** Counts that add up: `seen` and `read` are worked out from the parts. */
 export const counts = (over: Partial<VehicleCounts> = {}): VehicleCounts => {
   const parts = { confirmed: 0, not_found: 0, rejected: 0, error: 0, unasked: 0, held: 0, no_plate: 0, ...over };
@@ -79,6 +89,7 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     edgeDevices: vi.fn(async () => ({ items: [device()] })),
     agentHealth: vi.fn(async () => ({ items: [] })),
     agentDevice: vi.fn(async () => agentDetail()),
+    software: vi.fn(async () => softwareView()),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeAnalytics: vi.fn(async () => analytics()),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),

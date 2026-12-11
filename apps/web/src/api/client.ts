@@ -40,7 +40,10 @@ import type {
   ReleasePage,
   ReleaseView,
   ReviewBody,
+  SoftwareCreate,
+  SoftwareView,
   Stats,
+  UpdateTargetBody,
 } from "./types.gen";
 
 export class ApiError extends Error {
@@ -134,6 +137,10 @@ export interface Api {
   copyToCamera(device: string, camera: string, body: CameraCopy): Promise<CameraDetail>;
   saveSchedule(device: string, camera: string, body: CameraSchedule): Promise<CameraDetail>;
   askForPicture(device: string, camera: string): Promise<CameraDetail>;
+  software(): Promise<SoftwareView>;
+  publishSoftware(body: SoftwareCreate): Promise<SoftwareView>;
+  markSoftwareStable(version: string): Promise<SoftwareView>;
+  setUpdateTarget(device: string, body: UpdateTargetBody): Promise<SoftwareView>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
@@ -228,6 +235,10 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     copyToCamera: (device, camera, body) => call("POST", `${cameraPath(device, camera)}/copy`, body),
     saveSchedule: (device, camera, body) => call("PUT", `${cameraPath(device, camera).replace(/\/settings$/, "")}/schedule`, body),
     askForPicture: (device, camera) => call("POST", `${cameraPath(device, camera).replace(/\/settings$/, "")}/snapshot`),
+    software: () => call("GET", "/api/software"),
+    publishSoftware: (body) => call("POST", "/api/software", body),
+    markSoftwareStable: (version) => call("POST", `/api/software/${encodeURIComponent(version)}/stable`),
+    setUpdateTarget: (device, body) => call("PUT", `/api/software/devices/${encodeURIComponent(device)}`, body),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),

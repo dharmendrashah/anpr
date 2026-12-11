@@ -24,9 +24,12 @@ from anpr_core.ports import (
     ObjectStore,
     RecordRepository,
     ReleaseRepository,
+    SoftwareVersionRepository,
+    UpdateTargetRepository,
 )
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import BUNDLE_TASKS, Release, ReleasedModel, ReleaseStatus
+from anpr_core.software import SoftwareVersion, UpdateTarget
 
 
 def check_object_store(store: ObjectStore, prefix: str) -> None:
@@ -162,6 +165,38 @@ def check_agent_record_repository(repo: AgentRecordRepository) -> None:
     again = repo.get("gate-a")
     assert again is not None
     assert again.seen_ip == "10.0.0.7"
+    assert len(repo.list()) == 2  # saving again replaces
+
+
+def check_software_version_repository(repo: SoftwareVersionRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("1.7.0") is None
+    assert repo.list() == []
+    for version in ("1.10.0", "1.7.0", "1.9.2"):
+        repo.save(SoftwareVersion(version=version, published_at="2026-12-11T10:00:00Z"))
+    assert [v.version for v in repo.list()] == ["1.7.0", "1.9.2", "1.10.0"]  # by number, not text
+    stored = repo.get("1.7.0")
+    assert stored is not None
+    repo.save(stored.model_copy(update={"stable_since": "2026-12-12T10:00:00Z"}))
+    again = repo.get("1.7.0")
+    assert again is not None
+    assert again.stable_since == "2026-12-12T10:00:00Z"
+    assert len(repo.list()) == 3  # saving again replaces
+
+
+def check_update_target_repository(repo: UpdateTargetRepository) -> None:
+    """The repository must start empty."""
+    assert repo.get("gate-a") is None
+    assert repo.list() == []
+    for device in ("gate-b", "gate-a"):
+        repo.save(UpdateTarget(id=device, target="1.7.0", updated_at="2026-12-11T10:00:00Z"))
+    assert [t.id for t in repo.list()] == ["gate-a", "gate-b"]
+    stored = repo.get("gate-a")
+    assert stored is not None
+    repo.save(stored.model_copy(update={"target": None, "follow_stable": True}))
+    again = repo.get("gate-a")
+    assert again is not None
+    assert (again.target, again.follow_stable) == (None, True)
     assert len(repo.list()) == 2  # saving again replaces
 
 
