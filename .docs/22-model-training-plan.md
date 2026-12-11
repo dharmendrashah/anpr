@@ -1,6 +1,64 @@
-# 22. Model training plan for every ANPR use case (revision 2, after four judges)
+# 22. Model training plan for every ANPR use case (revision 3, after six judges)
 
 Status: written 11 Dec 2026, revised the same day after four reviews (a detector trainer, an OCR trainer, an evaluation lead, a delivery engineer). The owner wants the system working by Monday 14 Dec. Nothing here is built yet. Anything not finished by Monday is listed as not done, not claimed.
+
+## Revision 3: what six judges scored and what changed (11 Dec)
+
+Revision 2 scored 5.0 out of 10 (detector trainer 5.5, OCR trainer 6, evaluation lead 5, code checker 5.5, delivery engineer 4, daily users 4). Weakest steps: scorecard 2, reader gate 3, held and unreadable stratum 3, motion rule 3, `rear_side` class 3.5, reader as a whole 4, blind audit 4.5, schedule 4.3. Strongest: principles 6.6, form and category fields 7, S0 6.3.
+
+### Corrections to facts in revision 2
+
+- **Plate detection runs on every frame, before the front check** (`pipeline.py`). Decision 4 ("nothing else runs") is false as built. A rear stays out of reading and the backend only because no event is sent. Fix: run the plate detector only after a front is kept, with a test that a pass with no front never calls the reader or the backend. Until then Monday's protection is the weakest one and the release note says so.
+- **Silver (backend-confirmed digits) is not safe for the hub reader.** The hub trains a joint digits-and-letters CRNN, so digit-only labels teach it that the letter zone is blank. Silver is out of every reader training run until the 100-plate check passes and a digits-only head exists.
+- **The hub CRNN read 0 of 37 golden plates from scratch.** The 80% `plate_digits` candidate came from the laptop script `experiments/ocr_finetune`, not a hub job. The champion baseline is 71%, not 80%. The reader stays unchanged on Monday. After Monday: turn that script into a hub job so it can be repeated.
+- **The weak tier does not match its description.** The code has no "old reader 90% sure" filter and no per-plate cap, accepts 3 to 6 digits (Omani plates go to 7), lets one photo sit in both weak and silver tiers, and does not exclude exam plates. All of this is fixed in the reader work, with tests.
+- **A background-only retrain cannot be promoted today.** `decide` needs a gain in mAP on a golden set of fronts, and a release accepts only a champion. Fix: the scorer feeds a pilot release that does not change champion status. A person presses release. The registry is not touched until the pilot is judged.
+- **The release pin needs more than a field.** `_offer` ignores the device, `_current_version` has no device argument, and the fleet's current release is the newest version for every gate, so other gates must skip a pinned release.
+- **Far fronts and rears still feed training wrongly.** Far fronts train as positives, and rears (empty annotations) train the plate finder as "no plate" even when a plate is visible. Fix in the data export: skip not-fronts for the plate task.
+- **Naming:** the function is `choose_golden`. A rear's `x<id>` group token only applies when no digits were read.
+
+### Corrected statistics
+
+| Claim | Corrected |
+| --- | --- |
+| Audit rate | At about 24 accepted reads a day, a 10% audit gives 2.4 a day. 300 audited reads would take about 125 days, 3,000 about 1,250 days. **Audit every accepted read** until the 99% bound is reached, then drop to a sample. At 100% the 300-read bound takes about 13 days and the 3,000-read bound about 125 days |
+| False-front gate | A third of 40 baseline false fronts is 13 fixes. With an exact one-sided paired test, 7 fixed and 1 broken passes (p = 0.035); 6 fixed and 1 broken fails (p = 0.0625). Judge the median of 3 seeds, never the best |
+| Reader gain | About 400 plates detect a gain of 4 to 5 points, not 1. The "1-point" row is deleted. The gate is net fixes of at least a third of baseline errors, with digits and letters each no worse than minus 3 points (a bound that 400 plates can show), buckets reported but descriptive |
+| Hand-over 0.1% | "Wrong accepts times collision rate" is not a bound. Report an upper bound times an upper bound, using neighbouring-plate confusions for the collision rate. The claim stays unreachable until about 4 months of 100% audit |
+| Unit | One pass is one item, for every rate. Repeat passes by one truck are not independent, so cluster by vehicle |
+| Exam reuse | An exam is burned after 3 promotion decisions. Refresh a third of it each time |
+
+### Exam fix
+
+- "Near" is a person's answer (`near_enough`), not the champion's box area, so the labels do not move with the model.
+- The exam is drawn from raw gate frames (the video job, about 6 hours), so a candidate's new false fronts and a changed threshold are visible. Rears the champion rejected finally appear.
+- S0 reports **precision**: false fronts among a random sample of the champion's accepted passes. That is measurable now. Recall on rejected rears needs the raw frames.
+- Split by vehicle: link repeat trucks across days by typed plate for every item, not only backend-confirmed ones.
+- A held and unreadable stratum is added to the plate exam: at least 60 passes, correct means held, report wrong accepts there with a bound.
+- Size first for what people can type: 150 non-fronts and 300 near fronts by Monday, grown to 300 and 500 after.
+
+### Screens people need before the plan works (the daily users scored 4)
+
+- **Blind mode.** The device read and the Gemini suggestion hidden until after save, for exam and audit items. Today the form pre-fills the read and asks Gemini by itself, which quietly contaminates the numbers.
+- **Queues:** Audit (random picks already chosen, "3 of 3 done today"), Hard cases (with the reason), Exam (daily batches of about 60, progress bar).
+- **Bulk "Not a front" must ask what it is** (rear, side, no vehicle). Today those rows get no label and do not feed the false-front count.
+- **Form:** focus the plate box after Y and C, key hints on screen.
+- **Gates page:** "last event at" and events since release, per gate. A red banner when a gate goes quiet. A push message is deferred.
+- **Rears line for the gate supervisor:** "rears ignored today: N, no action needed", with a plain sentence on what the gate does with a truck that shows only its rear. Add a target for wrongly held trucks, not only hand-overs.
+- **Camera page:** a per-version card (reads, unreadable, held) and a "go back to version N" button.
+- **Scorecard:** four lines (right when accepted, wrongly held, gates quiet, checks done) with "not enough data yet, expect it by <date>". Until it exists, a hand-written weekly note.
+- Say results as "right N of N audited, at least X% sure, claim possible by <date>", not "below X%".
+
+### Monday scope, cut to what can work (judges: about 7 out of 10 when cut)
+
+Build order: (1) copy `near_enough` and `not_front_kind` to the image, add the `exam` field with split exclusion, a seeded random sort; (2) S0 precision script with Wilson intervals; (3) `negative_repeat` and `seed` options, launch 3 seeds; (4) a pure scorer function and a plain command-line tool, result stored on the model record, no new job kind; (5) per-gate pin with pinned drafts and pilot release; (6) "last event" on the Gates page; (7) blind mode and queues; (8) a person presses release to one gate.
+
+Parked after Monday: motion rule (needs a per-frame box in the log, an event change and an edge release, 12 to 16 hours), `rear_side` class (14 hours or more plus about 300 drawn boxes), reader work, plate finder (unchanged until the detector ships), scorecard page, push alerts.
+
+Honest hours: about 33 for the engineering set plus about 12 for the screens. The earlier 25 was too low. Anything not done by Monday is said not done. The canary gate sees 10 to 20 passes a day, enough to show silence or a gross fault, not a false-front rate. The "clean" test is written before release: events by noon, and the not-front share of checked captures, with every send from the canary gate reviewed by a person.
+
+Also open: the Ultralytics AGPL sign-off in `overnight-status.md` must be answered before a new model ships.
+
 
 ## What the judges changed
 
