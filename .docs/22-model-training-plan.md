@@ -10,15 +10,15 @@ Owner decisions (11 Dec):
 5. Targets: accepted reads at least 99% right, wrong-vehicle hand-over at most 0.1%, always with bounds.
 6. Partial backend matches (last 3, first 3) never count. Omani plates run 3 to 7 digits.
 
-**Answered by the owner on 11 Dec:** (c) the checkers and the gate-side people use the hub themselves, so no names, no messages and no alert channel are needed. (d) The Ultralytics AGPL use is signed off. (f) The Oman issued-series list and the Latin-to-Arabic letter table do not exist, so the flag-only fallback is the plan. The hub token stays as it is for now (the owner will rotate it later). Camera v5 on `wb1-left` is saved and working.
+**Answered by the owner on 11 Dec:** (a) Monday 14 Dec is a measurement day and the planned pilot is Mon 21 Dec. (b) Until edge 1.6.0 ships, rule 4 holds by detector silence only, and the rear fix is the first edge release. (c) the checkers and the gate-side people use the hub themselves, so no names, no messages and no alert channel are needed. (d) The Ultralytics AGPL use is signed off. (e) The 3% recall bound is approved. (f) The Oman issued-series list and the Latin-to-Arabic letter table do not exist, so the flag-only fallback is the plan. The hub token stays as it is for now (the owner will rotate it later). Camera v5 on `wb1-left` is saved and working.
 
-**Still needs the owner's written answer** (section 0): (a) Monday 14 Dec is a measurement day and the planned pilot is Mon 21 Dec (Mon 21 is also the earliest: the build no longer fits Fri 18). (b) Until edge 1.6.0 ships, rule 4 holds by detector silence only. (e) Approval of a 3% recall bound (it was 2%; at 160 near fronts 2% allows no lost front at all, since 0 lost gives 1.86%). No pilot press happens without (e).
+No owner answer is open. The pilot press is still a person's decision on the day, after the exam passes.
 
 ## 0. What Monday can and cannot be
 
 - The build to the pilot is about 88 engineering hours (section 12). Room is about 76 to Thu 17, 86 to Fri 18 and 96 to Mon 21. 88 does not fit Fri 18. Mon 21 leaves about 7 hours (7%) if the press takes an hour. So **Mon 21 is the planned and earliest pilot date.** The date is confirmed on Wed 16 from real progress.
 - **Monday 14 is a measurement day:** S0 numbers read, blind audit running, exam started, scorer under test.
-- **Honest odds.** The pilot needs a pool of at least 75 champion-accepted non-fronts, at least 21 champion false fronts in the exam, a candidate that fixes at least a third of them, the owner's answers (a), (b) and (e). The likely result is "not decidable, stay on the current detector". That is a valid result, and the useful Monday output is the S0 numbers.
+- **Honest odds.** The pilot needs a pool of at least 75 champion-accepted non-fronts, at least 21 champion false fronts in the exam, a candidate that fixes at least a third of them, the owner's answers (all given on 11 Dec). The likely result is "not decidable, stay on the current detector". That is a valid result, and the useful Monday output is the S0 numbers.
 - **Sunday 13:00 check:** exam field and bulk kind tested (the scorer's first half starts then and finishes Mon), or the plan says so and the dates move.
 - Cut order if hours run short: key hints, then the exam toggle screen, then the hard-cases filter. Blind mode, the Audit filter, bulk kind, plate focus, the one-key far front, the hold log and the Gates banner are never cut.
 - **Rule 4 is not met until edge 1.6.0.** The plate detector runs before the front check (`pipeline.py:71`). Until 1.6.0 a rear stays out of reading and the backend only because no front is found. The release note says so. 1.6.0 gets its own one-gate canary on a different gate from the detector pilot.
@@ -224,7 +224,7 @@ The weekend needs about 3 checkers, starting Saturday afternoon once blind mode 
 
 | When | Work |
 | --- | --- |
-| Fri 11 | S0 sort, volume query, interval script. Blind mode started. Owner answers (a), (b), (e). Count the 52 rears. Check the import file-name time zone |
+| Fri 11 | S0 sort, volume query, interval script. Blind mode started. Owner answers all in. Count the 52 rears. Check the import file-name time zone |
 | Sat 12 | Blind mode done by noon (if not, everything slips). 13:00 dry run. Precision sample and 100-plate check start. Image fields. Exam field. Hard cases filter |
 | Sun 13 | Exam field done. Scorer first half started (1 hour). First exam typed. Bulk kind, hints and the Exam filter. **13:00 check** (section 0). Pool count at 18:00 |
 | Mon 14 | **Measurement day.** Read S0.1 and S0.2. Pool count final. Spill work. Scorer second half. Probe on one camera whether the schedule can alternate settings |
