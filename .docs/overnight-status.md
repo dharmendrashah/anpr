@@ -250,3 +250,21 @@ Eight judges, overall score per round, mean in the last row. Plan revision N is 
 
 
 Plan stopped at revision 13 (owner: stop at round 13). Revision 13 plus the last small fixes are on disk; no round 14 was scored. Decisions in section 0 await the owner.
+
+## Merge and UX plan: judge scores (doc 25)
+
+Eight judges, overall score per round. Plan revision N is scored in round N. Live figures in the plan could not be checked by the judges.
+
+| Judge | R1 | R2 | R3 |
+|---|---|---|---|
+| Comprehension | 6.2 | 7.8 | 8.6 |
+| Zoom-out | 6.0 | 7.8 | 8.3 |
+| Codebase details | 6.4 | 7.8 | 8.2 |
+| Style | 6.4 | 7.6 | 8.2 |
+| Design | 5.5 | 7.0 | 8.2 |
+| Structural | 5.8 | 7.3 | 8.3 |
+| Implementation readiness | 6.4 | 7.3 | 8.0 |
+| Inventive catalyst | 5.4 | 7.3 | 7.9 |
+| Mean | 6.0 | 7.5 | 8.2 |
+
+Revision 5 answers round 3 (D10 and gate mistakes, D9 re-score mechanism, the `_apply_review` split and write order, exam guard list, file list, hours 73, Replaced wording). Round 4 not yet scored.
