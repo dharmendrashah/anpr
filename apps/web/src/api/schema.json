@@ -1521,6 +1521,18 @@
         "all": {
           "type": "integer"
         },
+        "audit": {
+          "default": 0,
+          "type": "integer"
+        },
+        "audit_checked": {
+          "default": 0,
+          "type": "integer"
+        },
+        "audit_wrong": {
+          "default": 0,
+          "type": "integer"
+        },
         "checked": {
           "type": "integer"
         },
@@ -1533,6 +1545,9 @@
       },
       "required": [
         "all",
+        "audit",
+        "audit_checked",
+        "audit_wrong",
         "checked",
         "needs_look",
         "wrong"

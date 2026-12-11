@@ -202,3 +202,52 @@ def test_counts_cover_the_window_and_filters_but_not_the_view() -> None:
     assert ids(found.events) == ["wrong"]
     assert (found.counts.all, found.counts.checked, found.counts.wrong) == (3, 1, 1)
     assert found.counts.needs_look >= 1
+
+
+def _audit(events: list[EdgeEvent]) -> list[str]:
+    spec = FilterSpec(view=View.AUDIT)
+    return sorted(ids(apply_filters(events, spec).events))
+
+
+def test_the_audit_view_holds_one_accepted_truck_per_plate_and_day() -> None:
+    events = [
+        event("first", 0, image_uploaded=True),
+        event("again", 600, image_uploaded=True),  # the same truck, later the same day
+        event("tomorrow", 24 * 3600, image_uploaded=True),
+        event("other", 60, digits="2222", image_uploaded=True),
+    ]
+    assert _audit(events) == ["first", "other", "tomorrow"]
+
+
+def test_the_audit_view_leaves_out_twins_unread_and_pictureless_captures() -> None:
+    events = [
+        event("a", 0, image_uploaded=True),
+        event("twin", 30, camera="cam2", image_uploaded=True),
+        event("held", 60, digits="3333", decision=EdgeDecision.HELD, image_uploaded=True),
+        event("noplate", 70, digits=None, decision=EdgeDecision.NO_PLATE, image_uploaded=True),
+        event("nopicture", 80, digits="4444"),
+    ]
+    assert _audit(events) == ["a"]
+
+
+def test_the_audit_view_keeps_the_earliest_capture_whatever_the_input_order() -> None:
+    events = [event("late", 600, image_uploaded=True), event("early", 0, image_uploaded=True)]
+    assert _audit(events) == ["early"]
+
+
+def test_audit_counts_say_how_many_are_checked_and_how_many_were_not_right() -> None:
+    def checked(outcome: CaptureOutcome) -> CaptureReview:
+        return CaptureReview(outcome=outcome, plate="1871", checked_at="2026-12-10T07:00:00Z")
+
+    events = [
+        event("a", 0, digits="1111", image_uploaded=True, review=checked(CaptureOutcome.RIGHT)),
+        event(
+            "b", 10, digits="2222", image_uploaded=True, review=checked(CaptureOutcome.CORRECTED)
+        ),
+        event(
+            "c", 20, digits="3333", image_uploaded=True, review=checked(CaptureOutcome.UNREADABLE)
+        ),
+        event("d", 30, digits="4444", image_uploaded=True),
+    ]
+    counts = apply_filters(events, FilterSpec()).counts
+    assert (counts.audit, counts.audit_checked, counts.audit_wrong) == (4, 3, 2)

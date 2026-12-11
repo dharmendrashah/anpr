@@ -25,6 +25,9 @@ DEVICE_BOXES = [
 SAME = [{"class_id": b["class_id"], "box": b["box"]} for b in DEVICE_BOXES]
 
 
+NO_AUDIT = {"audit": 0, "audit_checked": 0, "audit_wrong": 0}  # these events have no stored picture
+
+
 def call(world: World, *args: Any, **kwargs: Any) -> Any:
     return world.call(*args, **kwargs)
 
@@ -300,7 +303,7 @@ def test_a_checked_capture_leaves_the_queue_and_is_counted(world: World) -> None
     _review(world, plate_text="56300")
     after = call(world, "GET", "/api/edge/events", query={"view": "needs-look"}).body
     assert (before, after["total"]) == (1, 0)
-    assert after["counts"] == {"all": 1, "needs_look": 0, "checked": 1, "wrong": 1}
+    assert after["counts"] == {"all": 1, "needs_look": 0, "checked": 1, "wrong": 1, **NO_AUDIT}
     assert call(world, "GET", "/api/edge/events", query={"view": "wrong"}).body["total"] == 1
 
 

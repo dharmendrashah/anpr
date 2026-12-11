@@ -101,7 +101,7 @@ describe("capture table", () => {
   });
 
   it("pages through the list and says where it is", async () => {
-    const api = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("a"), capture("b")], total: 60, counts: { all: 60, needs_look: 60, checked: 0, wrong: 0 } })) });
+    const api = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("a"), capture("b")], total: 60, counts: { all: 60, needs_look: 60, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) });
     renderAt("/captures?page=1", api);
     expect(await screen.findByText("26 to 27 of 60")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Previous" }));
@@ -118,17 +118,26 @@ describe("capture table", () => {
 
   it("shows what a person did to a checked capture", async () => {
     const checked = capture("c", { review: { outcome: "corrected", checked_at: "t", plate: "56300", near_enough: null, not_front_kind: null, image_id: null }, reasons: [] });
-    renderAt("/captures?view=checked", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [checked], total: 1, counts: { all: 1, needs_look: 0, checked: 1, wrong: 1 } })) }));
+    renderAt("/captures?view=checked", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [checked], total: 1, counts: { all: 1, needs_look: 0, checked: 1, wrong: 1, audit: 0, audit_checked: 0, audit_wrong: 0 } })) }));
     expect(await screen.findByText("Corrected to 56300")).toBeInTheDocument();
   });
 
   it("says it looks fine when nothing is wrong with a capture", async () => {
-    renderAt("/captures?view=all", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("f", { reasons: [], decision: "read", ocr_confidence: 0.99 })], total: 1, counts: { all: 1, needs_look: 0, checked: 0, wrong: 0 } })) }));
+    renderAt("/captures?view=all", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("f", { reasons: [], decision: "read", ocr_confidence: 0.99 })], total: 1, counts: { all: 1, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) }));
     expect(await screen.findByText("Looks fine")).toBeInTheDocument();
   });
 
+  it("opens the audit view from the URL and shows how many are in it", async () => {
+    const edgeEvents = vi.fn(async () => ({ items: [capture("a")], total: 1, counts: { all: 9, needs_look: 1, checked: 0, wrong: 0, audit: 4, audit_checked: 1, audit_wrong: 0 } }));
+    renderAt("/captures?view=audit", fakeApi({ edgeEvents }));
+    const tab = await screen.findByRole("button", { name: /Audit/ });
+    expect(tab).toHaveAttribute("aria-pressed", "true");
+    expect(tab).toHaveTextContent("4");
+    expect(edgeEvents).toHaveBeenCalledWith(expect.objectContaining({ view: "audit" }));
+  });
+
   it("has an empty state for each view that tells the person what to do", async () => {
-    const none = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0 } })) });
+    const none = fakeApi({ edgeEvents: vi.fn(async () => ({ items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) });
     const { unmount } = renderAt("/captures", none);
     expect(await screen.findByText("Nothing needs a look. The gates are reading well.")).toBeInTheDocument();
     unmount();
@@ -152,7 +161,7 @@ describe("capture table", () => {
 describe("checking many at once", () => {
   const two = () =>
     fakeApi({
-      edgeEvents: vi.fn(async () => ({ items: [capture("a", { digits: "111" }), capture("b", { digits: "222" })], total: 2, counts: { all: 2, needs_look: 2, checked: 0, wrong: 0 } })),
+      edgeEvents: vi.fn(async () => ({ items: [capture("a", { digits: "111" }), capture("b", { digits: "222" })], total: 2, counts: { all: 2, needs_look: 2, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })),
       bulkReview: vi.fn(async () => ({ done: 1, skipped: [{ id: "b", reason: "the device read no digits" }] })),
     });
 
@@ -211,7 +220,7 @@ describe("checking many at once", () => {
 
 describe("the same truck seen by two cameras", () => {
   it("is noted on the second capture", async () => {
-    renderAt("/captures", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("b", { twin_of: "a" })], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0 } })) }));
+    renderAt("/captures", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("b", { twin_of: "a" })], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) }));
     expect(await screen.findByText(/Same truck as the other camera saw/)).toBeInTheDocument();
   });
 
@@ -224,7 +233,7 @@ describe("the same truck seen by two cameras", () => {
 
   it("keeps the same picture links when the list refreshes, so the browser does not download them again", async () => {
     let n = 0;
-    const edgeEvents = vi.fn(async () => ({ items: [{ ...capture(), image_url: `https://signed.example/x.jpg?sig=${++n}` }], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0 } }));
+    const edgeEvents = vi.fn(async () => ({ items: [{ ...capture(), image_url: `https://signed.example/x.jpg?sig=${++n}` }], total: 1, counts: { all: 1, needs_look: 1, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } }));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       renderAt("/captures", fakeApi({ edgeEvents }));

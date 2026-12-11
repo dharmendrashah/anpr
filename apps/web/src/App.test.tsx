@@ -33,7 +33,7 @@ describe("App", () => {
   describe("signed in", () => {
     const at = (url: string) => {
       sessionStorage.setItem("anpr-hub-token", "abc");
-      const empty = { items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0 }, devices: [], by_decision: {}, events: 0, hours: 24 };
+      const empty = { items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 }, devices: [], by_decision: {}, events: 0, hours: 24 };
       vi.stubGlobal("fetch", vi.fn(async (url: string) => (/\/api\/edge\/events\/[^?]+/.test(url) ? new Response(JSON.stringify({ error: "unknown capture 'evt-1'" }), { status: 404 }) : new Response(JSON.stringify(empty)))));
       return render(
         <MemoryRouter initialEntries={[url]}>

@@ -43,7 +43,7 @@ function message(error: unknown): string {
 type Loaded = Awaited<ReturnType<Api["edgeEvents"]>>;
 const REVALIDATE_MS = 30000; // a page seen this recently is shown as it is, not fetched again
 
-const EMPTY_COUNTS: EventCounts = { all: 0, needs_look: 0, checked: 0, wrong: 0 };
+const EMPTY_COUNTS: EventCounts = { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 };
 
 export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   const api = useApi();
@@ -184,7 +184,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           {VIEWS.map((view) => (
             <Button key={view} type="button" size="sm" variant={values.view === view ? "default" : "outline"} aria-pressed={values.view === view} onClick={() => setQuery({ view })}>
               {VIEW_LABEL[view]}
-              <span className="ml-1 tabular-nums opacity-70">{view === "needs-look" ? counts.needs_look : view === "all" ? counts.all : view === "checked" ? counts.checked : counts.wrong}</span>
+              <span className="ml-1 tabular-nums opacity-70">{view === "needs-look" ? counts.needs_look : view === "all" ? counts.all : view === "checked" ? counts.checked : view === "audit" ? counts.audit : counts.wrong}</span>
             </Button>
           ))}
         </div>
@@ -335,6 +335,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
 function Empty({ view }: { view: string }) {
   if (view === "needs-look") return <>Nothing needs a look. The gates are reading well.</>;
   if (view === "checked") return <>Nothing has been checked in this time. Open a capture from Needs a look to check it.</>;
+  if (view === "audit") return <>No accepted trucks with a stored picture in this time.</>;
   if (view === "wrong") return <>Nothing has been corrected in this time.</>;
   return <>No captures match. Widen the time, or check that the gates are online.</>;
 }

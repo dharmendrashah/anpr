@@ -5,7 +5,7 @@ import { oneOf } from "./urlState";
 /** Under this many pixels across, plate letters are hard to read. */
 export const MIN_PLATE_PX = 100;
 
-export const VIEWS = ["needs-look", "all", "checked", "wrong"] as const;
+export const VIEWS = ["needs-look", "all", "checked", "wrong", "audit"] as const;
 export const DECISIONS = ["", "read", "held", "no_plate", "not_read"] as const;
 export const BACKENDS = ["", "found", "not_found", "rejected", "error", "problem", "unasked", "skipped", "none"] as const;
 export const SORTS = ["newest", "oldest", "least-sure"] as const;
@@ -43,6 +43,7 @@ export const VIEW_LABEL: Record<(typeof VIEWS)[number], string> = {
   all: "All",
   checked: "Checked",
   wrong: "Corrected",
+  audit: "Audit",
 };
 
 export const DECISION_LABEL: Record<EdgeDecision | "not_read", string> = {

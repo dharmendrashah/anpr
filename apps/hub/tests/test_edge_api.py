@@ -7,6 +7,9 @@ from hub_support import NOW, TOKEN, World, build_hub
 DEVICE_TOKEN_KEY = "token"
 
 
+NO_AUDIT = {"audit": 0, "audit_checked": 0, "audit_wrong": 0}  # these events have no stored picture
+
+
 @pytest.fixture
 def world() -> World:
     return build_hub()
@@ -557,7 +560,7 @@ def test_the_needs_a_look_view_holds_exactly_the_captures_that_show_trouble(worl
 def test_each_view_reports_how_many_it_holds_for_the_other_filters(world: World) -> None:
     _mix(world)
     counts = world.call("GET", "/api/edge/events").body["counts"]  # type: ignore[index]
-    assert counts == {"all": 6, "needs_look": 4, "checked": 0, "wrong": 0}
+    assert counts == {"all": 6, "needs_look": 4, "checked": 0, "wrong": 0, **NO_AUDIT}
     one_camera = world.call("GET", "/api/edge/events", query={"camera": "cam-2"}).body
     assert one_camera["counts"]["all"] == 1  # type: ignore[index]
     # the counts ignore the view, so the tabs can show them while one is open
@@ -577,7 +580,7 @@ def test_a_checked_capture_leaves_the_queue_and_wrong_ones_are_listed_apart(worl
     assert set(_ids(world, view="checked")) == {"held", "far", "gone"}
     assert set(_ids(world, view="wrong")) == {"held", "far"}  # "right" means the device was right
     counts = world.call("GET", "/api/edge/events").body["counts"]  # type: ignore[index]
-    assert counts == {"all": 6, "needs_look": 1, "checked": 3, "wrong": 2}
+    assert counts == {"all": 6, "needs_look": 1, "checked": 3, "wrong": 2, **NO_AUDIT}
 
 
 def test_captures_can_be_filtered_by_camera_decision_backend_and_plate(world: World) -> None:

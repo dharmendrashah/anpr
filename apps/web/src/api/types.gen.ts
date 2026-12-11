@@ -669,6 +669,9 @@ export interface ReleaseAccuracy {
  */
 export interface EventCounts {
   all: number;
+  audit: number;
+  audit_checked: number;
+  audit_wrong: number;
   checked: number;
   needs_look: number;
   wrong: number;
