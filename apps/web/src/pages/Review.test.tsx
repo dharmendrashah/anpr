@@ -346,6 +346,19 @@ describe("Review", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/review?queue=audit");
   });
 
+  it("keeps what was typed on one image while another is shown, and not on the other", async () => {
+    show(fakeApi([image("a"), image("b")]));
+    const field = await screen.findByLabelText("Plate number");
+    await userEvent.clear(field);
+    await userEvent.type(field, "999");
+    await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/b.jpg"));
+    expect(screen.getByLabelText("Plate number")).toHaveValue("1871");
+    await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+    await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg"));
+    expect(screen.getByLabelText("Plate number")).toHaveValue("999");
+  });
+
   describe("pace stopwatch", () => {
     const load = () => fireEvent.load(screen.getByAltText("vehicle frame"));
 
