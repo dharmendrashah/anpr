@@ -1,6 +1,6 @@
 from anpr_core.edge import CaptureOutcome, CaptureReview, EdgeDecision, EdgeEvent
-from anpr_core.image_trace import trace_event
-from anpr_core.records import ImageRecord, NotFrontKind
+from anpr_core.image_trace import backfill, trace_event
+from anpr_core.records import ImageRecord, NotFrontKind, ReviewStatus, image_id_for
 
 
 def _image() -> ImageRecord:
@@ -53,3 +53,43 @@ def test_an_older_image_record_without_the_new_fields_still_loads() -> None:
     old = {"id": "i", "uri": "gs://b/i.jpg", "width": 10, "height": 10, "device": "d", "group": "g"}
     image = ImageRecord.model_validate(old)
     assert (image.event_id, image.exam, image.not_front_kind) == (None, False, None)
+
+
+class _Records:
+    def __init__(self, *records: ImageRecord) -> None:
+        self.items = {r.id: r for r in records}
+        self.saved: list[str] = []
+
+    def get(self, image_id: str) -> ImageRecord | None:
+        return self.items.get(image_id)
+
+    def list(self, status: ReviewStatus | None = None) -> list[ImageRecord]:
+        return list(self.items.values())
+
+    def save(self, record: ImageRecord) -> None:
+        self.items[record.id] = record
+        self.saved.append(record.id)
+
+
+def _stored(event_id: str) -> EdgeEvent:
+    return _event(id=event_id, image_uri=f"gs://b/images/edge/d/2026-12-10/{event_id}.jpg")
+
+
+def test_backfill_traces_the_images_that_exist_and_skips_the_rest() -> None:
+    event = _stored("e1")
+    assert event.image_uri is not None
+    records = _Records(_image().model_copy(update={"id": image_id_for(event.image_uri)}))
+    events = [event, _stored("never-imported"), _event(id="no-picture")]
+    assert backfill(events, records, apply=True) == (1, 1)
+    assert records.items[image_id_for(event.image_uri)].event_id == "e1"
+
+
+def test_backfill_changes_nothing_without_apply_and_nothing_twice() -> None:
+    event = _stored("e1")
+    assert event.image_uri is not None
+    records = _Records(_image().model_copy(update={"id": image_id_for(event.image_uri)}))
+    assert backfill([event], records, apply=False) == (1, 1)
+    assert records.saved == []
+    backfill([event], records, apply=True)
+    assert backfill([event], records, apply=True) == (1, 0)
+    assert records.saved == [image_id_for(event.image_uri)]

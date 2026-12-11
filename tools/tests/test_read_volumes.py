@@ -7,7 +7,7 @@ from anpr_core.volumes import gate_volumes
 def _event(event_id: str, at: str, decision: EdgeDecision) -> EdgeEvent:
     return EdgeEvent(
         id=event_id,
-        device_id="d1",
+        device_id="gate-01",
         gate="gate-01",
         camera_id="cam1",
         captured_at=at,

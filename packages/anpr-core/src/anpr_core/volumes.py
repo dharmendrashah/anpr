@@ -63,7 +63,7 @@ def gate_volumes(events: list[EdgeEvent], zone: tzinfo) -> list[GateVolume]:
     """One row per gate, sorted by gate name. An event is "accepted" when the device read it."""
     by_gate: dict[str, list[EdgeEvent]] = {}
     for event in events:
-        by_gate.setdefault(event.gate, []).append(event)
+        by_gate.setdefault(event.device_id, []).append(event)
     rows = []
     for gate in sorted(by_gate):
         captures: Counter[int] = Counter()

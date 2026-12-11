@@ -6,11 +6,13 @@ from anpr_core.volumes import gate_volumes, is_night
 MUSCAT = ZoneInfo("Asia/Muscat")  # UTC+4
 
 
-def event(event_id: str, at: str, gate: str = "G1", read: bool = True) -> EdgeEvent:
+def event(
+    event_id: str, at: str, gate: str = "G1", read: bool = True, device: str = "d1"
+) -> EdgeEvent:
     decision = EdgeDecision.READ if read else EdgeDecision.HELD
     return EdgeEvent(
         id=event_id,
-        device_id="d1",
+        device_id=device,
         gate=gate,
         camera_id="cam1",
         captured_at=at,
@@ -47,8 +49,8 @@ def test_a_gate_row_counts_captures_accepted_and_night() -> None:
 
 def test_gates_are_kept_apart_and_sorted() -> None:
     events = [
-        event("a", "2026-12-04T06:00:00Z", gate="B"),
-        event("b", "2026-12-04T06:00:00Z", gate="A"),
+        event("a", "2026-12-04T06:00:00Z", device="B"),
+        event("b", "2026-12-04T06:00:00Z", device="A"),
     ]
     assert [r.gate for r in gate_volumes(events, MUSCAT)] == ["A", "B"]
 
@@ -62,3 +64,13 @@ def test_a_day_is_a_site_day() -> None:
 
 def test_no_events_give_no_rows() -> None:
     assert gate_volumes([], MUSCAT) == []
+
+
+def test_one_device_with_two_spellings_of_its_gate_is_one_row() -> None:
+    # the live events carry "WB02 right" and "wb02-left" style names; the device id is the key
+    events = [
+        event("a", "2026-12-04T06:00:00Z", gate="WB02 right"),
+        event("b", "2026-12-04T06:05:00Z", gate="wb02-right"),
+    ]
+    (row,) = gate_volumes(events, MUSCAT)
+    assert (row.gate, row.captures) == ("d1", 2)
