@@ -38,6 +38,9 @@ from anpr_hub.main import handler  # noqa: E402,F401
 PY
 
 if [ -d apps/web/dist ]; then cp -R apps/web/dist "$SRC/static"; fi
+# the device agent is served like the installer, with its checksum beside it
+mkdir -p "$SRC/static"
+python3 tools/build_agent.py "$SRC/static" >/dev/null
 
 gcloud functions deploy "$FUNCTION" \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime python311 \

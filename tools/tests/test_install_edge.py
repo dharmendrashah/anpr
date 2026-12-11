@@ -1,5 +1,6 @@
 """Run the real installer against stand-ins for docker, curl and uname, in a temporary folder."""
 
+import hashlib
 import json
 import os
 import re
@@ -25,6 +26,8 @@ BASIC_TOOLS = (
     "cp",
     "id",
     "dirname",
+    "cut",
+    "cmp",
 )
 SCRIPT = Path(__file__).parents[2] / "apps/web/public/install-edge.sh"
 
@@ -54,6 +57,13 @@ out=""; write=""; url="$*"
 while [ $# -gt 0 ]; do
   case "$1" in -o) out="$2"; shift ;; -w) write="$2"; shift ;; esac; shift
 done
+case "$url" in *anpr-agent.pyz.sha256*)
+  [ -n "$FAKE_NO_AGENT" ] && exit 22
+  echo "${FAKE_AGENT_SHA:-$FAKE_AGENT_GOOD_SHA}  anpr-agent.pyz"; exit 0 ;;
+  *anpr-agent.pyz*)
+  [ -n "$FAKE_NO_AGENT" ] && exit 22
+  printf 'AGENTFILE' > "$out"; exit 0 ;;
+esac
 case "$url" in *anpr-camera.sh*)
   [ -n "$FAKE_NO_CAMERA_CMD" ] && exit 22
   echo "#!/bin/sh" > "$out"; exit 0 ;;
@@ -83,10 +93,21 @@ def box(tmp_path: Path) -> dict[str, Path]:
         found = shutil.which(tool)
         assert found is not None, f"{tool} is needed to run the installer tests"
         (bin_dir / tool).symlink_to(found)
+    for tool in ("sha256sum", "shasum"):  # Linux has the first, a Mac the second
+        found = shutil.which(tool)
+        if found:
+            (bin_dir / tool).symlink_to(found)
+    for name, text in (
+        ("python3", "#!/bin/bash\nexit 0\n"),  # the version check passes
+        ("systemctl", '#!/bin/bash\necho "systemctl $*" >> "$FAKE_LOG"\nexit 0\n'),
+    ):
+        (bin_dir / name).write_text(text)
+        (bin_dir / name).chmod(0o755)
     (bin_dir / "sleep").write_text("#!/bin/bash\nexit 0\n")  # do not really wait
     (bin_dir / "sleep").chmod(0o755)
     (bin_dir / "uname").write_text('#!/bin/bash\necho "${FAKE_ARCH:-aarch64}"\n')
     (bin_dir / "uname").chmod(0o755)
+    (tmp_path / "systemd").mkdir()
     return {"bin": bin_dir, "state": state, "install": tmp_path / "install", "root": tmp_path}
 
 
@@ -122,6 +143,8 @@ def run(
         "ANPR_STATE_DIR": str(box["state"] / "var"),
         "ANPR_SKIP_ROOT_CHECK": "1",
         "ANPR_BIN_DIR": str(box["root"] / "usrbin"),
+        "ANPR_SYSTEMD_DIR": str(box["root"] / "systemd"),
+        "FAKE_AGENT_GOOD_SHA": hashlib.sha256(b"AGENTFILE").hexdigest(),
         "ANPR_NONINTERACTIVE": "1" if noninteractive else "0",
         "FAKE_LOG": str(box["state"] / "log"),
         "FAKE_STATE": str(box["state"]),
@@ -503,6 +526,8 @@ def test_the_installer_still_finishes_when_it_is_piped_in_like_curl_pipe_bash(
         "ANPR_STATE_DIR": str(box["state"] / "var"),
         "ANPR_SKIP_ROOT_CHECK": "1",
         "ANPR_BIN_DIR": str(box["root"] / "usrbin"),
+        "ANPR_SYSTEMD_DIR": str(box["root"] / "systemd"),
+        "FAKE_AGENT_GOOD_SHA": hashlib.sha256(b"AGENTFILE").hexdigest(),
         "ANPR_NONINTERACTIVE": "1",
         "FAKE_LOG": str(box["state"] / "log"),
         "FAKE_STATE": str(box["state"]),
@@ -576,3 +601,49 @@ def test_the_camera_command_is_installed_and_a_failure_to_fetch_it_only_warns(
     failed = run(box, FAKE_NO_CAMERA_CMD="1")
     assert failed.returncode == 0, failed.stdout + failed.stderr
     assert "could not install the anpr-camera command" in failed.stderr
+
+
+def test_the_agent_is_installed_as_a_service_after_its_checksum_matches(
+    box: dict[str, Path],
+) -> None:
+    done = run(box)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (box["install"] / "anpr-agent.pyz").read_text() == "AGENTFILE"
+    assert (box["install"] / "anpr-agent.pyz").stat().st_mode & 0o111
+    unit = (box["root"] / "systemd" / "anpr-agent.service").read_text()
+    where = box["install"]
+    assert f"ExecStart=/usr/bin/env python3 {where}/anpr-agent.pyz --install-dir {where}" in unit
+    assert "Restart=always" in unit
+    calls = log(box)
+    assert calls.index("systemctl daemon-reload") < calls.index("systemctl enable anpr-agent")
+    assert "systemctl restart anpr-agent" in calls
+    assert "The device agent is running" in done.stdout
+    assert calls.index("up -d") < calls.index(
+        "systemctl restart anpr-agent"
+    )  # the gate comes first
+
+
+def test_the_agent_download_is_refused_when_its_checksum_is_wrong(box: dict[str, Path]) -> None:
+    done = run(box, FAKE_AGENT_SHA="0" * 64)
+    assert done.returncode == 0  # the gate still installs
+    assert "does not match its checksum" in done.stderr
+    assert not (box["install"] / "anpr-agent.pyz").exists()
+    assert not (box["root"] / "systemd" / "anpr-agent.service").exists()
+    assert "NOT installed" in done.stdout
+
+
+def test_a_hub_without_the_agent_file_leaves_the_gate_running_with_a_warning(
+    box: dict[str, Path],
+) -> None:
+    done = run(box, FAKE_NO_AGENT="1")
+    assert done.returncode == 0
+    assert "could not download the agent" in done.stderr
+    assert "up -d" in log(box)
+
+
+def test_the_agent_install_does_not_run_where_there_is_no_systemd(box: dict[str, Path]) -> None:
+    (box["bin"] / "systemctl").unlink()
+    done = run(box)
+    assert done.returncode == 0
+    assert "systemd is missing" in done.stderr
+    assert not (box["install"] / "anpr-agent.pyz").exists()

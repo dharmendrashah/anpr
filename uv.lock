@@ -24,6 +24,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "anpr-agent",
     "anpr-core",
     "anpr-edge",
     "anpr-gcp",
@@ -40,6 +41,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/5f/56/a8120250d128bed16
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl", hash = "sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0", size = 13427, upload-time = "2026-07-23T20:16:12.938Z" },
 ]
+
+[[package]]
+name = "anpr-agent"
+version = "0.1.0"
+source = { editable = "apps/agent" }
 
 [[package]]
 name = "anpr-core"
@@ -178,6 +184,7 @@ name = "anpr-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "anpr-agent" },
     { name = "anpr-core" },
     { name = "anpr-edge" },
     { name = "anpr-gcp" },
@@ -197,6 +204,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anpr-agent", editable = "apps/agent" },
     { name = "anpr-core", editable = "packages/anpr-core" },
     { name = "anpr-edge", editable = "apps/edge" },
     { name = "anpr-gcp", editable = "packages/anpr-gcp" },

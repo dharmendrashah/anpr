@@ -1,0 +1,66 @@
+"""The agent's command line. Run with no options it reports to the hub until it is stopped."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import time
+from collections.abc import Sequence
+from pathlib import Path
+
+from anpr_agent import __version__
+from anpr_agent.collect import Collector, TcpProber
+from anpr_agent.config import AgentConfig, ConfigError, load_config
+from anpr_agent.docker import ComposeDocker
+from anpr_agent.host import LinuxHost
+from anpr_agent.hub import HttpHub, HubError
+from anpr_agent.loop import Agent
+from anpr_agent.shell import SubprocessShell
+
+DEFAULT_INSTALL_DIR = "/opt/anpr-edge"
+log = logging.getLogger("anpr_agent")
+
+
+def build_collector(config: AgentConfig) -> Collector:
+    shell = SubprocessShell()
+    return Collector(
+        __version__,
+        LinuxHost(shell, disk_paths=("/", str(config.state_dir))),
+        ComposeDocker(shell, config.compose_file),
+        TcpProber(),
+        config.targets,
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="anpr-agent", description=__doc__)
+    parser.add_argument("--install-dir", default=DEFAULT_INSTALL_DIR, type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--print", action="store_true", help="show one report, send nothing")
+    mode.add_argument("--once", action="store_true", help="send one report and stop")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
+
+    try:
+        config = load_config(args.install_dir)
+    except ConfigError as problem:
+        log.error("%s", problem)
+        return 2
+    collector = build_collector(config)
+    if args.print:
+        sys.stdout.write(json.dumps(collector.collect().to_json(), indent=2) + "\n")
+        return 0
+    hub = HttpHub(config.hub_url, config.token)
+    if args.once:
+        try:
+            hub.report(collector.collect().to_json())
+        except HubError as problem:
+            log.error("%s", problem)
+            return 1
+        return 0
+    log.info("anpr-agent %s reporting to %s", __version__, config.hub_url)
+    Agent(collector, hub, time.sleep).run()
+    return 0

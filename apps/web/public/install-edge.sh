@@ -259,6 +259,52 @@ if [ -z "$(docker compose -f "$INSTALL_DIR/compose.yml" ps -q </dev/null 2>/dev/
   fail "the gate is not running: see  sudo docker compose -f $INSTALL_DIR/compose.yml logs"
 fi
 
+# --- the device agent ------------------------------------------------------------------------
+# It runs beside the gate, not inside it, and reports the machine's health to the hub. It is not
+# essential: the gate runs without it, so any failure here only warns.
+AGENT_FILE="$INSTALL_DIR/anpr-agent.pyz"
+UNIT_DIR="${ANPR_SYSTEMD_DIR:-/etc/systemd/system}"
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
+install_agent() {
+  command -v python3 >/dev/null 2>&1 || { echo "python3 is missing" >&2; return 1; }
+  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || { echo "python3 older than 3.10" >&2; return 1; }
+  command -v systemctl >/dev/null 2>&1 || { echo "systemd is missing" >&2; return 1; }
+  local tmp expected
+  tmp="$(mktemp)"
+  curl -fsSL -m 60 "$HUB_URL/anpr-agent.pyz" -o "$tmp" </dev/null || { rm -f "$tmp"; echo "could not download the agent" >&2; return 1; }
+  expected="$(curl -fsSL -m 30 "$HUB_URL/anpr-agent.pyz.sha256" </dev/null | cut -d' ' -f1)" || expected=""
+  if [ -z "$expected" ] || [ "$expected" != "$(sha256_of "$tmp")" ]; then
+    rm -f "$tmp"; echo "the downloaded agent does not match its checksum" >&2; return 1
+  fi
+  cp "$tmp" "$AGENT_FILE" && rm -f "$tmp" && chmod 755 "$AGENT_FILE"
+  cat >"$UNIT_DIR/anpr-agent.service" <<UNIT
+[Unit]
+Description=ANPR device agent
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/env python3 $AGENT_FILE --install-dir $INSTALL_DIR
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload </dev/null && systemctl enable anpr-agent </dev/null >/dev/null 2>&1 && systemctl restart anpr-agent </dev/null
+}
+
+say "Installing the device agent"
+if install_agent; then AGENT_NOTE="The device agent is running (sudo systemctl status anpr-agent)."
+else
+  AGENT_NOTE="The device agent was NOT installed (see the warning above); the gate runs without it."
+  echo "WARNING: $AGENT_NOTE" >&2
+fi
+
 cat <<DONE
 
 Done. The gate is running as '$DEVICE_ID' and starts again by itself after a reboot.
@@ -266,6 +312,8 @@ Done. The gate is running as '$DEVICE_ID' and starts again by itself after a reb
   On the hub (Gates page) it shows as Online within a minute, with its software version and models.
   The models come from the hub's current release. If none has been released yet, the gate waits
   and says so in its log; release one on the Releases page and the gate picks it up by itself.
+
+  $AGENT_NOTE
 
   Watch it:   sudo docker compose -f $INSTALL_DIR/compose.yml logs -f
   Stop it:    sudo docker compose -f $INSTALL_DIR/compose.yml down
