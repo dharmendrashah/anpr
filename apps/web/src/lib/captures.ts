@@ -31,6 +31,7 @@ export const CAPTURE_DEFAULTS = {
   to: "",
   version: "", // a camera settings version, or "none" for captures from before versions
   release: "", // a model release, or "none"
+  reason: "", // why a person should look: one of REASON_LABEL's keys
   sort: "newest",
   seed: "", // with the random order: the same seed gives the same order
   twins: "",
@@ -82,6 +83,8 @@ export const REASON_LABEL: Record<string, string> = {
   frames_disagree: "Frames disagree",
 };
 
+export const REASONS = ["", ...Object.keys(REASON_LABEL)];
+
 export const reasonText = (reason: string): string => REASON_LABEL[reason] ?? reason;
 
 export const OUTCOME_LABEL: Record<string, string> = {
@@ -128,6 +131,7 @@ export function parseCaptureQuery(raw: CaptureQuery) {
     view: oneOf(raw.view, VIEWS, "needs-look"),
     decision: oneOf(raw.decision, DECISIONS, ""),
     backend: oneOf(raw.backend, BACKENDS, ""),
+    reason: oneOf(raw.reason, REASONS, ""),
     sort: oneOf(raw.sort, SORTS, "newest"),
     hours: oneOf(raw.hours, WINDOWS.map((w) => w.hours), "168"),
     from,
@@ -150,6 +154,7 @@ export function toEventQuery(values: ParsedCaptureQuery, fixedDevice?: string): 
     ...(values.from ? { from: values.from, ...(values.to ? { to: values.to } : {}) } : { hours: Number(values.hours) }),
     ...(values.version ? { version: values.version } : {}),
     ...(values.release ? { release: values.release } : {}),
+    ...(values.reason ? { reason: values.reason } : {}),
     sort: values.sort,
     ...(values.sort === "random" && values.seed ? { seed: values.seed } : {}),
     ...(values.twins === "hide" ? { dedupe: "1" as const } : {}),

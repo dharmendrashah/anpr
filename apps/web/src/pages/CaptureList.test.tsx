@@ -216,6 +216,19 @@ describe("checking many at once", () => {
     expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "not_front", not_front_kind: "rear" });
   });
 
+  it("filters by why a capture needs a look, from the address and from the menu", async () => {
+    const { api } = renderAt("/captures?view=needs-look&reason=small_vehicle");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ reason: "small_vehicle" });
+    expect(screen.getByLabelText("Why look")).toHaveDisplayValue("Vehicle far away");
+  });
+
+  it("ignores a reason it does not know", async () => {
+    const { api } = renderAt("/captures?reason=boring");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).not.toHaveProperty("reason");
+  });
+
   it("does not open the capture when a tick box is clicked", async () => {
     renderAt("/captures", two());
     await screen.findByText("111");

@@ -73,6 +73,7 @@ export interface EventQuery {
   to?: string;
   version?: string;
   release?: string;
+  reason?: string;
   dedupe?: "1";
   limit?: number;
   offset?: number;

@@ -67,6 +67,7 @@ class FilterSpec:
     backend: frozenset[BackendGroup] | None = None
     version: frozenset[int | None] | None = None  # None inside the set: no version was known
     release: frozenset[str] | None = None  # "" inside the set: no release was known
+    reason: str | None = None  # one of LOOK_REASONS: unchecked captures with that reason
     view: View = View.ALL
     q: str = ""
     hide_twins: bool = False
@@ -214,6 +215,8 @@ def apply_filters(events: Sequence[EdgeEvent], spec: FilterSpec) -> Filtered:
         kept = [e for e in kept if e.settings_version in spec.version]
     if spec.release is not None:
         kept = [e for e in kept if e.release_version in spec.release]
+    if spec.reason is not None:
+        kept = [e for e in kept if spec.reason in look_reasons(e)]
     if spec.q.strip():
         needle = re.sub(r"[\s\-]", "", spec.q).upper()
         kept = [e for e in kept if needle in f"{e.digits or ''}{e.letters or ''}"]

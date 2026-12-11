@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from anpr_core.capture_filter import BackendGroup, FilterSpec, View
-from anpr_core.edge import EdgeDecision
+from anpr_core.edge import LOOK_REASONS, EdgeDecision
 from anpr_core.oman import oman_date, oman_midnight
 from anpr_hub.http import HttpError
 
@@ -34,6 +34,12 @@ def _backend(raw: str) -> frozenset[BackendGroup]:
     if raw not in BACKEND_SETS:
         raise HttpError(422, f"backend must be one of {sorted(BACKEND_VALUES)}")
     return BACKEND_SETS[raw]
+
+
+def _reason(raw: str) -> str:
+    if raw not in LOOK_REASONS:
+        raise HttpError(422, f"reason must be one of {sorted(LOOK_REASONS)}")
+    return raw
 
 
 def _version(raw: str) -> frozenset[int | None]:
@@ -98,6 +104,7 @@ def list_spec(query: Mapping[str, str], now: datetime, max_days: int) -> FilterS
         backend=_backend(query["backend"]) if "backend" in query else None,
         version=_version(query["version"]) if "version" in query else None,
         release=_release(query["release"]) if "release" in query else None,
+        reason=_reason(query["reason"]) if "reason" in query else None,
         view=_view(query.get("view", "all")),
         q=query.get("q", ""),
         hide_twins=query.get("dedupe") == "1",

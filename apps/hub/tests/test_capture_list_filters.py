@@ -159,3 +159,15 @@ def test_the_counts_follow_the_filters_but_not_the_view(world: World) -> None:
     )
     assert reply.body["items"] == []  # type: ignore[index]
     assert reply.body["counts"]["all"] == 2  # type: ignore[index]
+
+
+def test_a_reason_keeps_only_unchecked_captures_a_person_should_look_at_for_it(
+    world: World,
+) -> None:
+    save(world, "far", "2026-12-04T10:00:00Z", digits="1", vehicle_area=0.04)
+    save(world, "near", "2026-12-04T10:01:00Z", digits="2", vehicle_area=0.25)
+    save(world, "noplate", "2026-12-04T10:02:00Z", digits=None, decision=EdgeDecision.NO_PLATE)
+    assert ids(world, reason="small_vehicle") == ["far"]
+    assert ids(world, reason="no_plate") == ["noplate"]
+    assert ids(world, reason="frames_disagree") == []
+    assert world.call("GET", "/api/edge/events", query={"reason": "boring"}).status == 422
