@@ -452,6 +452,7 @@ export interface CameraSave {
 export interface CaptureReviewBody {
   annotations?: BoxIn[];
   front?: boolean;
+  near_enough?: boolean | null;
   plate_text?: string | null;
   plate_unreadable?: boolean;
 }
@@ -757,6 +758,7 @@ export interface PlateProposal {
 export interface CaptureReview {
   checked_at: string;
   image_id: string | null;
+  near_enough: boolean | null;
   outcome: CaptureOutcome;
   plate: string | null;
 }

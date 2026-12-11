@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { boxesFromDetections, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
+import { boxesFromDetections, checklist, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
 import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
 import { percent } from "../lib/captures";
 
@@ -37,7 +37,9 @@ interface Props {
 
 export function CaptureCheck({ event, onDone }: Props) {
   const api = useApi();
-  const [front, setFront] = useState(event.review?.outcome !== "not_front");
+  // Neither question is pre-answered: a rear that is passed as a front would train the wrong thing.
+  const [front, setFront] = useState<boolean | null>(event.review ? event.review.outcome !== "not_front" : null);
+  const [near, setNear] = useState<boolean | null>(event.review?.near_enough ?? null);
   const [boxes, setBoxes] = useState<EditableBox[]>(() => boxesFromDetections(event.detections));
   const [selected, setSelected] = useState<number | null>(null);
   const [drawClass, setDrawClass] = useState(PLATE);
@@ -67,7 +69,8 @@ export function CaptureCheck({ event, onDone }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id]);
 
-  const problem = problemWith(front, boxes, plate);
+  const problem = problemWith(front, near, boxes, plate);
+  const rows = checklist(front, near, boxes, plate, event.verification);
   const shown = plateToShow(boxes, selected);
 
   const save = async () => {
@@ -75,7 +78,7 @@ export function CaptureCheck({ event, onDone }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await api.reviewCapture(event.id, toCaptureBody(front, boxes, plate));
+      await api.reviewCapture(event.id, toCaptureBody(front === true, near, boxes, plate));
       onDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "could not save");
@@ -108,25 +111,27 @@ export function CaptureCheck({ event, onDone }: Props) {
       if (isTyping(e.target)) return;
       if (e.key === "y" || e.key === "Y") setFront(true);
       else if (e.key === "n" || e.key === "N") setFront(false);
+      else if (e.key === "c" || e.key === "C") setNear(true);
+      else if (e.key === "f" || e.key === "F") setNear(false);
       else if (e.key === "Delete" || e.key === "Backspace") removeSelected();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [front, boxes, plate, selected, saving]);
+  }, [front, near, boxes, plate, selected, saving]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="space-y-2">
         <BoxEditor
           imageUrl={event.image_url}
-          boxes={front ? boxes : []}
+          boxes={front === false ? [] : boxes}
           selected={selected}
           drawClass={drawClass}
-          onChange={(next) => front && setBoxes(next)}
+          onChange={(next) => front !== false && setBoxes(next)}
           onSelect={setSelected}
         />
-        {front && (
+        {front === true && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-muted-foreground">Draw a</span>
             {[PLATE, FRONT].map((classId) => (
@@ -146,17 +151,44 @@ export function CaptureCheck({ event, onDone }: Props) {
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Is this the front of the vehicle nearest the camera?</legend>
           <div className="flex gap-2">
-            <Button type="button" variant={front ? "default" : "outline"} aria-pressed={front} onClick={() => setFront(true)}>
+            <Button type="button" variant={front === true ? "default" : "outline"} aria-pressed={front === true} onClick={() => setFront(true)}>
               Yes (Y)
             </Button>
-            <Button type="button" variant={!front ? "default" : "outline"} aria-pressed={!front} onClick={() => setFront(false)}>
-              No (N)
+            <Button type="button" variant={front === false ? "default" : "outline"} aria-pressed={front === false} onClick={() => setFront(false)}>
+              No, a rear or a side (N)
             </Button>
           </div>
-          {!front && <p className="text-xs text-muted-foreground">A rear or a side. It is kept as an example of what to ignore.</p>}
+          {front === false && <p className="text-xs text-muted-foreground">It is kept as an example of what to ignore.</p>}
         </fieldset>
 
-        {front && (
+        {front === true && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Is it close enough to the gate to read the plate?</legend>
+            <div className="flex gap-2">
+              <Button type="button" variant={near === true ? "default" : "outline"} aria-pressed={near === true} onClick={() => setNear(true)}>
+                Yes, close (C)
+              </Button>
+              <Button type="button" variant={near === false ? "default" : "outline"} aria-pressed={near === false} onClick={() => setNear(false)}>
+                No, too far (F)
+              </Button>
+            </div>
+          </fieldset>
+        )}
+
+        <table className="w-full text-sm" data-testid="checklist">
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.question} className="border-b last:border-0">
+                <th scope="row" className="py-1 pr-2 text-left font-normal text-muted-foreground">
+                  {row.question}
+                </th>
+                <td className={row.tone === "yes" ? "py-1 text-emerald-700" : row.tone === "no" ? "py-1 text-red-700" : "py-1 text-muted-foreground"}>{row.answer}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {front === true && (
           <div className="space-y-3">
             {shown && size ? (
               <PlateZoom imageUrl={event.image_url} imageWidth={size.width} imageHeight={size.height} rect={shown.rect} />

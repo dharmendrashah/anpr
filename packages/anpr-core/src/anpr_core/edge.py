@@ -72,6 +72,9 @@ class CaptureReview(BaseModel):
     outcome: CaptureOutcome
     checked_at: str
     plate: str | None = None  # what the person typed (a correction or a confirmation)
+    # Whether the vehicle was close enough to the gate to read. None: not asked (a bulk check or an
+    # older check). Lets the "far away" size limit be tested against what people say.
+    near_enough: bool | None = None
     image_id: str | None = None  # the hub image the capture was adopted as
 
 

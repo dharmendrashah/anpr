@@ -80,3 +80,6 @@ On 10 Dec the owner decided that digits the backend confirmed (a full-digit matc
 
 ## L48: only a backend success counts as proof the pipeline worked
 On 10 Dec the owner set the measure: a pass is a success only when the backend confirms the gate's digits. A backend that finds no vehicle, refuses, or does not answer now puts the capture in "needs a look" (`backend_failed` is new; earlier an error was ignored as "says nothing about the read"). Frame disagreement is flagged only when there is no such success. The same successes are the only reads used as extra training labels (L47).
+
+## L49: a check form that starts on "Yes" lets a rear pass as a front
+On 11 Dec a truck's rear (tail lights, a plate low on the tailgate) was shown with a truck_front box and the form already said "Yes". The "No" button existed but nothing made the person look at it. The front question now starts unanswered, a second question (close enough to the gate to read) is asked for every front and stored as `near_enough`, and a table under them lists the five things a check settles: front, near enough, plate there, readable with letters, backend confirmed. The last three come from the picture and the backend, not from a question. A not-front still becomes a background example for the next detector training.

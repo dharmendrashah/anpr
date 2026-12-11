@@ -878,6 +878,17 @@
           ],
           "default": null
         },
+        "near_enough": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "outcome": {
           "$ref": "#/$defs/CaptureOutcome"
         },
@@ -896,6 +907,7 @@
       "required": [
         "checked_at",
         "image_id",
+        "near_enough",
         "outcome",
         "plate"
       ],
@@ -914,6 +926,17 @@
         "front": {
           "default": true,
           "type": "boolean"
+        },
+        "near_enough": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "plate_text": {
           "anyOf": [

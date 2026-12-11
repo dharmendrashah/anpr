@@ -87,7 +87,7 @@ describe("capture popup", () => {
   });
 
   it("shows what a person decided when the capture was already checked", async () => {
-    renderAt("/captures?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, image_id: null } })) }));
+    renderAt("/captures?open=evt-1", fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "not_front", checked_at: "t", plate: null, near_enough: null, image_id: null } })) }));
     expect(await screen.findByText("Not a front")).toBeInTheDocument();
   });
 
@@ -150,8 +150,11 @@ describe("checking a capture", () => {
     return view;
   };
 
+  const answer = () => userEvent.keyboard("yc");
+
   it("starts with the device's boxes and read, and saves it as it is", async () => {
     const { api } = await open();
+    await answer();
     expect(screen.getAllByTestId("box")).toHaveLength(2);
     expect(screen.getByLabelText("What does the plate say?")).toHaveValue("56880");
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
@@ -163,12 +166,14 @@ describe("checking a capture", () => {
 
   it("goes to the next capture, keeping the filters, after saving", async () => {
     await open(undefined, "/captures?open=evt-1&view=all");
+    await answer();
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
     await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-2&view=all"));
   });
 
   it("sends the typed plate, tidied", async () => {
     const { api } = await open();
+    await answer();
     const field = screen.getByLabelText("What does the plate say?");
     await userEvent.clear(field);
     await userEvent.type(field, "56300 wa{Enter}");
@@ -177,6 +182,7 @@ describe("checking a capture", () => {
 
   it("will not save without a plate, until it is ticked as unreadable", async () => {
     const { api } = await open();
+    await answer();
     await userEvent.clear(screen.getByLabelText("What does the plate say?"));
     const save = screen.getByRole("button", { name: /Save and next/ });
     expect(save).toBeDisabled();
@@ -185,6 +191,34 @@ describe("checking a capture", () => {
     expect(save).toBeEnabled();
     await userEvent.click(save);
     expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({ plate_unreadable: true });
+  });
+
+  it("starts with neither question answered and will not save until both are", async () => {
+    const { api } = await open();
+    const save = screen.getByRole("button", { name: /Save and next/ });
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Say whether this is the front of the vehicle/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("What does the plate say?")).not.toBeInTheDocument();
+    await userEvent.keyboard("y");
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/Say whether the vehicle is close enough/)).toBeInTheDocument();
+    await userEvent.keyboard("f");
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toMatchObject({ front: true, near_enough: false });
+  });
+
+  it("lists the five questions with what is known about each", async () => {
+    await open();
+    await answer();
+    const table = within(screen.getByTestId("checklist"));
+    expect(table.getByText("Front of the vehicle").nextSibling).toHaveTextContent("Yes");
+    expect(table.getByText("Close enough to the gate").nextSibling).toHaveTextContent("Yes");
+    expect(table.getByText("Plate there").nextSibling).toHaveTextContent("Yes");
+    expect(table.getByText("Plate readable, digits with letters").nextSibling).toHaveTextContent("Digits only");
+    expect(table.getByText("Backend confirms this trip")).toBeInTheDocument();
+    await userEvent.keyboard("n");
+    expect(table.queryByText("Plate there")).not.toBeInTheDocument();
   });
 
   it("says No to a rear or side with N, and sends only that", async () => {
@@ -197,6 +231,7 @@ describe("checking a capture", () => {
 
   it("does not take letters typed in the plate field as shortcuts", async () => {
     await open();
+    await answer();
     const field = screen.getByLabelText("What does the plate say?");
     await userEvent.clear(field);
     await userEvent.type(field, "n1y");
@@ -206,6 +241,7 @@ describe("checking a capture", () => {
 
   it("shows the hub's refusal and stays on the capture", async () => {
     await open(fakeApi({ reviewCapture: vi.fn(async () => { throw new Error("the picture has not arrived yet"); }) }));
+    await answer();
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
     expect(await screen.findByText("the picture has not arrived yet")).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent("/captures?open=evt-1");
@@ -214,7 +250,7 @@ describe("checking a capture", () => {
 
   it("offers to undo a check that was made", async () => {
     const api = fakeApi({
-      edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", image_id: "i" } })),
+      edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", near_enough: null, image_id: "i" } })),
       undoCaptureReview: vi.fn(async () => detail()),
     });
     await open(api);
@@ -229,6 +265,7 @@ describe("the vision model's suggestion", () => {
     const view = renderAt("/captures?open=evt-1", api);
     await plateIn();
     await userEvent.click(screen.getByRole("button", { name: "Check this capture" }));
+    await userEvent.keyboard("yc");
     return view;
   };
   const proposed = (over = {}) => ({ digits: "56880", letters: "KH", readable: true, confidence: 0.9, model: "m", proposed_at: "2026-12-09T10:00:00Z", ...over });
@@ -257,7 +294,7 @@ describe("the vision model's suggestion", () => {
   });
 
   it("does not ask for a capture a person has already checked", async () => {
-    const review = { outcome: "right", checked_at: "2026-12-09T10:00:00Z", plate: "56880", image_id: "i" } as const;
+    const review = { outcome: "right", checked_at: "2026-12-09T10:00:00Z", plate: "56880", near_enough: null, image_id: "i" } as const;
     const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { review })) });
     renderAt("/captures?open=evt-1", api);
     await plateIn();

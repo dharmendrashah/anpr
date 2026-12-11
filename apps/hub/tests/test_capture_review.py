@@ -147,6 +147,7 @@ def test_a_plate_that_cannot_be_read_is_recorded_without_text(world: World) -> N
         "outcome": "unreadable",
         "checked_at": "2026-12-04T20:00:00Z",
         "plate": None,
+        "near_enough": None,
         "image_id": image_id,
     }
     record = _image(world, image_id)
@@ -380,3 +381,26 @@ def test_a_flood_of_boxes_is_refused(world: World) -> None:
     _capture(world)
     boxes = [{"class_id": PLATE, "box": SAME[1]["box"]}] * 13
     assert call(world, "PUT", "/api/edge/events/evt-1/review", {"annotations": boxes}).status == 422
+
+
+# --- how near the vehicle was ---
+
+
+@pytest.mark.parametrize("near", [True, False, None])
+def test_whether_the_vehicle_was_near_enough_is_kept_with_the_check(
+    world: World, near: bool | None
+) -> None:
+    _capture(world)
+    response = _review(world, plate_text="56880", near_enough=near)
+    assert response.status == 200
+    assert response.body["review"]["near_enough"] is near
+    assert _stored(world).review is not None
+    assert _stored(world).review.near_enough is near  # type: ignore[union-attr]
+
+
+def test_how_near_it_was_is_not_asked_of_something_that_is_not_a_front(world: World) -> None:
+    _capture(world)
+    response = call(
+        world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "near_enough": True}
+    )
+    assert response.status == 422

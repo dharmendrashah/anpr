@@ -108,12 +108,15 @@ class CaptureReviewBody(BaseModel):
     annotations: list[BoxIn] = Field(default_factory=list)
     plate_text: str | None = None
     plate_unreadable: bool = False
+    near_enough: bool | None = None  # only for a front: close enough to the gate to read
 
     @model_validator(mode="after")
     def _plate_text_or_unreadable(self) -> CaptureReviewBody:
         if len(self.annotations) > MAX_BOXES:
             raise ValueError(f"at most {MAX_BOXES} boxes")
         if not self.front:
+            if self.near_enough is not None:
+                raise ValueError("how near it is only matters for a front")
             return self
         if self.plate_text is not None:
             self.plate_text = normalize_plate(self.plate_text)
@@ -810,6 +813,7 @@ class EdgeService:
             outcome=_outcome(event, body),
             checked_at=now,
             plate=None if not body.front or body.plate_unreadable else body.plate_text,
+            near_enough=body.near_enough,
             image_id=record.id,
         )
         event = event.model_copy(update={"review": review})
