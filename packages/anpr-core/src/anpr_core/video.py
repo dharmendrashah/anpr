@@ -140,3 +140,34 @@ def pick(files: list[VideoFile], moment: datetime, lead: timedelta, count: int) 
     earlier = [f for f in files if f.start <= moment - lead < f.end]
     first = (earlier or holding)[0]
     return [f for f in files if f.start >= first.start][:count]
+
+
+def recordings_between(
+    list_uris: Callable[[str], list[str]],
+    length_of: Callable[[str], float | None],
+    folder: str,
+    start: datetime,
+    end: datetime,
+) -> list[VideoFile]:
+    """Every recording in `folder` (a URI ending in `/`) that may overlap `start` to `end`.
+
+    Day folders follow the UTC date. Files whose name puts them well outside the window are left
+    out, so only the lengths that are needed are read.
+    """
+    near: list[NamedFile] = []
+    margin = FALLBACK_LENGTH * 2
+    for offset in range((end.date() - start.date()).days + 1):
+        day = start.date() + timedelta(days=offset)
+        for uri in list_uris(f"{folder}{day:%Y-%m-%d}/"):
+            named = parse_name(uri, day)
+            if named is not None and start - margin <= named.base <= end:
+                near.append(named)
+    return lay_out(near, length_of)
+
+
+def position_in(files: list[VideoFile], moment: datetime) -> tuple[VideoFile, float] | None:
+    """The file holding `moment` and the seconds into it, or None if nothing was recording."""
+    for file in files:
+        if file.start <= moment < file.end:
+            return file, (moment - file.start).total_seconds()
+    return None

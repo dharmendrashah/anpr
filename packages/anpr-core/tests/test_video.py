@@ -9,6 +9,8 @@ from anpr_core.video import (
     mp4_duration,
     parse_name,
     pick,
+    position_in,
+    recordings_between,
 )
 
 UTC = timezone.utc
@@ -152,3 +154,25 @@ def test_nothing_is_played_when_nothing_was_recording() -> None:
     assert pick(files, at(10, 20), timedelta(seconds=10), 3) == []
     assert pick([], at(10, 20), timedelta(seconds=10), 3) == []
     assert pick(files, at(10, 10), timedelta(seconds=10), 3) == []  # an end is not covered
+
+
+def test_recordings_between_lists_each_day_and_skips_files_far_outside_the_window() -> None:
+    folder = "gs://tmsvideo/recordings/sohar/wb01/172.19.22.2/"
+    names = {
+        f"{folder}2026-12-09/172.19.22.2-{int(at(10).timestamp())}-000.mp4",
+        f"{folder}2026-12-09/172.19.22.2-{int(at(3).timestamp())}-000.mp4",  # hours before
+        f"{folder}2026-12-09/notes.txt",
+    }
+    asked: list[str] = []
+
+    def listing(prefix: str) -> list[str]:
+        asked.append(prefix)
+        return sorted(n for n in names if n.startswith(prefix))
+
+    files = recordings_between(listing, lambda _uri: 600.0, folder, at(10, 5), at(10, 8))
+    assert asked == [f"{folder}2026-12-09/"]
+    assert [f.start for f in files] == [at(10)]
+    held = position_in(files, at(10, 5))
+    assert held is not None
+    assert held[1] == 300.0
+    assert position_in(files, at(10, 10)) is None
