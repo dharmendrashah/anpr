@@ -116,6 +116,7 @@ export class ReviewTimer {
   private loadedId: string | null = null;
   private loadedAt = 0;
   private layout: Layout = "full editor";
+  private fullEditorFor: string | null = null; // the person opened the full editor before the plate picture loaded
   private savedAt: number | null = null;
   private readonly counted = new Set<string>();
 
@@ -129,7 +130,8 @@ export class ReviewTimer {
     if (this.loadedId === id) return;
     const now = this.clock();
     this.loadedId = id;
-    this.layout = layout;
+    this.layout = this.fullEditorFor === id ? "full editor" : layout;
+    this.fullEditorFor = null;
     this.loadedAt = now;
     if (this.savedAt === null) return;
     const wait = now - this.savedAt;
@@ -138,8 +140,9 @@ export class ReviewTimer {
   }
 
   /** The person opened the full editor on the running image: the start time stays, the tag changes. */
-  setLayout(layout: Layout): void {
-    this.layout = layout;
+  setLayout(id: string, layout: Layout): void {
+    if (this.loadedId === id) this.layout = layout;
+    else this.fullEditorFor = layout === "full editor" ? id : null;
   }
 
   /** The image was skipped or stepped back to: nothing is counted and no time carries over. */

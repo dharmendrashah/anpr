@@ -169,38 +169,47 @@ export const hidesPlate = (image: ImageView, queue: string): boolean =>
   image.exam || image.audit_pending || queue === "audit";
 
 /** The plate field starts from what a person saved, never from the device. Blind images start empty. */
-export function defaultPlate(image: ImageView): PlateEntry {
-  if (image.exam || image.audit_pending) return { text: "", unreadable: false };
+export function defaultPlate(image: ImageView, queue: string): PlateEntry {
+  if (hidesPlate(image, queue)) return { text: "", unreadable: false };
   return { text: image.plate_text ?? "", unreadable: image.plate_unreadable };
 }
 
 /** What the device read, shown as a chip to check against the picture. Blind images show none. */
-export function deviceRead(image: ImageView): string | null {
-  if (image.exam || image.audit_pending) return null;
+export function deviceRead(image: ImageView, queue: string): string | null {
+  if (hidesPlate(image, queue)) return null;
   return image.suggested_plate ?? image.backend_digits ?? null;
 }
 
-/** Can the plate-only layout be used? One front and a plate box to enlarge. Else the full editor. */
+/** Are the boxes different from the ones the image started with? */
+export function boxesEdited(image: ImageView, boxes: readonly EditableBox[]): boolean {
+  return JSON.stringify(boxes) !== JSON.stringify(startingBoxes(image));
+}
+
+/**
+ * Can the plate-only layout be used? Only in the plate-missing queue, with exactly one front and a
+ * plate box to enlarge, and with the boxes as they were saved, so no box edit is hidden. Else the
+ * full editor.
+ */
 export function plateOnlyFits(queue: string, image: ImageView, boxes: readonly EditableBox[]): boolean {
   return (
     queue === "needs_plate" &&
-    !image.exam &&
-    !image.audit_pending &&
+    !hidesPlate(image, queue) &&
     truckFrontCount(boxes) === 1 &&
-    plateToShow(boxes, null) !== null
+    plateToShow(boxes, null) !== null &&
+    !boxesEdited(image, boxes)
   );
 }
 
 /** Has the person changed anything on this image that is not saved yet? */
 export function isDirty(
   image: ImageView,
+  queue: string,
   draft: { boxes: readonly EditableBox[]; plate: PlateEntry | null } | undefined,
 ): boolean {
   if (draft === undefined) return false;
-  const same = (a: readonly EditableBox[], b: readonly EditableBox[]) => JSON.stringify(a) === JSON.stringify(b);
-  if (!same(draft.boxes, startingBoxes(image))) return true;
+  if (boxesEdited(image, draft.boxes)) return true;
   if (draft.plate === null) return false;
-  const start = defaultPlate(image);
+  const start = defaultPlate(image, queue);
   return draft.plate.text !== start.text || draft.plate.unreadable !== start.unreadable;
 }
 

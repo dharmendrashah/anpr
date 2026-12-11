@@ -73,6 +73,37 @@ describe("ReviewTimer", () => {
     expect(timer.samples("proposed")).toEqual([{ typing: 3000, layout: "full editor", width: 390 }]);
   });
 
+  it("tags a plate-only sample, and counts the full-editor ones apart", () => {
+    timer.imageLoaded("a", "needs_plate", "plate-only");
+    now += 3000;
+    timer.commit("needs_plate", timer.stop("a"), 1280);
+    handle("b", 5000);
+    expect(timer.samples("needs_plate").map((s) => s.layout)).toEqual(["plate-only", "full editor"]);
+    expect(timer.stats("needs_plate").fullEditor).toBe(1);
+  });
+
+  it("opening the full editor after the load keeps the start time and changes the tag", () => {
+    timer.imageLoaded("a", "needs_plate", "plate-only");
+    now += 2000;
+    timer.setLayout("a", "full editor");
+    now += 3000;
+    timer.commit("needs_plate", timer.stop("a"), 1280);
+    expect(timer.samples("needs_plate")).toEqual([{ typing: 5000, layout: "full editor", width: 1280 }]);
+  });
+
+  it("opening the full editor before the plate picture loads still tags the sample full editor", () => {
+    timer.setLayout("a", "full editor");
+    timer.imageLoaded("a", "needs_plate", "plate-only");
+    now += 4000;
+    timer.commit("needs_plate", timer.stop("a"), 1280);
+    expect(timer.samples("needs_plate")[0]?.layout).toBe("full editor");
+    handle("b", 1000); // the next image is not affected
+    expect(timer.samples("needs_plate")[1]?.layout).toBe("full editor");
+    timer.imageLoaded("c", "needs_plate", "plate-only");
+    timer.commit("needs_plate", timer.stop("c"), 1280);
+    expect(timer.samples("needs_plate")[2]?.layout).toBe("plate-only");
+  });
+
   it("leaves an idle image out of the samples and counts it apart", () => {
     handle("a", IDLE_MS + 1);
     expect(timer.stats("needs_plate")).toMatchObject({ count: 0, idle: 1 });

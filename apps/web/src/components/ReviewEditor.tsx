@@ -96,23 +96,26 @@ export function ReviewEditor({
   const setSelected = (index: number | null) => update({ selected: index });
   const setDrawClass = (id: number) => update({ drawClass: id });
 
-  const plate: PlateEntry = state.plate ?? defaultPlate(image);
+  const plate: PlateEntry = state.plate ?? defaultPlate(image, queue);
   const setPlate = (entry: PlateEntry) => update({ plate: entry });
   const plateDecided = plateIsDecided(plate);
   const shownPlate = plateToShow(boxes, selected);
   const exam = image.exam;
-  const read = deviceRead(image);
+  const read = deviceRead(image, queue);
   const chipShows = read !== null && !plate.unreadable && plate.text !== read;
-  const [fullEditor, setFullEditor] = useState(false);
-  const plateOnly = !fullEditor && plateOnlyFits(queue, image, boxes);
+  // Chosen once when the image opens, so drawing a box never swaps the layout under the pointer.
+  const [fullEditor, setFullEditor] = useState(() => !plateOnlyFits(queue, image, boxes));
+  const plateOnly = !fullEditor;
   const plateField = useRef<HTMLInputElement>(null);
 
   const openFullEditor = () => {
-    reviewTimer.setLayout("full editor");
+    reviewTimer.setLayout(image.id, "full editor");
     setFullEditor(true);
   };
-  const useDeviceRead = () => {
-    if (read !== null) setPlate({ text: read, unreadable: false });
+  const fillFromDeviceRead = () => {
+    if (read === null) return;
+    setPlate({ text: read, unreadable: false });
+    plateField.current?.focus();
   };
 
   // A screen with a pointer starts on the plate field; a phone does not, or its keyboard would open.
@@ -148,8 +151,6 @@ export function ReviewEditor({
     if (busy) return;
     onBack();
   }, [busy, onBack]);
-
-  const skip = useCallback(() => onSkip(), [onSkip]);
 
   const sendBack = async () => {
     if (busy) return;
@@ -196,7 +197,7 @@ export function ReviewEditor({
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
       if (event.key === "Enter" && target?.tagName === "BUTTON") return; // the button acts, not Accept
-      if (event.key === "s") skip();
+      if (event.key === "s") onSkip();
       else if (event.key === "b") goBack();
       else if (exam) return; // an exam image is only looked at
       else if (event.key === "Enter") void finish(false);
@@ -240,22 +241,22 @@ export function ReviewEditor({
 
       <div className={plateOnly ? "mx-auto flex w-full max-w-2xl flex-col gap-4" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
         {!plateOnly && (
-        <Card className="overflow-hidden py-0">
-          <BoxEditor
-            readOnly={exam}
-            imageUrl={image.url}
-            boxes={boxes}
-            selected={selected}
-            drawClass={drawClass}
-            onChange={setBoxes}
-            onSelect={setSelected}
-            onError={onPictureError}
-            onLoad={() => {
-              reviewTimer.imageLoaded(image.id, queue, "full editor");
-              onPace();
-            }}
-          />
-        </Card>
+          <Card className="overflow-hidden py-0">
+            <BoxEditor
+              readOnly={exam}
+              imageUrl={image.url}
+              boxes={boxes}
+              selected={selected}
+              drawClass={drawClass}
+              onChange={setBoxes}
+              onSelect={setSelected}
+              onError={onPictureError}
+              onLoad={() => {
+                reviewTimer.imageLoaded(image.id, queue, "full editor");
+                onPace();
+              }}
+            />
+          </Card>
         )}
 
         <div className="flex flex-col gap-4">
@@ -283,97 +284,99 @@ export function ReviewEditor({
               </Card>
             )}
             {!exam && (
-            <Card className="order-1">
-              <CardHeader>
-                <CardTitle className="text-base">Plate number</CardTitle>
-                <CardDescription>Type what is written on the plate, digits then letters.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {shownPlate ? (
-                  <PlateZoom
-                    imageUrl={image.url}
-                    imageWidth={image.width}
-                    imageHeight={image.height}
-                    rect={shownPlate.rect}
-                    {...(plateOnly
-                      ? {
-                          onLoad: () => {
-                            reviewTimer.imageLoaded(image.id, queue, "plate-only");
-                            onPace();
-                          },
-                          onError: onPictureError,
-                        }
-                      : {})}
-                  />
-                ) : (
-                  <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                    No plate box on this image. Draw one to see it enlarged.
-                  </p>
-                )}
-                <div className="space-y-2">
-                  <Label htmlFor="plate-number">Plate number</Label>
-                  <Input
-                    id="plate-number"
-                    value={plate.unreadable ? "" : plate.text}
-                    disabled={plate.unreadable}
-                    onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
-                    ref={plateField}
-                    data-leave-on-escape=""
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void finish(false);
-                      else if (e.key === "Tab" && !e.shiftKey && plate.text === "" && chipShows) {
-                        e.preventDefault(); // focus stays in the field
-                        useDeviceRead();
-                      }
-                    }}
-                    placeholder="for example 1871 or 283KH"
-                    inputMode="text"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="h-12 font-mono text-xl tracking-widest"
-                    aria-invalid={!plate.unreadable && plate.text !== "" && !plateDecided}
-                  />
-                  {chipShows && (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        className="rounded-md border border-dashed px-3 py-1.5 font-mono text-xl tracking-widest hover:bg-muted"
-                        aria-label={`Use the device's read ${read}`}
-                        onClick={useDeviceRead}
-                      >
-                        {read}
-                      </button>
-                      <span className="text-xs text-muted-foreground">
-                        Device read: check the picture, the letters are often wrong. Tab fills it in.
-                      </span>
-                    </div>
+              <Card className="order-1">
+                <CardHeader>
+                  <CardTitle className="text-base">Plate number</CardTitle>
+                  <CardDescription>Type what is written on the plate, digits then letters.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {shownPlate ? (
+                    <PlateZoom
+                      imageUrl={image.url}
+                      imageWidth={image.width}
+                      imageHeight={image.height}
+                      rect={shownPlate.rect}
+                      {...(plateOnly
+                        ? {
+                            onLoad: () => {
+                              reviewTimer.imageLoaded(image.id, queue, "plate-only");
+                              onPace();
+                            },
+                            onError: onPictureError,
+                          }
+                        : {})}
+                    />
+                  ) : (
+                    <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                      No plate box on this image. Draw one to see it enlarged.
+                    </p>
                   )}
-                </div>
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4"
-                    checked={plate.unreadable}
-                    onChange={(e) => setPlate({ text: plate.text, unreadable: e.target.checked })}
-                  />
-                  <span>
-                    <span className="font-medium">Cannot be read</span>
-                    <span className="block text-muted-foreground">Too blurred, dirty or hidden to read.</span>
-                  </span>
-                </label>
-                {rearOnly && (
-                  <p className="text-xs text-muted-foreground">
-                    Only a rear or side is marked, so there is no plate to type. It is saved as a vehicle to ignore.
-                  </p>
-                )}
-                {!rearOnly && !plateDecided && (
-                  <p className="text-xs text-amber-800">
-                    Type the plate number, or tick "Cannot be read", before accepting.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+                  <div className="space-y-2">
+                    <Label htmlFor="plate-number">Plate number</Label>
+                    <Input
+                      id="plate-number"
+                      value={plate.unreadable ? "" : plate.text}
+                      disabled={plate.unreadable}
+                      onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
+                      ref={plateField}
+                      data-leave-on-escape=""
+                      onKeyDown={(e) => {
+                        if (e.ctrlKey || e.metaKey || e.altKey) return;
+                        if (e.key === "Enter") void finish(false);
+                        else if (e.key === "Tab" && !e.shiftKey && plate.text === "" && chipShows) {
+                          e.preventDefault(); // focus stays in the field
+                          fillFromDeviceRead();
+                        }
+                      }}
+                      placeholder="for example 1871 or 283KH"
+                      inputMode="text"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="h-12 font-mono text-xl tracking-widest"
+                      aria-invalid={!plate.unreadable && plate.text !== "" && !plateDecided}
+                    />
+                    {chipShows && (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          className="rounded-md border border-dashed px-3 py-1.5 font-mono text-xl tracking-widest hover:bg-muted"
+                          aria-label={`Use the device's read ${read}`}
+                          onClick={fillFromDeviceRead}
+                        >
+                          {read}
+                        </button>
+                        <span className="text-xs text-muted-foreground">
+                          Device read: check the picture, the letters are often wrong.
+                          {plate.text === "" && <span className="hidden lg:inline"> Tab fills it in.</span>}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4"
+                      checked={plate.unreadable}
+                      onChange={(e) => setPlate({ text: plate.text, unreadable: e.target.checked })}
+                    />
+                    <span>
+                      <span className="font-medium">Cannot be read</span>
+                      <span className="block text-muted-foreground">Too blurred, dirty or hidden to read.</span>
+                    </span>
+                  </label>
+                  {rearOnly && (
+                    <p className="text-xs text-muted-foreground">
+                      Only a rear or side is marked, so there is no plate to type. It is saved as a vehicle to ignore.
+                    </p>
+                  )}
+                  {!rearOnly && !plateDecided && (
+                    <p className="text-xs text-amber-800">
+                      Type the plate number, or tick "Cannot be read", before accepting.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
             )}
 
             {plateOnly && (
@@ -383,104 +386,104 @@ export function ReviewEditor({
             )}
 
             {!plateOnly && !exam && (
-            <Card className="order-2">
-              <CardHeader>
-                <CardTitle className="text-base">Boxes</CardTitle>
-                <CardDescription>
-                  Dashed boxes are the AI's. Drag on the photo to draw, drag a box to move it, drag a
-                  corner of the selected box to resize. Boxes you touch count as yours.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium">
-                    New box class <span className="hidden text-muted-foreground lg:inline">(keys 1–{HUB_CLASSES.length})</span>
-                  </legend>
-                  <div className="flex gap-2">
-                    {HUB_CLASSES.map((name, id) => (
-                      <Button
-                        key={name}
-                        type="button"
-                        size="sm"
-                        variant={drawClass === id ? "default" : "outline"}
-                        aria-pressed={drawClass === id}
-                        onClick={() => setDrawClass(id)}
-                      >
-                        <span style={{ color: colorOf(id) }}>■</span> {name}
-                      </Button>
-                    ))}
-                  </div>
-                </fieldset>
-                {selected !== null && boxes[selected] && (
-                  <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
-                    <span className="shrink-0">Selected box</span>
-                    <select
-                      aria-label="Class of the selected box"
-                      className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
-                      value={boxes[selected].classId}
-                      onChange={(e) =>
-                        setBoxes(
-                          boxes.map((box, i) =>
-                            i === selected ? { ...box, classId: Number(e.target.value), origin: "human" } : box,
-                          ),
-                        )
-                      }
-                    >
+              <Card className="order-2">
+                <CardHeader>
+                  <CardTitle className="text-base">Boxes</CardTitle>
+                  <CardDescription>
+                    Dashed boxes are the AI's. Drag on the photo to draw, drag a box to move it, drag a
+                    corner of the selected box to resize. Boxes you touch count as yours.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium">
+                      New box class <span className="hidden text-muted-foreground lg:inline">(keys 1–{HUB_CLASSES.length})</span>
+                    </legend>
+                    <div className="flex gap-2">
                       {HUB_CLASSES.map((name, id) => (
-                        <option key={name} value={id}>
-                          {name}
-                        </option>
+                        <Button
+                          key={name}
+                          type="button"
+                          size="sm"
+                          variant={drawClass === id ? "default" : "outline"}
+                          aria-pressed={drawClass === id}
+                          onClick={() => setDrawClass(id)}
+                        >
+                          <span style={{ color: colorOf(id) }}>■</span> {name}
+                        </Button>
                       ))}
-                    </select>
-                    <Button type="button" size="icon" variant="outline" onClick={removeSelected} aria-label="Delete box">
-                      <Trash2 />
+                    </div>
+                  </fieldset>
+                  {selected !== null && boxes[selected] && (
+                    <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
+                      <span className="shrink-0">Selected box</span>
+                      <select
+                        aria-label="Class of the selected box"
+                        className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                        value={boxes[selected].classId}
+                        onChange={(e) =>
+                          setBoxes(
+                            boxes.map((box, i) =>
+                              i === selected ? { ...box, classId: Number(e.target.value), origin: "human" } : box,
+                            ),
+                          )
+                        }
+                      >
+                        {HUB_CLASSES.map((name, id) => (
+                          <option key={name} value={id}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                      <Button type="button" size="icon" variant="outline" onClick={removeSelected} aria-label="Delete box">
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  )}
+                  {frontMissing && (
+                    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      <p className="font-medium">No vehicle front on this image.</p>
+                      <p>
+                        {queue === "unusable"
+                          ? "It was rejected for that reason. Draw the truck_front box to restore it, or leave it rejected."
+                          : "Draw the truck_front box if you can see the front, otherwise press Reject. Images without a vehicle front are not used."}
+                      </p>
+                    </div>
+                  )}
+                  {tooManyFronts && (
+                    <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+                      <p className="font-medium">{fronts} vehicle fronts are marked.</p>
+                      <p>
+                        Keep only the vehicle nearest the camera (the biggest one). Delete the others: select a box
+                        and press Delete.
+                      </p>
+                    </div>
+                  )}
+                  {doubtful > 0 && (
+                    <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm">
+                      <p className="mb-2 text-red-900">
+                        {doubtful} red {doubtful === 1 ? "box looks" : "boxes look"} wrong (low confidence, a
+                        vehicle far in the background, or a plate that is not on the truck).
+                      </p>
+                      <Button type="button" size="sm" variant="outline" onClick={removeDoubtful}>
+                        Remove {doubtful} doubtful {doubtful === 1 ? "box" : "boxes"}
+                      </Button>
+                    </div>
+                  )}
+                  {image.status !== "proposed" && image.status !== "new" && (
+                    <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void sendBack()}>
+                      <Undo2 />
+                      Send back to review
                     </Button>
-                  </div>
-                )}
-                {frontMissing && (
-                  <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-                    <p className="font-medium">No vehicle front on this image.</p>
-                    <p>
-                      {queue === "unusable"
-                        ? "It was rejected for that reason. Draw the truck_front box to restore it, or leave it rejected."
-                        : "Draw the truck_front box if you can see the front, otherwise press Reject. Images without a vehicle front are not used."}
-                    </p>
-                  </div>
-                )}
-                {tooManyFronts && (
-                  <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-                    <p className="font-medium">{fronts} vehicle fronts are marked.</p>
-                    <p>
-                      Keep only the vehicle nearest the camera (the biggest one). Delete the others: select a box
-                      and press Delete.
-                    </p>
-                  </div>
-                )}
-                {doubtful > 0 && (
-                  <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm">
-                    <p className="mb-2 text-red-900">
-                      {doubtful} red {doubtful === 1 ? "box looks" : "boxes look"} wrong (low confidence, a
-                      vehicle far in the background, or a plate that is not on the truck).
-                    </p>
-                    <Button type="button" size="sm" variant="outline" onClick={removeDoubtful}>
-                      Remove {doubtful} doubtful {doubtful === 1 ? "box" : "boxes"}
+                  )}
+                  {image.status === "reviewed" && (
+                    <Button type="button" variant="outline" className="w-full" onClick={() => void toggleGolden()}>
+                      <Star />
+                      {image.golden ? "Remove from golden set" : "Add to golden set"}
                     </Button>
-                  </div>
-                )}
-                {image.status !== "proposed" && image.status !== "new" && (
-                  <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={() => void sendBack()}>
-                    <Undo2 />
-                    Send back to review
-                  </Button>
-                )}
-                {image.status === "reviewed" && (
-                  <Button type="button" variant="outline" className="w-full" onClick={() => void toggleGolden()}>
-                    <Star />
-                    {image.golden ? "Remove from golden set" : "Add to golden set"}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+                  )}
+                </CardContent>
+              </Card>
             )}
         </div>
       </div>
@@ -488,22 +491,22 @@ export function ReviewEditor({
         <div className="sticky bottom-0 z-20 -mx-1 border-t bg-background/95 p-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
             {!exam && (
-            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
-              <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
-            </Button>
+              <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
+                <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
+              </Button>
             )}
             {canGoBack && (
               <Button type="button" size="lg" variant="outline" className="h-12 flex-none px-4 text-base lg:h-10" disabled={busy} onClick={() => void goBack()}>
                 <Undo /> Back <span className="hidden lg:inline">(b)</span>
               </Button>
             )}
-            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
+            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={onSkip}>
               <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
             </Button>
             {!exam && (
-            <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>
-              <Ban /> Reject <span className="hidden lg:inline">(u)</span>
-            </Button>
+              <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>
+                <Ban /> Reject <span className="hidden lg:inline">(u)</span>
+              </Button>
             )}
           </div>
         </div>

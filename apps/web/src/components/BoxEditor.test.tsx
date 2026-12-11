@@ -41,6 +41,26 @@ describe("BoxEditor", () => {
     expect(onSelect).toHaveBeenLastCalledWith(0);
   });
 
+  it("read-only shows the boxes and ignores drawing, moving and selecting", () => {
+    const onChange = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <BoxEditor imageUrl="https://img/x.jpg" boxes={[existing]} selected={null} drawClass={1} onChange={onChange} onSelect={onSelect} readOnly />,
+    );
+    const surface = screen.getByTestId("box-surface");
+    surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect;
+    const at = (x: number, y: number) => ({ clientX: x * 1000, clientY: y * 500, pointerId: 1 });
+    fireEvent.pointerDown(surface, at(0.3, 0.3));
+    fireEvent.pointerMove(surface, at(0.4, 0.3));
+    fireEvent.pointerUp(surface, at(0.4, 0.3));
+    fireEvent.pointerDown(surface, at(0.6, 0.6));
+    fireEvent.pointerMove(surface, at(0.9, 0.9));
+    fireEvent.pointerUp(surface, at(0.9, 0.9));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getAllByTestId("box")).toHaveLength(1);
+  });
+
   it("ignores a click that does not make a box", () => {
     const { surface, onChange, at } = setup();
     fireEvent.pointerDown(surface, at(0.5, 0.5));

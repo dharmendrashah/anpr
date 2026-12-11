@@ -141,7 +141,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     return frozen.slice(index + 1).find((image) => !left.current.has(image.id))?.id ?? null;
   };
 
-  const dirty = view !== undefined && isDirty(view, session.drafts[view.id]);
+  const dirty = view !== undefined && isDirty(view, queue, session.drafts[view.id]);
   const mayLeave = () => !dirty || window.confirm(LEAVE_PROMPT);
   const goTo = (id: string | null) => {
     if (id !== null && !saving && mayLeave()) {

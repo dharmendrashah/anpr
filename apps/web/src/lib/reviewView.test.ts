@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reviewImage } from "../reviewFixtures";
-import { REVIEW_DEFAULTS, boxSummary, defaultPlate, hidesPlate, isDirty, leavesQueue, parseReviewQuery, startingBoxes, toImageFilters } from "./review";
+import { REVIEW_DEFAULTS, boxSummary, defaultPlate, deviceRead, hidesPlate, isDirty, plateOnlyFits, leavesQueue, parseReviewQuery, startingBoxes, toImageFilters } from "./review";
 
 describe("the review address", () => {
   it("reads good values and falls back on bad ones", () => {
@@ -31,19 +31,45 @@ describe("what a row and the popup know", () => {
     expect(hidesPlate(reviewImage("a"), "reviewed")).toBe(false);
   });
 
-  it("starts the plate from the saved one, else the device's read", () => {
-    expect(defaultPlate(reviewImage("a", { plate_text: "8392YR" })).text).toBe("8392YR");
-    expect(defaultPlate(reviewImage("a")).text).toBe("1871");
+  it("starts the plate from the saved one only, never from the device", () => {
+    expect(defaultPlate(reviewImage("a", { plate_text: "8392YR" }), "reviewed").text).toBe("8392YR");
+    expect(defaultPlate(reviewImage("a", { plate_text: null, suggested_plate: "1871" }), "reviewed").text).toBe("");
+  });
+
+  it("is blind in the audit queue even after a save cleared audit_pending", () => {
+    const saved = reviewImage("a", { plate_text: "8392YR", suggested_plate: "1871", audit_pending: false });
+    expect(defaultPlate(saved, "audit")).toEqual({ text: "", unreadable: false });
+    expect(deviceRead(saved, "audit")).toBeNull();
+    expect(deviceRead(saved, "reviewed")).toBe("1871");
+    expect(deviceRead(reviewImage("a", { exam: true }), "reviewed")).toBeNull();
+  });
+
+  it("reads the device's digits when there is no suggestion", () => {
+    expect(deviceRead(reviewImage("a", { suggested_plate: null, backend_digits: "4471" }), "needs_plate")).toBe("4471");
+    expect(deviceRead(reviewImage("a", { suggested_plate: null }), "needs_plate")).toBeNull();
+  });
+
+  it("uses the plate-only layout for one front and a plate, in plate-missing only, with boxes unedited", () => {
+    const image = reviewImage("a", { status: "auto_accepted", annotations: reviewImage("a").proposals });
+    const boxes = startingBoxes(image);
+    expect(plateOnlyFits("needs_plate", image, boxes)).toBe(true);
+    expect(plateOnlyFits("proposed", image, boxes)).toBe(false);
+    expect(plateOnlyFits("needs_plate", image, boxes.slice(0, 1))).toBe(false);
+    expect(plateOnlyFits("needs_plate", image, [...boxes, ...boxes.slice(0, 1)])).toBe(false);
+    expect(plateOnlyFits("needs_plate", image, boxes.slice(1))).toBe(false);
+    expect(plateOnlyFits("needs_plate", reviewImage("a", { exam: true }), boxes)).toBe(false);
+    const nudged = boxes.map((box, i) => (i === 0 ? { ...box, rect: { ...box.rect, x1: 0.01 } } : box));
+    expect(plateOnlyFits("needs_plate", image, nudged)).toBe(false);
   });
 
   it("is dirty only when the boxes or the plate differ from the start", () => {
     const image = reviewImage("a");
     const boxes = startingBoxes(image);
-    expect(isDirty(image, undefined)).toBe(false);
-    expect(isDirty(image, { boxes, plate: null })).toBe(false);
-    expect(isDirty(image, { boxes, plate: defaultPlate(image) })).toBe(false);
-    expect(isDirty(image, { boxes, plate: { text: "55", unreadable: false } })).toBe(true);
-    expect(isDirty(image, { boxes: boxes.slice(1), plate: null })).toBe(true);
+    expect(isDirty(image, "proposed", undefined)).toBe(false);
+    expect(isDirty(image, "proposed", { boxes, plate: null })).toBe(false);
+    expect(isDirty(image, "proposed", { boxes, plate: defaultPlate(image, "proposed") })).toBe(false);
+    expect(isDirty(image, "proposed", { boxes, plate: { text: "55", unreadable: false } })).toBe(true);
+    expect(isDirty(image, "proposed", { boxes: boxes.slice(1), plate: null })).toBe(true);
   });
 
   it("knows which saves take an image out of the queue", () => {
