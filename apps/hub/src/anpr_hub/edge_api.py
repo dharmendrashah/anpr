@@ -229,6 +229,13 @@ class BulkReviewBody(BaseModel):
 
     ids: list[str] = Field(min_length=1, max_length=MAX_BULK)
     action: str = Field(pattern="^(right|not_front)$")
+    not_front_kind: NotFrontKind | None = None  # what the not-fronts show; only with "not_front"
+
+    @model_validator(mode="after")
+    def _kind_only_for_not_fronts(self) -> BulkReviewBody:
+        if self.not_front_kind is not None and self.action != "not_front":
+            raise ValueError("what a not-front shows only matters for the action not_front")
+        return self
 
 
 class Skipped(BaseModel):
@@ -353,10 +360,12 @@ def _outcome(event: EdgeEvent, body: CaptureReviewBody) -> CaptureOutcome:
     return CaptureOutcome.CORRECTED
 
 
-def _bulk_decision(event: EdgeEvent, action: str) -> CaptureReviewBody | str:
+def _bulk_decision(
+    event: EdgeEvent, action: str, kind: NotFrontKind | None = None
+) -> CaptureReviewBody | str:
     """The decision "right" or "not a front" stands for on this capture, or why it cannot."""
     if action == "not_front":
-        return CaptureReviewBody(front=False)
+        return CaptureReviewBody(front=False, not_front_kind=kind)
     fronts = [d for d in event.detections if d.class_id == _TRUCK_FRONT]
     if len(fronts) != 1:
         return "needs exactly one vehicle front to confirm"
@@ -855,7 +864,7 @@ class EdgeService:
             if event is None:
                 skipped.append(Skipped(id=event_id, reason="unknown capture"))
                 continue
-            decision = _bulk_decision(event, body.action)
+            decision = _bulk_decision(event, body.action, body.not_front_kind)
             if isinstance(decision, str):
                 skipped.append(Skipped(id=event_id, reason=decision))
                 continue

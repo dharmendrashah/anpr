@@ -207,6 +207,15 @@ describe("checking many at once", () => {
     expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "not_front" });
   });
 
+  it("marks them not a front with what they show", async () => {
+    const api = two();
+    renderAt("/captures", api);
+    await screen.findByText("111");
+    await userEvent.click(screen.getByLabelText("Select all on this page"));
+    await userEvent.click(screen.getByRole("button", { name: "Rear of vehicle" }));
+    expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "not_front", not_front_kind: "rear" });
+  });
+
   it("does not open the capture when a tick box is clicked", async () => {
     renderAt("/captures", two());
     await screen.findByText("111");

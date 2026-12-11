@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 from anpr_core.jobs import JobKind, JobRecord
+from anpr_core.records import NotFrontKind
 from hub_support import World, build_hub
 from PIL import Image
 
@@ -278,3 +279,20 @@ def test_stats_group_events_by_camera_version_with_the_median_plate_width(world:
     ]
     assert rows == [(None, 1, None, 0, 0), (0, 1, 80, 0, 0), (1, 2, 140, 1, 1)]
     assert gate["median_plate_width_px"] == 120
+
+
+def test_many_rears_can_carry_what_they_show_and_it_reaches_the_training_record(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a", at="2026-12-04T19:50:00Z")
+    body = {"ids": ["a"], "action": "not_front", "not_front_kind": "rear"}
+    assert call(world, "POST", "/api/edge/review-bulk", body).body["done"] == 1
+    assert [r.not_front_kind for r in world.records.list()] == [NotFrontKind.REAR]
+
+
+def test_a_kind_with_the_right_action_is_refused(world: World) -> None:
+    token = _gate(world, "gate-r")
+    _send(world, token, "a")
+    body = {"ids": ["a"], "action": "right", "not_front_kind": "rear"}
+    assert call(world, "POST", "/api/edge/review-bulk", body).status == 422

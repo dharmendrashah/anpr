@@ -354,6 +354,17 @@
           "maxItems": 100,
           "minItems": 1,
           "type": "array"
+        },
+        "not_front_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotFrontKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

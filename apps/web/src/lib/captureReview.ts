@@ -58,6 +58,12 @@ export const KIND_TEXT: Record<NotFrontKind, string> = {
   no_vehicle: "No, no vehicle",
 };
 
+export const BULK_KIND_TEXT: Record<NotFrontKind, string> = {
+  rear: "Rear of vehicle",
+  side: "Side of vehicle",
+  no_vehicle: "No vehicle",
+};
+
 export const BACKEND_QUESTION = "Backend confirms this trip";
 
 export interface CheckRow {

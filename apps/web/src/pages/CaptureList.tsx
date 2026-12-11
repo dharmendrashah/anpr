@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import type { BulkReviewResult, DeviceView, EventCounts, EventView, TrainingTally } from "../api/types.gen";
+import type { BulkReviewResult, DeviceView, EventCounts, EventView, NotFrontKind, TrainingTally } from "../api/types.gen";
 import type { Api } from "../api/client";
 import { useApi } from "../ApiContext";
 import { CaptureDialog } from "./CaptureView";
@@ -30,6 +30,7 @@ import {
   reasonText,
   toEventQuery,
 } from "../lib/captures";
+import { BULK_KIND_TEXT } from "../lib/captureReview";
 import { analyticsLink } from "../lib/analytics";
 import { pages, stableLink } from "../lib/cache";
 import { ago, clock } from "../lib/time";
@@ -130,13 +131,13 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
       return next;
     });
   const allPicked = items.length > 0 && items.every((e) => picked.has(e.id));
-  const bulk = async (action: "right" | "not_front") => {
+  const bulk = async (action: "right" | "not_front", kind?: NotFrontKind) => {
     const [first, ...rest] = [...picked];
     if (first === undefined) return;
     setBusy(true);
     setError(null);
     try {
-      setOutcome(await api.bulkReview({ ids: [first, ...rest], action }));
+      setOutcome(await api.bulkReview(kind === undefined ? { ids: [first, ...rest], action } : { ids: [first, ...rest], action, not_front_kind: kind }));
       setPicked(new Set());
       pages.clear();
       await load(true);
@@ -258,6 +259,11 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void bulk("not_front")}>
             Not a front
           </Button>
+          {(["rear", "side", "no_vehicle"] as const).map((kind) => (
+            <Button key={kind} type="button" size="sm" variant="outline" disabled={busy} onClick={() => void bulk("not_front", kind)}>
+              {BULK_KIND_TEXT[kind]}
+            </Button>
+          ))}
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setPicked(new Set())}>
             Clear
           </Button>
