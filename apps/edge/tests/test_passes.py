@@ -247,3 +247,11 @@ def test_a_new_pass_starts_a_new_frame_log() -> None:
     judgement = tracker.tick(at(14.0))
     assert judgement is not None
     assert [(f.t_ms, f.digits) for f in judgement.frames] == [(0, "2222")]
+
+
+def test_each_logged_frame_carries_how_big_the_kept_front_was() -> None:
+    tracker = PassTracker(SETTINGS)
+    _pass(tracker, obs(0, area=0.04), obs(0.2, area=0.2))
+    judgement = tracker.tick(at(3.0))
+    assert judgement is not None
+    assert [f.front_area for f in judgement.frames] == [0.04, 0.2]

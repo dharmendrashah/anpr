@@ -159,6 +159,8 @@ class FrameRead(BaseModel):
     digits: str | None = Field(default=None, pattern=DIGITS_PATTERN)  # None: no read
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     sharpness: float | None = Field(default=None, ge=0.0, le=50.0)  # edge strength of the plate
+    # Share of the frame the kept front covered. Logged to study which fronts are far or false.
+    front_area: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class Timings(BaseModel):

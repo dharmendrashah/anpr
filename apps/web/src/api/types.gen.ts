@@ -745,6 +745,7 @@ export interface Annotation {
 export interface FrameRead {
   confidence: number | null;
   digits: string | null;
+  front_area: number | null;
   sharpness: number | null;
   t_ms: number;
 }

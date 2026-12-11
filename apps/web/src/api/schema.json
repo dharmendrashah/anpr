@@ -2236,6 +2236,19 @@
           ],
           "default": null
         },
+        "front_area": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "sharpness": {
           "anyOf": [
             {
@@ -2258,6 +2271,7 @@
       "required": [
         "confidence",
         "digits",
+        "front_area",
         "sharpness",
         "t_ms"
       ],

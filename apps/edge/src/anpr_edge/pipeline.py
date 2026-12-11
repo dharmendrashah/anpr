@@ -68,14 +68,14 @@ class FramePipeline:
         started = self._timer()
         vehicles = self._vehicles.detect_image(frame.image)
         after_vehicles = self._timer()
+        trucks = sum(box.class_id == TRUCK_FRONT for box in vehicles)
+        # the same rules the hub applies when it labels: the nearest vehicle only, its plate only
+        nearest = keep_nearest_vehicle(vehicles)
+        if not has_truck_front(nearest):
+            return None  # no front kept: the plate finder, the reader and the backend never run
         plates = self._plates.detect_image(frame.image)
         after_plates = self._timer()
-        found = [*vehicles, *plates]
-        trucks = sum(box.class_id == TRUCK_FRONT for box in found)
-        # the same rules the hub applies when it labels: the nearest vehicle only, its plate only
-        kept = plates_on_trucks(keep_nearest_vehicle(found), best_plate_only=True)
-        if not has_truck_front(kept):
-            return None
+        kept = plates_on_trucks([*nearest, *plates], best_plate_only=True)
         truck = next(box for box in kept if box.class_id == TRUCK_FRONT)
         plate = next((box for box in kept if box.class_id == PLATE), None)
         read: PlateRead | None = None

@@ -246,3 +246,11 @@ def test_a_plate_may_have_seven_digits_but_not_eight() -> None:
             EventIn(**base, digits=bad)
         with pytest.raises(ValidationError, match="digits"):
             FrameRead(t_ms=0, digits=bad)
+
+
+def test_a_frame_log_front_area_is_a_fraction_and_older_logs_without_it_still_load() -> None:
+    assert FrameRead(t_ms=0, front_area=0.25).front_area == 0.25
+    assert FrameRead(t_ms=0).front_area is None
+    for bad in (-0.1, 1.5):
+        with pytest.raises(ValidationError, match="front_area"):
+            FrameRead(t_ms=0, front_area=bad)

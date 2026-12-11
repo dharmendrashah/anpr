@@ -133,3 +133,20 @@ def test_warming_up_runs_every_model_once_and_reports_nothing() -> None:
     pipeline = FramePipeline(vehicles, plates, reader, timer=FakeTimer())
     pipeline.warm_up()
     assert (vehicles.calls, plates.calls, reader.calls) == (1, 1, 1)
+
+
+def test_the_plate_finder_and_the_reader_never_run_when_no_front_is_kept() -> None:
+    plates, reader = FakeDetector(ITS_PLATE), FakeReader(PlateRead("1871", 0.93))
+    for vehicles in ([], [FAR_TRUCK]):
+        pipeline = FramePipeline(FakeDetector(*vehicles), plates, reader, timer=FakeTimer())
+        assert pipeline.observe(frame()) is None
+    assert (plates.calls, reader.calls) == (0, 0)
+
+
+def test_the_plate_finder_runs_once_for_a_kept_front() -> None:
+    plates = FakeDetector(ITS_PLATE)
+    pipeline = FramePipeline(
+        FakeDetector(NEAR_TRUCK), plates, FakeReader(PlateRead("1871", 0.93)), timer=FakeTimer()
+    )
+    assert pipeline.observe(frame()) is not None
+    assert plates.calls == 1

@@ -107,6 +107,7 @@ class PassTracker:
                 digits=read.digits if read else None,
                 confidence=min(1.0, max(0.0, read.confidence)) if read else None,
                 sharpness=None if sharpness is None else min(50.0, max(0.0, sharpness)),
+                front_area=min(1.0, max(0.0, observation.vehicle_area)),
             )
         )
 
