@@ -196,3 +196,22 @@ Training from scratch does not work with this little text (all four OCR candidat
 ## Todo (kept for later)
 - Before any gate gets edge 1.7.0: run the champion through `tools/edge_replay.py` on a CPU and check it gives the same decisions as 1.6.0 (the class mapping in the detector setup has only unit tests). Then one canary gate (not the pilot gate, not the camera-test gate), the owner presses. Not started.
 - Device agent (self-update, health, commands): plan in `.docs/23-device-agent-plan.md`. Owner said yes to all four decisions (11 Dec). Step A (hub report, health, Device tab) and step B (agent package `apps/agent`, `anpr-agent.pyz`, installer step) are built and deployed; the hub serves `/anpr-agent.pyz` and its `.sha256` (hash checked 11 Dec). 11 Dec evening: the agent was installed on `gate-wb1-right` (a Jetson; the first run found and fixed the thermal-file bug, L56) and a real update 1.5.0 to 1.6.0 went through there (real ghcr pull, real `--check`, real switch). The rollback and the daily image cleanup are still proved only on the Mac bench and by tests, not on a gate. The owner is installing the agent on the other three gates. Jetson readings (GPU load path, power mode, `throttled`) still to be recorded from a real `--print`. Step C (update state machine, Software page, `${ANPR_IMAGE}` installer change) is built and bench-tested on this Mac with real Docker and stand-in images (`tools/bench_agent_update.py`: pass, crash rollback, refused check, missing tag, no-models rollback, agent killed mid-verify; all six pass after fixing L55); not proved on a Jetson. Existing gates need one installer re-run before an update works. Allowed hours deferred. Step D (hub command queue, typed actions, read-only list, Console tab `/gates/<id>/console`) is built and tested with fakes and a real local shell, not yet run on a gate; a gate gets the new agent only when its installer is re-run (step E will make the agent update itself). Step E (agent self-update, console action `update_agent`, agent 0.2.0) is built and bench-tested with real `.pyz` builds and a restart loop (`tools/bench_agent_selfupdate.py`: good swap, failed check refused, crash loop undone, unreachable hub undone); not run on a gate or under systemd. Gates on agent 0.1.0 need the installer re-run once. Step F (signed commands, armed free shell, agent 0.3.0) is built and tested (stdlib RSA check against `cryptography`, hub signing and arming, shell masking, web arm UI) but OFF: it needs the owner to review it and run `infra/gcp/setup_command_signing.sh` after `gcloud auth login` (my login has expired), then commit the flag file. Gates get 0.3.0 through the Console "update agent" action. First real install waits until the pilot gate is stable and the owner presses it.
+
+## Review page plan: judge scores (doc 24)
+
+Eight judges, overall score per round, mean in the last row. Plan revision N is scored in round N.
+
+| Judge | R1 | R2 | R3 | R4 | R5 | R6 | R7 | R8 | R9 | R10 | R11 | R12 | R13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Comprehension | 7.4 | 8.6 | 9.0 | 9.3 | 9.4 | 9.6 | 9.6 | 9.7 | 9.7 | 9.7 | 9.7 | 9.7 | 9.8 |
+| Inventive catalyst | 7.2 | 8.3 | 8.9 | 9.3 | 9.6 | 9.6 | 9.6 | 9.7 | 9.8 | 9.8 | 9.8 | 9.8 | 9.8 |
+| Style | 6.8 | 8.2 | 8.9 | 9.3 | 9.4 | 9.4 | 9.4 | 9.5 | 9.5 | 9.6 | 9.6 | 9.7 | 9.7 |
+| Codebase details | 6.4 | 8.1 | 8.7 | 9.0 | 9.3 | 9.5 | 9.4 | 9.3 | 9.5 | 9.5 | 9.6 | 9.6 | 9.5 |
+| Implementation readiness | 5.8 | 7.3 | 8.6 | 9.0 | 9.1 | 9.4 | 9.4 | 9.5 | 9.5 | 9.5 | 9.5 | 9.5 | 9.5 |
+| Zoom-out | 5.6 | 7.4 | 8.5 | 9.0 | 9.3 | 9.4 | 9.4 | 9.5 | 9.6 | 9.6 | 9.6 | 9.7 | 9.7 |
+| Structural | 6.3 | 7.6 | 8.3 | 8.9 | 9.1 | 9.4 | 9.3 | 9.4 | 9.5 | 9.5 | 9.6 | 9.6 | 9.7 |
+| Design | 5.8 | 7.6 | 8.3 | 8.8 | 9.0 | 9.1 | 9.2 | 9.4 | 9.5 | 9.6 | 9.6 | 9.7 | 9.8 |
+| Mean | 6.4 | 7.9 | 8.65 | 9.1 | 9.3 | 9.4 | 9.4 | 9.5 | 9.6 | 9.6 | 9.6 | 9.7 | 9.7 |
+
+
+Plan stopped at revision 13 (owner: stop at round 13). Revision 13 plus the last small fixes are on disk; no round 14 was scored. Decisions in section 0 await the owner.
