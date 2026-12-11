@@ -222,6 +222,12 @@ People (checking):
 
 The weekend needs about 3 checkers, starting Saturday afternoon once blind mode and the dry run are done (about 5 person-days for the first three tasks). With 2 the exam is partial and the result is "not decidable", which the plan allows. The owner names the checkers.
 
+## 12b. Build status (Fri 11 Dec, evening)
+
+Built, tested and pushed: random sort with seed, exact intervals, volume reader; audit view with blind typing; 1 to 7 digit plates on the hub; image fields and their backfill (526 images); the `exam` field with its exclusion from all four training tiers and a leak guard in both exports; `choose_exam` and the exam endpoints; the plate data set leaves out not-front images (L52); the edge plate finder runs only after a front is kept, and each logged frame carries the front's area; `accept_front` and the front scorer (`front_exam.py` rule with the sign test, bounds and champion reproduction check; `front_scorer.py`; `tools/score_front.py` with the frozen exam list written on its first run); `seed` and `negative_repeat` on the training job; bulk not-front with rear, side or no vehicle; a "Why look" filter on the capture list; the tally shows the not-front pool against 75 and the exam size.
+
+Not built yet: the Exam filter on the capture list, the focus and far-front keys, hints, the edge replay (Wed), the Jetson benchmark script, the rear fix (edge 1.6.0), and putting the scorer result on `ModelRecord.front_exam`. The exam itself is not chosen: `POST /api/exam/sample` has not been called, because the list freezes at the first scorer run.
+
 ## 13. Schedule
 
 | When | Work |

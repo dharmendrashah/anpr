@@ -166,3 +166,8 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Next (Sat 12): 20-plate dry run with a second typist, precision sample (200 passes, blind), 100-plate blind backend check, hard-cases filter, pool count at noon and 18:00. Sun 13: bulk kind, focus, far-front key, hints, exam filter, scorer first half.
 - Open question for the owner: are the weighbridge software's file-name times local or UTC? It settles the time zone of the older imported images (6-hour window until then).
 - Open: edge 1.6.0 (rear fix) and 1.7.0 (reader) are not started; the video page, wb01 time zone and camera IR/Defog mapping are still unverified.
+
+## Friday 11 Dec, later
+- Also pushed: the front scorer (`apps/ml/src/anpr_ml/front_scorer.py`, `tools/score_front.py`) and its rule `front_exam.py`; `seed` and `negative_repeat` for the front training job; bulk not-front with a kind; "Why look" filter; the not-front pool and exam size in the training tally.
+- Nothing was run on a gate or on a GPU. The scorer has only been tested with fakes; its first real run needs the exam chosen (`POST /api/exam/sample`) and two weight files.
+- Edge image tag not pushed: the edge changes since 1.5.0 (plate finder after front, front area in the frame log) wait for the rear fix so gates get one release.
