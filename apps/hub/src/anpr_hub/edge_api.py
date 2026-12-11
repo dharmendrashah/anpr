@@ -267,11 +267,22 @@ class EventPage(BaseModel):
     counts: EventCounts
 
 
+class ReleaseOnDevice(BaseModel):
+    device_id: str
+    events: int
+    checked: int
+    right: int
+
+
 class ReleaseAccuracy(BaseModel):
     release_version: str
     events: int
     checked: int
     right: int  # checked, and the device had it right
+    corrected: int = 0  # checked, and the plate or the boxes had to be fixed
+    not_front: int = 0  # checked, and the picture was not a front
+    unreadable: int = 0  # checked, and nobody could read the plate
+    by_device: list[ReleaseOnDevice] = Field(default_factory=list)
 
 
 class VersionStats(BaseModel):
@@ -415,6 +426,25 @@ def _right(events: Iterable[EdgeEvent]) -> int:
     return sum(e.review is not None and e.review.outcome is CaptureOutcome.RIGHT for e in events)
 
 
+def _count(events: Iterable[EdgeEvent], outcome: CaptureOutcome) -> int:
+    return sum(e.review is not None and e.review.outcome is outcome for e in events)
+
+
+def _on_devices(events: Iterable[EdgeEvent]) -> list[ReleaseOnDevice]:
+    grouped: dict[str, list[EdgeEvent]] = {}
+    for event in events:
+        grouped.setdefault(event.device_id, []).append(event)
+    return [
+        ReleaseOnDevice(
+            device_id=device_id,
+            events=len(mine),
+            checked=sum(e.review is not None for e in mine),
+            right=_right(mine),
+        )
+        for device_id, mine in sorted(grouped.items())
+    ]
+
+
 def _by_release(events: Iterable[EdgeEvent]) -> list[ReleaseAccuracy]:
     grouped: dict[str, list[EdgeEvent]] = {}
     for event in events:
@@ -425,6 +455,10 @@ def _by_release(events: Iterable[EdgeEvent]) -> list[ReleaseAccuracy]:
             events=len(mine),
             checked=sum(e.review is not None for e in mine),
             right=_right(mine),
+            corrected=_count(mine, CaptureOutcome.CORRECTED),
+            not_front=_count(mine, CaptureOutcome.NOT_FRONT),
+            unreadable=_count(mine, CaptureOutcome.UNREADABLE),
+            by_device=_on_devices(mine),
         )
         for version, mine in sorted(grouped.items(), reverse=True)
     ]

@@ -68,6 +68,9 @@ def _send(
         )
 
 
+SAME = [{"class_id": b["class_id"], "box": b["box"]} for b in BOXES]
+
+
 def _events(world: World, **query: str) -> Any:
     return call(world, "GET", "/api/edge/events", query={"view": "all", **query}).body
 
@@ -235,7 +238,7 @@ def test_the_tally_counts_checked_reads_and_those_that_were_wrong_or_not_a_front
         _send(world, token, event_id, at=f"2026-12-04T19:5{n}:00Z", digits=f"1{n}")
     _bulk(world, ["a"])
     call(world, "PUT", "/api/edge/events/b/review", {"front": False})
-    call(world, "PUT", "/api/edge/events/c/review", {"plate_unreadable": True})
+    call(world, "PUT", "/api/edge/events/c/review", {"annotations": SAME, "plate_unreadable": True})
     tally = call(world, "GET", "/api/edge/training-tally").body
     assert (tally["checked_read"], tally["corrected"]) == (2, 1)
 
@@ -310,8 +313,42 @@ def test_stats_say_how_many_checked_captures_the_device_had_right_per_gate_and_r
     gate = stats["devices"][0]
     assert (gate["checked"], gate["right"]) == (2, 1)
     assert stats["releases"] == [
-        {"release_version": "1.2.0", "events": 2, "checked": 2, "right": 1},
-        {"release_version": "1.1.0", "events": 1, "checked": 0, "right": 0},
+        {
+            "release_version": "1.2.0",
+            "events": 2,
+            "checked": 2,
+            "right": 1,
+            "corrected": 0,
+            "not_front": 1,
+            "unreadable": 0,
+            "by_device": [{"device_id": "gate-r", "events": 2, "checked": 2, "right": 1}],
+        },
+        {
+            "release_version": "1.1.0",
+            "events": 1,
+            "checked": 0,
+            "right": 0,
+            "corrected": 0,
+            "not_front": 0,
+            "unreadable": 0,
+            "by_device": [{"device_id": "gate-r", "events": 1, "checked": 0, "right": 0}],
+        },
+    ]
+
+
+def test_a_release_split_by_gate_counts_wrong_and_unreadable_checks(world: World) -> None:
+    right, left = _gate(world, "gate-r"), _gate(world, "gate-l", "WB02")
+    _send(world, right, "a", release="1.3.0", digits="1")
+    _send(world, left, "b", release="1.3.0", digits="2", at="2026-12-04T19:51:00Z")
+    _send(world, left, "c", release="1.3.0", digits="3", at="2026-12-04T19:52:00Z")
+    _bulk(world, ["a"])
+    call(world, "PUT", "/api/edge/events/b/review", {"annotations": SAME, "plate_unreadable": True})
+    call(world, "PUT", "/api/edge/events/c/review", {"annotations": SAME, "plate_text": "99"})
+    row = call(world, "GET", "/api/edge/stats").body["releases"][0]
+    assert (row["right"], row["corrected"], row["unreadable"]) == (1, 1, 1)
+    assert row["by_device"] == [
+        {"device_id": "gate-l", "events": 2, "checked": 2, "right": 0},
+        {"device_id": "gate-r", "events": 1, "checked": 1, "right": 1},
     ]
 
 

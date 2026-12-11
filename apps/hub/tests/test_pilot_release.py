@@ -3,9 +3,17 @@
 from typing import Any
 
 import pytest
+from anpr_core.fakes import (
+    FakeUrlSigner,
+    MemoryModelRepository,
+    MemoryObjectStore,
+    MemoryReleaseRepository,
+)
 from anpr_core.front_exam import FrontExamResult
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.releases import BUNDLE_TASKS
+from anpr_hub.http import HttpError
+from anpr_hub.releases_api import ReleaseService
 from hub_support import World, build_hub
 
 
@@ -91,6 +99,7 @@ def _offered(world: World, token: str) -> str | None:
 
 
 def test_a_passing_candidate_front_finder_can_pilot_on_one_gate(world: World) -> None:
+    _device(world, "pilot")
     candidate = _model(world, "truck_front", "new", ModelStatus.CANDIDATE, _result(passed=True))
     created = _release(world, "1.0.0", _bundle(world, candidate), pinned_to=["pilot"])
     assert created.status == 201
@@ -102,6 +111,7 @@ def test_a_passing_candidate_front_finder_can_pilot_on_one_gate(world: World) ->
 def test_a_candidate_without_a_passing_exam_cannot_pilot(
     world: World, exam: FrontExamResult | None
 ) -> None:
+    _device(world, "pilot")
     candidate = _model(world, "truck_front", "new", ModelStatus.CANDIDATE, exam)
     refused = _release(world, "1.0.0", _bundle(world, candidate), pinned_to=["pilot"])
     assert refused.status == 409
@@ -116,9 +126,30 @@ def test_a_passing_candidate_still_cannot_go_to_every_gate(world: World) -> None
 
 
 def test_a_pilot_may_not_carry_a_candidate_for_another_model(world: World) -> None:
+    _device(world, "pilot")
     models = _bundle(world)
     models["plate"] = _model(world, "plate", "new", ModelStatus.CANDIDATE, _result(passed=True))
     assert _release(world, "1.0.0", models, pinned_to=["pilot"]).status == 409
+
+
+def test_a_pilot_on_a_gate_the_hub_does_not_know_is_refused(world: World) -> None:
+    refused = _release(world, "1.0.0", _bundle(world), pinned_to=["typo"])
+    assert refused.status == 409
+    assert "not a gate" in refused.body["error"]
+    assert api(world, "GET", "/api/releases").body["items"] == []
+
+
+def test_a_pilot_cannot_be_checked_when_the_hub_has_no_list_of_gates() -> None:
+    service = ReleaseService(
+        releases=MemoryReleaseRepository(),
+        models=MemoryModelRepository(),
+        store=MemoryObjectStore(),
+        download_signer=FakeUrlSigner(),
+        clock=lambda: "t",
+    )
+    with pytest.raises(HttpError) as error:
+        service._check_pin(["pilot"])
+    assert error.value.status == 409
 
 
 def test_a_pilot_pins_to_one_gate_at_most(world: World) -> None:
@@ -171,6 +202,7 @@ def test_the_heartbeat_names_the_gates_own_release(world: World) -> None:
 
 
 def test_a_candidate_that_was_retired_before_the_press_is_refused(world: World) -> None:
+    _device(world, "pilot")
     candidate = _model(world, "truck_front", "new", ModelStatus.CANDIDATE, _result(passed=True))
     created = api(
         world,

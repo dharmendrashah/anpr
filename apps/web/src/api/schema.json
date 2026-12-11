@@ -4557,10 +4557,24 @@
     },
     "ReleaseAccuracy": {
       "properties": {
+        "by_device": {
+          "items": {
+            "$ref": "#/$defs/ReleaseOnDevice"
+          },
+          "type": "array"
+        },
         "checked": {
           "type": "integer"
         },
+        "corrected": {
+          "default": 0,
+          "type": "integer"
+        },
         "events": {
+          "type": "integer"
+        },
+        "not_front": {
+          "default": 0,
           "type": "integer"
         },
         "release_version": {
@@ -4568,13 +4582,21 @@
         },
         "right": {
           "type": "integer"
+        },
+        "unreadable": {
+          "default": 0,
+          "type": "integer"
         }
       },
       "required": [
+        "by_device",
         "checked",
+        "corrected",
         "events",
+        "not_front",
         "release_version",
-        "right"
+        "right",
+        "unreadable"
       ],
       "type": "object"
     },
@@ -4639,6 +4661,29 @@
         "sha256",
         "size_bytes",
         "status"
+      ],
+      "type": "object"
+    },
+    "ReleaseOnDevice": {
+      "properties": {
+        "checked": {
+          "type": "integer"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "events": {
+          "type": "integer"
+        },
+        "right": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "checked",
+        "device_id",
+        "events",
+        "right"
       ],
       "type": "object"
     },

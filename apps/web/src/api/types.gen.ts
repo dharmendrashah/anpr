@@ -985,9 +985,23 @@ export interface VersionStats {
  * via the `definition` "ReleaseAccuracy".
  */
 export interface ReleaseAccuracy {
+  by_device: ReleaseOnDevice[];
   checked: number;
+  corrected: number;
   events: number;
+  not_front: number;
   release_version: string;
+  right: number;
+  unreadable: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ReleaseOnDevice".
+ */
+export interface ReleaseOnDevice {
+  checked: number;
+  device_id: string;
+  events: number;
   right: number;
 }
 /**

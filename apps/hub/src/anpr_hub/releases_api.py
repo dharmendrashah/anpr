@@ -84,6 +84,7 @@ class ReleaseService:
     store: ObjectStore
     download_signer: UrlSigner
     clock: Callable[[], str]
+    device_ids: Callable[[], set[str]] | None = None  # the known gates, to check a pilot's pin
 
     def routes(self) -> list[_Route]:
         version = r"(?P<version>[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"
@@ -111,6 +112,7 @@ class ReleaseService:
         newest = newest_version(existing)
         if newest is not None and version_key(body.version) <= version_key(newest):
             raise HttpError(409, f"the version must be higher than the newest one ({newest})")
+        self._check_pin(body.pinned_to)
         files: dict[str, ReleasedModel] = {}
         for task, model_id in body.models.items():
             record = self._usable(task, model_id, pilot=bool(body.pinned_to))
@@ -180,6 +182,16 @@ class ReleaseService:
         if release is None:
             raise HttpError(404, f"unknown release {version!r}")
         return release
+
+    def _check_pin(self, pinned_to: list[str]) -> None:
+        """A pilot must name a gate the hub knows; a typo would pilot nowhere."""
+        if not pinned_to:
+            return
+        if self.device_ids is None:
+            raise HttpError(409, "the hub cannot list its gates, so it cannot check the pilot gate")
+        unknown = [name for name in pinned_to if name not in self.device_ids()]
+        if unknown:
+            raise HttpError(409, f"{unknown[0]!r} is not a gate this hub knows")
 
     def _usable(self, task: str, model_id: str, *, pilot: bool) -> ModelRecord:
         """The model record if it may go in this release: a champion, or for a pilot's front

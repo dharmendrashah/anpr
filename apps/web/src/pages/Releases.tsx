@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { PackageCheck, Rocket, Undo2 } from "lucide-react";
-import type { ModelRecord, ReleaseAccuracy as Accuracy, ReleaseView } from "../api/types.gen";
+import type { DeviceView, ModelRecord, ReleaseAccuracy as Accuracy, ReleaseView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,14 +11,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Term } from "../components/Term";
-import { BUNDLE_TASKS, TASK_LABEL, candidatesOf, championOf, modelScore, suggestVersion, versionProblem } from "../lib/releases";
+import { BUNDLE_TASKS, TASK_LABEL, allGatesProblem, candidatesOf, championOf, modelScore, pilotFrontFinders, releaseWord, suggestVersion, versionProblem } from "../lib/releases";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
 
-function ReleaseRow({ release, selected, onChanged, onError }: { release: ReleaseView; selected: boolean; onChanged: () => void; onError: (message: string | null) => void }) {
+function ReleaseRow({ release, all, gates, selected, onChanged, onError }: { release: ReleaseView; all: ReleaseView[]; gates: DeviceView[]; selected: boolean; onChanged: () => void; onError: (message: string | null) => void }) {
   const api = useApi();
+  const word = releaseWord(release, all);
+  const running = gates.filter((g) => g.release_version === release.version).map((g) => g.id);
+  const widenProblem = word === "On one gate" ? allGatesProblem(release) : null;
   const [confirming, setConfirming] = useState<"release" | "withdraw" | null>(null);
 
   const act = async (kind: "release" | "withdraw") => {
@@ -27,6 +30,21 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
       if (kind === "release") await api.publishRelease(release.version);
       else await api.withdrawRelease(release.version);
       setConfirming(null);
+      onChanged();
+    } catch (e) {
+      onError(message(e));
+    }
+  };
+
+  const toAllGates = async () => {
+    onError(null);
+    const models: Record<string, string> = {};
+    for (const task of BUNDLE_TASKS) {
+      const file = release.models[task];
+      if (file) models[task] = file.model_id;
+    }
+    try {
+      await api.createRelease({ version: suggestVersion(all), notes: `To all gates, from pilot ${release.version}`, models });
       onChanged();
     } catch (e) {
       onError(message(e));
@@ -42,11 +60,11 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
         <div className="max-w-56 text-xs text-muted-foreground">{release.notes || "No notes"}</div>
       </TableCell>
       <TableCell>
-        {release.is_current && <Badge>Running on the gates</Badge>}
-        {release.pinned_to.length > 0 && release.status === "released" && <Badge>Pilot on {release.pinned_to.join(", ")}</Badge>}
-        {release.status === "draft" && <Badge variant="secondary">Draft</Badge>}
-        {release.status === "released" && !release.is_current && release.pinned_to.length === 0 && <Badge variant="secondary">Replaced</Badge>}
-        {release.status === "withdrawn" && <Badge variant="destructive">Withdrawn</Badge>}
+        <Badge variant={word === "Withdrawn" ? "destructive" : word === "Draft" || word === "Replaced" ? "secondary" : "default"}>
+          {word === "On one gate" ? `On one gate: ${release.pinned_to.join(", ")}` : word}
+        </Badge>
+        {word === "Draft" && release.pinned_to.length > 0 && <div className="text-xs text-muted-foreground">Pilot for {release.pinned_to.join(", ")}</div>}
+        {running.length > 0 && <div className="text-xs text-muted-foreground">Running on {running.join(", ")}</div>}
       </TableCell>
       {BUNDLE_TASKS.map((task) => {
         const model = release.models[task];
@@ -76,6 +94,14 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
               </Button>
             </span>
           ))}
+        {word === "On one gate" && (
+          <div className="mb-2 flex flex-col items-end gap-1">
+            <Button size="sm" variant="outline" disabled={widenProblem !== null} onClick={() => void toAllGates()}>
+              To all gates
+            </Button>
+            {widenProblem ? <span className="max-w-60 text-left text-xs text-muted-foreground">{widenProblem}</span> : <span className="max-w-60 text-left text-xs text-muted-foreground">Makes a draft for every gate. This gate keeps the pilot until you withdraw it.</span>}
+          </div>
+        )}
         {release.status === "released" &&
           (confirming === "withdraw" ? (
             <Button size="sm" variant="destructive" onClick={() => void act("withdraw")}>
@@ -92,16 +118,26 @@ function ReleaseRow({ release, selected, onChanged, onError }: { release: Releas
   );
 }
 
-function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; models: ModelRecord[]; onCreated: () => void }) {
+function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseView[]; models: ModelRecord[]; gates: DeviceView[]; onCreated: () => void }) {
   const api = useApi();
   const suggested = suggestVersion(releases);
   const [version, setVersion] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pilot, setPilot] = useState(false);
+  const [gate, setGate] = useState("");
+  const [front, setFront] = useState<string | null>(null);
   const shown = version ?? suggested;
   const problem = versionProblem(shown, releases);
-  const champions = BUNDLE_TASKS.map((task) => ({ task, model: championOf(models, task), waiting: candidatesOf(models, task).length }));
+  const frontChoices = pilotFrontFinders(models);
+  const frontChoice = pilot ? frontChoices.find((m) => m.id === front) ?? championOf(models, "truck_front") ?? frontChoices[0] ?? null : null;
+  const champions = BUNDLE_TASKS.map((task) => ({
+    task,
+    model: task === "truck_front" && pilot ? frontChoice : championOf(models, task),
+    waiting: candidatesOf(models, task).length,
+  }));
   const missing = champions.filter((c) => c.model === null);
+  const needsGate = pilot && gate === "";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -109,7 +145,7 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
     const picked: Record<string, string> = {};
     for (const { task, model } of champions) if (model) picked[task] = model.id;
     try {
-      await api.createRelease({ version: shown, notes: notes.trim(), models: picked });
+      await api.createRelease({ version: shown, notes: notes.trim(), models: picked, ...(pilot ? { pinned_to: [gate] } : {}) });
       setVersion(null);
       setNotes("");
       onCreated();
@@ -142,6 +178,34 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
               </li>
             ))}
           </ul>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={pilot} onChange={(e) => setPilot(e.target.checked)} />
+              Pilot on one gate
+            </label>
+            {pilot && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="pilot-gate">Gate</Label>
+                  <select id="pilot-gate" className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={gate} onChange={(e) => setGate(e.target.value)}>
+                    <option value="">Pick a gate</option>
+                    {gates.map((g) => (
+                      <option key={g.id} value={g.id}>{g.id}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="pilot-front">Vehicle front finder</Label>
+                  <select id="pilot-front" className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={frontChoice?.id ?? ""} onChange={(e) => setFront(e.target.value)}>
+                    {frontChoices.map((m) => (
+                      <option key={m.id} value={m.id}>{m.id} ({m.status === "champion" ? "in use" : "passed the exam"})</option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">A pilot goes to this gate only. The other gates keep the release they have. The pin cannot be changed later.</p>
+              </div>
+            )}
+          </div>
           <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
             <div className="space-y-2">
               <Label htmlFor="release-version">Version</Label>
@@ -158,7 +222,7 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" disabled={problem !== null || missing.length > 0}>
+          <Button type="submit" disabled={problem !== null || missing.length > 0 || needsGate}>
             <PackageCheck />
             Create draft
           </Button>
@@ -168,7 +232,11 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
   );
 }
 
-/** How the checked captures went for each software release, so a new release can be judged. */
+function rightText(checked: number, right: number): string {
+  return checked === 0 ? "none checked" : `${right} of ${checked} (${Math.round((100 * right) / checked)}%)`;
+}
+
+/** How the checked captures went for each software release, and on each gate, so a new release can be judged. */
 function ReleaseAccuracy() {
   const api = useApi();
   const [rows, setRows] = useState<Accuracy[]>([]);
@@ -188,17 +256,34 @@ function ReleaseAccuracy() {
               <TableHead className="text-right">Vehicles</TableHead>
               <TableHead className="text-right">Checked</TableHead>
               <TableHead className="text-right">Read was right</TableHead>
+              <TableHead className="text-right">Fixed</TableHead>
+              <TableHead className="text-right">Not a front</TableHead>
+              <TableHead className="text-right">Unreadable</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {shown.map((row) => (
+            {shown.flatMap((row) => [
               <TableRow key={row.release_version}>
                 <TableCell className="font-mono">{row.release_version}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.events}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.checked}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.checked === 0 ? "none checked" : `${row.right} of ${row.checked} (${Math.round((100 * row.right) / row.checked)}%)`}</TableCell>
-              </TableRow>
-            ))}
+                <TableCell className="text-right tabular-nums">{rightText(row.checked, row.right)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.corrected}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.not_front}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.unreadable}</TableCell>
+              </TableRow>,
+              ...(row.by_device.length > 1
+                ? row.by_device.map((d) => (
+                    <TableRow key={`${row.release_version}/${d.device_id}`} className="text-muted-foreground">
+                      <TableCell className="pl-6 text-xs">on {d.device_id}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{d.events}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{d.checked}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{rightText(d.checked, d.right)}</TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  ))
+                : []),
+            ])}
           </TableBody>
         </Table>
       </div>
@@ -210,6 +295,7 @@ export function Releases() {
   const api = useApi();
   const [releases, setReleases] = useState<ReleaseView[]>([]);
   const [models, setModels] = useState<ModelRecord[]>([]);
+  const [gates, setGates] = useState<DeviceView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const { version } = useParams();
@@ -219,6 +305,7 @@ export function Releases() {
       const [r, m] = await Promise.all([api.releases(), api.models()]);
       setReleases(r.items);
       setModels(m.items);
+      api.edgeDevices().then((d) => setGates(d.items), () => undefined);
       setError(null);
     } catch (e) {
       setError(message(e));
@@ -236,7 +323,7 @@ export function Releases() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <NewRelease releases={releases} models={models} onCreated={() => void load()} />
+      <NewRelease releases={releases} models={models} gates={gates} onCreated={() => void load()} />
       <section className="space-y-3">
         <h2 className="text-sm font-medium">Releases</h2>
         {actionError && (
@@ -262,7 +349,7 @@ export function Releases() {
               </TableHeader>
               <TableBody>
                 {releases.map((release) => (
-                  <ReleaseRow key={release.version} release={release} selected={release.version === version} onChanged={() => void load()} onError={setActionError} />
+                  <ReleaseRow key={release.version} release={release} all={releases} gates={gates} selected={release.version === version} onChanged={() => void load()} onError={setActionError} />
                 ))}
               </TableBody>
             </Table>

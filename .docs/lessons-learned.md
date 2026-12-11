@@ -125,3 +125,6 @@ Four bugs in the first R3: the layout was recomputed on every render, so drawing
 
 ## L63: an exam picture could be changed from four routes
 The exam's labels are meant to be fixed, but a gate check, Undo, Reject (pictures side), Send back and bulk each rewrote an exam picture without looking (found while planning the Check merge, 11 Dec). `review_rules.refuse_if_exam` now runs first in `_apply_review`, `_undo_review` and the two image routes; each returns 409 naming `PUT /api/images/<id>/exam` as the way out, and bulk reports the picture as skipped. Tests: `test_exam_guard.py`, `test_review_rules.py`.
+
+## L64: a test sent a review the hub refused and still passed
+The first version of the checked-read tally test sent `PUT .../review` with no boxes, the hub answered 422, and the test still passed because it only counted the two that worked (12 Dec). Its "unreadable" case never ran. Tests that change state through a route now send the boxes the route needs, and the count they assert includes every case they set up. Test: `test_capture_tools.py` (`checked_read`, `corrected`, per-gate release counts).

@@ -62,3 +62,27 @@ export function modelScore(model: ModelRecord): string {
   if (model.ocr) return `${Math.round(model.ocr.exact * 100)}% exact on ${model.ocr.images} golden plates`;
   return "not measured";
 }
+
+export type ReleaseWord = "Draft" | "On one gate" | "On all gates" | "Replaced" | "Withdrawn";
+
+/** The release's state in words. A pilot is "On one gate" only while it is the newest released pilot for its gate. */
+export function releaseWord(release: ReleaseView, all: ReleaseView[]): ReleaseWord {
+  if (release.status === "draft") return "Draft";
+  if (release.status === "withdrawn") return "Withdrawn";
+  const gate = release.pinned_to[0];
+  if (gate === undefined) return release.is_current ? "On all gates" : "Replaced";
+  const newerPilot = all.some((r) => r.status === "released" && r.pinned_to[0] === gate && compareVersions(r.version, release.version) > 0);
+  return newerPilot ? "Replaced" : "On one gate";
+}
+
+/** Why a release cannot go to every gate yet, or null when every model in it is in use as a champion. */
+export function allGatesProblem(release: ReleaseView): string | null {
+  const behind = BUNDLE_TASKS.filter((task) => release.models[task]?.status !== "champion");
+  if (behind.length === 0) return null;
+  return `The ${behind.map((task) => TASK_LABEL[task].toLowerCase()).join(" and ")} must be promoted first (Training page).`;
+}
+
+/** A front finder that has not been promoted but passed the exam may be piloted on one gate. */
+export function pilotFrontFinders(models: ModelRecord[]): ModelRecord[] {
+  return models.filter((m) => m.task === "truck_front" && (m.status === "champion" || (m.status === "candidate" && m.front_exam?.passed === true)));
+}

@@ -137,6 +137,7 @@ def build_hub(
         store=store,
         download_signer=FakeUrlSigner(),
         clock=lambda: holder["w"].now,
+        device_ids=lambda: {device.id for device in devices.list()},
     )
     deps = HubDeps(
         records=records,

@@ -109,7 +109,12 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         proposer=GeminiProposer(session, project, os.environ.get("ANPR_VLM_MODEL", DEFAULT_MODEL)),
     )
     release_service = ReleaseService(
-        releases=releases, models=models, store=store, download_signer=signer, clock=clock
+        releases=releases,
+        models=models,
+        store=store,
+        download_signer=signer,
+        clock=clock,
+        device_ids=lambda: {device.id for device in devices.list()},
     )
     hub = Hub(
         HubDeps(
