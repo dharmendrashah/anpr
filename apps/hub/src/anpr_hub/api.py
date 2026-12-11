@@ -263,9 +263,8 @@ Handler = Callable[..., Response]
 class Hub:
     def __init__(self, deps: HubDeps) -> None:
         # Secret Manager values often end with a newline; nobody types one into a browser.
-        deps = replace(
-            deps, token=deps.token.strip(), fresh_records=deps.fresh_records or deps.records
-        )
+        fresh = deps.records if deps.fresh_records is None else deps.fresh_records
+        deps = replace(deps, token=deps.token.strip(), fresh_records=fresh)
         if len(deps.token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
         self._deps = deps

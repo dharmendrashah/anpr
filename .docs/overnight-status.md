@@ -193,6 +193,32 @@ Training from scratch does not work with this little text (all four OCR candidat
 - Our container is about a third of the load. We do not touch the other apps. Heat and memory are for the owner to decide with the box's other owners (stop the desktop, move the other apps, or a fan/power mode).
 - Gotcha: shell `curl | json.load` of a command result broke on control characters in the output; the helper that reads it must use a real JSON parser on the whole body (python `urllib`), as `ask.py` does.
 
+## Review page rebuild (doc 24): build progress, 11 Dec
+
+| Step | Commit | State |
+|---|---|---|
+| R0 stopwatch | `9f07e83` | Built. The baseline (30 images in `needs_plate` and 30 in `proposed`, typed by one named person) is NOT taken: needs a person on Tue 15. |
+| R1a cache, rear-only golden fix | `7696ccb` | Built, deployed. |
+| R1b counts, detail, filters | `488ea25` | Built, deployed. |
+| R2a editor extracted | `17ede02` | Built, deployed. |
+| R2b+R2c table and popup | `567d023`, `d2f6c15` | Built, pushed. Old page replaced (the old page is gone from `/review`; the table is the page). Hours were not timed. |
+| R2d, R3 to R6 | | Not started. |
+
+Build judges (read only, 4 of 8 reported so far; R0 / R1a / R1b / R2a / R2b+R2c): comprehension 8.9 overall (9.0 / 9.4 / 9.4 / 8.6 / 9.0), structural 8.9 (9.0 / 9.0 / 8.8 / 9.3 / 8.6), codebase details 9.0 (8.8 / 9.2 / 9.1 / 9.3 / 8.8), design 8.8 (9.0 / 8.8 / 9.0 / 9.0 / 8.6). Fixed from them: a drawn box was lost (L59), Enter on a focused button, "not found" shown for any error, stale message, `leavesQueue` for reviewed and golden, end of list, Skip and Cancel handling of the stopwatch, casts. Not fixed yet: the hub-side test gaps (every route over a seeded cache, shuffled order wrapper, 4,000 record case), `ImageQuery` in `client.ts` stays hand written (the wire form differs from the generated model), the plan text corrections.
+
+Live timings after the R1 deploy (11 Dec, one run, hub cold and warm mixed): counts 0.12 s (target 300 ms: met); detail 0.6 s to 3.6 s (target 1.2 s: missed on the second call); list of 25 4.2 s to 7.1 s even on a cache hit (target 2.5 s: MISSED). Cause: each image link is a separate call to Google. `CachedUrlSigner` (L60, `d2f6c15`) reuses links for 15 minutes; re-measure after that deploy. Still not measured: the `PUT` review time, the signing quota, whether the browser reuses a picture when the link is the same.
+
+## Model retrain, 11 Dec (all four, parallel)
+
+| Model | Result | Champion | Outcome |
+|---|---|---|---|
+| plate (`plate-a3f4f476e5`) | mAP50-95 0.537, mAP50 0.924 on 201 golden | `plate-3fe877059f` 0.554 / 0.932 | Worse by 0.017. Gate refuses. Not promoted. |
+| truck_front (`truck_front-46e4bf3ae4`, 60 epochs, 276 negative copies) | mAP50-95 0.928, mAP50 1.0 | `truck_front-34e7fa900e` 0.918 / 0.9997 | +0.009, but it has two classes and the champion one, so the gate refuses ("do not cover the same classes"). The `rear_side` number equals the `truck_front` number and is not a real measure: there are 0 human `rear_side` boxes and the golden set has none. Not promoted. |
+| plate_digits (laptop fine-tune) | 76% exact on 150 golden plates | `plate_digits-d5b45bfa1f` 80% | Worse. Not registered. |
+| plate_ocr (`plate_ocr-47188e9564`) | 0% exact, 10.7% digits, 9.3% letters | none | Unusable. |
+
+Net: no model beats its champion, so accepted-read accuracy does not move from retraining alone. Not verified: nothing here ran on a gate, the exam is not decidable (0 near fronts typed), and no false-front measure exists for a two-class model. What would help is more typed plates and human `rear_side` boxes, which is what the review rebuild is for.
+
 ## Todo (kept for later)
 - Before any gate gets edge 1.7.0: run the champion through `tools/edge_replay.py` on a CPU and check it gives the same decisions as 1.6.0 (the class mapping in the detector setup has only unit tests). Then one canary gate (not the pilot gate, not the camera-test gate), the owner presses. Not started.
 - Device agent (self-update, health, commands): plan in `.docs/23-device-agent-plan.md`. Owner said yes to all four decisions (11 Dec). Step A (hub report, health, Device tab) and step B (agent package `apps/agent`, `anpr-agent.pyz`, installer step) are built and deployed; the hub serves `/anpr-agent.pyz` and its `.sha256` (hash checked 11 Dec). 11 Dec evening: the agent was installed on `gate-wb1-right` (a Jetson; the first run found and fixed the thermal-file bug, L56) and a real update 1.5.0 to 1.6.0 went through there (real ghcr pull, real `--check`, real switch). The rollback and the daily image cleanup are still proved only on the Mac bench and by tests, not on a gate. The owner is installing the agent on the other three gates. Jetson readings (GPU load path, power mode, `throttled`) still to be recorded from a real `--print`. Step C (update state machine, Software page, `${ANPR_IMAGE}` installer change) is built and bench-tested on this Mac with real Docker and stand-in images (`tools/bench_agent_update.py`: pass, crash rollback, refused check, missing tag, no-models rollback, agent killed mid-verify; all six pass after fixing L55); not proved on a Jetson. Existing gates need one installer re-run before an update works. Allowed hours deferred. Step D (hub command queue, typed actions, read-only list, Console tab `/gates/<id>/console`) is built and tested with fakes and a real local shell, not yet run on a gate; a gate gets the new agent only when its installer is re-run (step E will make the agent update itself). Step E (agent self-update, console action `update_agent`, agent 0.2.0) is built and bench-tested with real `.pyz` builds and a restart loop (`tools/bench_agent_selfupdate.py`: good swap, failed check refused, crash loop undone, unreachable hub undone); not run on a gate or under systemd. Gates on agent 0.1.0 need the installer re-run once. Step F (signed commands, armed free shell, agent 0.3.0) is built and tested (stdlib RSA check against `cryptography`, hub signing and arming, shell masking, web arm UI) but OFF: it needs the owner to review it and run `infra/gcp/setup_command_signing.sh` after `gcloud auth login` (my login has expired), then commit the flag file. Gates get 0.3.0 through the Console "update agent" action. First real install waits until the pilot gate is stable and the owner presses it.

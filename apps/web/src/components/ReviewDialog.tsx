@@ -141,6 +141,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const mayLeave = () => !dirty || window.confirm(LEAVE_PROMPT);
   const goTo = (id: string | null) => {
     if (id !== null && mayLeave()) {
+      reviewTimer.abandon(); // the time on this image is not a sample once the person leaves it
       setJustSaved(null);
       setProblem(null);
       setNote(null);
@@ -172,6 +173,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
 
   const back = () => {
     if (!mayLeave()) return;
+    reviewTimer.abandon();
     const id = session.popHistory();
     if (id === undefined) return;
     session.forget(id);

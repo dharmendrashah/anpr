@@ -59,20 +59,30 @@ export interface Store {
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 function isSample(value: unknown): value is Sample {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return isNumber(v.typing) && v.layout === "full editor" && (v.width === null || isNumber(v.width));
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "typing" in value &&
+    isNumber(value.typing) &&
+    "layout" in value &&
+    value.layout === "full editor" &&
+    "width" in value &&
+    (value.width === null || isNumber(value.width))
+  );
 }
 
 function isRecord(value: unknown): value is QueueRecord {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
   return (
-    Array.isArray(v.samples) &&
-    v.samples.every(isSample) &&
-    Array.isArray(v.latency) &&
-    v.latency.every(isNumber) &&
-    isNumber(v.idle)
+    typeof value === "object" &&
+    value !== null &&
+    "samples" in value &&
+    Array.isArray(value.samples) &&
+    value.samples.every(isSample) &&
+    "latency" in value &&
+    Array.isArray(value.latency) &&
+    value.latency.every(isNumber) &&
+    "idle" in value &&
+    isNumber(value.idle)
   );
 }
 
@@ -173,6 +183,7 @@ export class ReviewTimer {
   reset(queue: string): void {
     this.update(queue, emptyRecord);
     this.savedAt = null;
+    this.counted.clear();
   }
 
   private read(): Record<string, QueueRecord> {

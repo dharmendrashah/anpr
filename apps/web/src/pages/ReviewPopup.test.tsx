@@ -92,6 +92,17 @@ describe("Review popup", () => {
     expect(field).toBeDefined();
   });
 
+  it("keeps the stopwatch running when the person answers Cancel to the unsaved prompt", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderAt("/review?open=a", reviewApi(three()));
+    const field = await screen.findByLabelText("Plate number");
+    const abandon = vi.spyOn(reviewTimer, "abandon");
+    await userEvent.clear(field);
+    await userEvent.type(field, "55");
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(abandon).not.toHaveBeenCalled();
+  });
+
   it("Escape asks too, and closes when the person agrees", async () => {
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderAt("/review?open=a", reviewApi(three()));

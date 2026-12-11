@@ -112,14 +112,10 @@ export function ReviewEditor({
 
   const goBack = useCallback(() => {
     if (busy) return;
-    reviewTimer.abandon();
     onBack();
   }, [busy, onBack]);
 
-  const skip = useCallback(() => {
-    reviewTimer.abandon();
-    onSkip();
-  }, [onSkip]);
+  const skip = useCallback(() => onSkip(), [onSkip]);
 
   const sendBack = async () => {
     if (busy) return;
@@ -162,7 +158,7 @@ export function ReviewEditor({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
       if (event.key === "Enter" && target?.tagName === "BUTTON") return; // the button acts, not Accept
       if (event.key === "Enter") void finish(false);
