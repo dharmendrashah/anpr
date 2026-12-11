@@ -1,7 +1,15 @@
 # 25. One Check tab, and simpler Training and Releases: plan
 
-Status: plan only, nothing built. Written Fri 11 Dec. Revision 7 (with the
-owner's note on training data and order).
+Status: accepted by the owner on Fri 11 Dec; judge rounds stopped (mean 9.1 in round 5, 9.3 in round 6). Build order is D1.
+Revision 7 (with the owner's note on training data and order). Round-6 corrections to apply while building, not yet
+written into the text above: `CaptureReview.via` lives in `anpr_core/edge.py` (default None counts as gate, values gate,
+pictures, bulk); `rear_on_front` already runs on the pictures route, only the 12-box cap is new; the exam check is part
+of `validate_capture_review` (no separate step 2); the sample routes derive `since` themselves (no body field), refuse
+with 409 when the newest job has no `started_at`, and skip a pick that touches an earlier trainable picture (same group,
+same digits, same gate within 10 minutes); the golden sample and `PUT .../golden` (turning on) return 409 while a
+`plate_ocr` champion exists; `choose_exam` and `choose_golden` skip pictures that touch the other set; `fronts` is a
+total target set above 160; the pilot of a candidate front finder cannot run live until the exam can pass; counts say
+"checked reads"; one `newest_training_job` function in `jobs.py`.
 
 ## 0. Decisions for the owner (each has a default; say "go" to take them all)
 

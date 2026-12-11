@@ -270,3 +270,5 @@ Eight judges, overall score per round. Plan revision N is scored in round N. Liv
 Revision 5 answers round 3 (D10 and gate mistakes, D9 re-score mechanism, the `_apply_review` split and write order, exam guard list, file list, hours 73, Replaced wording). Round 4 (mean 8.7): comprehension 8.8, zoom-out 8.7, inventive 8.7, design 8.7, style 8.6, code details 8.8, implementation readiness 8.5, structural 8.8. Revision 6 answers it.
 
 Revision 7 answers round 5: the exam paired-test reasoning and `since`, the exam guard before any write, `ExamLocked` mapped at each call site, `CaptureReview.via` for the gate speed bar, the corrected-or-not-a-front count, the golden 409 while a reader champion exists, 76 hours.
+
+Round 6 (revision 7): comprehension 9.5, zoom-out 9.3, code details 9.4, style 9.2, design 9.2, structural 9.2, implementation readiness 9.0, inventive 9.3, mean 9.3. The owner accepted the plan on Fri 11 Dec and stopped the rounds. Building in D1 order: P0 and P1a first. The round-6 corrections are listed in the status line of doc 25.
