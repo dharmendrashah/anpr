@@ -123,7 +123,7 @@ Training from scratch does not work with this little text (all four OCR candidat
 ## Open questions for the human
 
 1. **Human review is the next step and only you can do it.** Open the dashboard, review the 998 "to review" images and the 159 audit images, and add about 200 varied reviewed images to the golden set. Until then no model can be promoted and the two candidates (`plate-0a37db0b5c`, `truck_front-24567aa3d9`) are unmeasured. Then re-run the two train jobs from the Training page.
-2. **Ultralytics (AGPL) licence**: needs legal sign-off before anything trained here ships on a device (U1).
+2. **Ultralytics (AGPL) licence**: signed off by the owner on 11 Dec.
 3. **IAM side effect to confirm**: the deployer service account has `serviceAccountUser` on the default compute service account (needed by Cloud Functions builds). Tell me if you would rather use a dedicated build account.
 4. **Authentication** is one shared token for now. Do you want Google sign-in restricted to your company domain next?
 5. **Camera and capture details needed for the blur problem**: camera model, current shutter/exposure time, frame rate, whether it can record a short video or a burst when a vehicle arrives, and what "frames get lost" means in practice (blurred frames, or no frame at all while the vehicle passes).

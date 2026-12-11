@@ -10,13 +10,15 @@ Owner decisions (11 Dec):
 5. Targets: accepted reads at least 99% right, wrong-vehicle hand-over at most 0.1%, always with bounds.
 6. Partial backend matches (last 3, first 3) never count. Omani plates run 3 to 7 digits.
 
-**Needs the owner's written answer** (section 0): (a) Monday 14 Dec is a measurement day and the planned pilot is Mon 21 Dec (Mon 21 is also the earliest: the build no longer fits Fri 18). (b) Until edge 1.6.0 ships, rule 4 holds by detector silence only. (c) The three weekend checkers, the gate-side supervisor, a direct channel for alerts to that supervisor, and a named person to switch camera settings by hand. (d) The Ultralytics AGPL sign-off. (e) Approval of a 3% recall bound (it was 2%; at 160 near fronts 2% allows no lost front at all, since 0 lost gives 1.86%). (f) The official Oman issued-series list and the Latin-to-Arabic letter table, or word that they do not exist. No pilot press happens without (c) and (e).
+**Answered by the owner on 11 Dec:** (c) the checkers and the gate-side people use the hub themselves, so no names, no messages and no alert channel are needed. (d) The Ultralytics AGPL use is signed off. (f) The Oman issued-series list and the Latin-to-Arabic letter table do not exist, so the flag-only fallback is the plan. The hub token stays as it is for now (the owner will rotate it later). Camera v5 on `wb1-left` is saved and working.
+
+**Still needs the owner's written answer** (section 0): (a) Monday 14 Dec is a measurement day and the planned pilot is Mon 21 Dec (Mon 21 is also the earliest: the build no longer fits Fri 18). (b) Until edge 1.6.0 ships, rule 4 holds by detector silence only. (e) Approval of a 3% recall bound (it was 2%; at 160 near fronts 2% allows no lost front at all, since 0 lost gives 1.86%). No pilot press happens without (e).
 
 ## 0. What Monday can and cannot be
 
 - The build to the pilot is about 88 engineering hours (section 12). Room is about 76 to Thu 17, 86 to Fri 18 and 96 to Mon 21. 88 does not fit Fri 18. Mon 21 leaves about 7 hours (7%) if the press takes an hour. So **Mon 21 is the planned and earliest pilot date.** The date is confirmed on Wed 16 from real progress.
 - **Monday 14 is a measurement day:** S0 numbers read, blind audit running, exam started, scorer under test.
-- **Honest odds.** The pilot needs a pool of at least 75 champion-accepted non-fronts, at least 21 champion false fronts in the exam, a candidate that fixes at least a third of them, the owner's answers and the AGPL sign-off. The likely result is "not decidable, stay on the current detector". That is a valid result, and the useful Monday output is the S0 numbers.
+- **Honest odds.** The pilot needs a pool of at least 75 champion-accepted non-fronts, at least 21 champion false fronts in the exam, a candidate that fixes at least a third of them, the owner's answers (a), (b) and (e). The likely result is "not decidable, stay on the current detector". That is a valid result, and the useful Monday output is the S0 numbers.
 - **Sunday 13:00 check:** exam field and bulk kind tested (the scorer's first half starts then and finishes Mon), or the plan says so and the dates move.
 - Cut order if hours run short: key hints, then the exam toggle screen, then the hard-cases filter. Blind mode, the Audit filter, bulk kind, plate focus, the one-key far front, the hold log and the Gates banner are never cut.
 - **Rule 4 is not met until edge 1.6.0.** The plate detector runs before the front check (`pipeline.py:71`). Until 1.6.0 a rear stays out of reading and the backend only because no front is found. The release note says so. 1.6.0 gets its own one-gate canary on a different gate from the detector pilot.
@@ -134,8 +136,8 @@ Nothing is retrained before S0.2 is read (schedule gate).
 | --- | --- |
 | Reproduce the 80% | Read `digit_net.py`. Move it into `apps/ml` with the edits in section 1, run the parity test. Turn `experiments/ocr_finetune` into a hub job (laptop paths and vendor imports removed). About 15 hours. Baseline 71%. The move ships in edge 1.7.0 |
 | Architecture | One shared backbone starting from the `plate_digits` weights, a CTC head for 3 to 7 digits, two fixed letter slots with a blank class, a masked loss for digits-only labels. Bars: digits exact no worse than 3 points below the champion, letters per section 5. A test that masked-loss training leaves digits-only batches unchanged. The letter head trains only for letters with at least 10 examples each |
-| Letter grammar | The official issued-series list, supplied by the team (owner ask (f)). If not supplied, pairs seen in typed plates flag only and never veto. One rule: at least 5 net fixes with 0 broken on the exam |
-| Arabic check | A separate small model and a Latin-to-Arabic letter table supplied by the team (owner ask (f)). The exam must hold at least 40 wrong letter reads, else "not decidable". Bar: exact lower bound of the catch rate at least 50%, and exact upper bound of false holds at most 5% |
+| Letter grammar | The official issued-series list does not exist (owner answer (f)), so pairs seen in typed plates flag only and never veto. One rule: at least 5 net fixes with 0 broken on the exam |
+| Arabic check | A separate small model and a Latin-to-Arabic letter table. The table does not exist (owner answer (f)), so the team builds it from typed plates first; until then this check is not built. The exam must hold at least 40 wrong letter reads, else "not decidable". Bar: exact lower bound of the catch rate at least 50%, and exact upper bound of false holds at most 5% |
 | Letter volume | Gemini proposes, a person confirms, ordered by pairs the data lacks. A blind-typed slice of 100 plates measures agreement and checks letter order. Bars: exact lower bound of agreement at least 80%, and letter order agreement at least 95%. Below that Gemini is not used for labels |
 | Silver | Only if section 3.3 passes. Digits head only, weight 0.5, capped per plate and per day, balanced by gate and blur, full matches only. The crop uses the plate-finder box (nobody typed these plates). Kept only if, on at least 100 blurry exam plates, with silver gives at least 5 net fixes and 0 broken against without, and overall digits exact is not more than 1 point lower than without (same plates, interval reported) |
 | Weak tier | Renamed "device digits" (the record stores no confidence). Fixes: 3 to 7 digits, no photo in two tiers, exam plates excluded, per-plate cap, validation digits excluded, auto-accepted excluded. A test for each |
@@ -145,7 +147,7 @@ Nothing is retrained before S0.2 is read (schedule gate).
 
 ## 9. Picture quality (S4)
 
-- First count night passes per gate from S0.1. Alternate settings in night-only hour blocks on one gate, block order randomised, never the canary gate in the same week. Alternate automatically on the camera schedule where the feature allows, otherwise by hand by a named person. Whether the schedule can alternate is tested on one real camera on Mon 14 with the probe, before the test is planned. At least 6 blocks per arm and at least 60 passes per arm. A model-free plate sharpness metric on a fixed plate crop. Test at block level (Mann-Whitney on block medians) at alpha 0.05, median at least 20% higher. The length is published up front from the measured night rate. The read-share margin is dropped. Early stop: if holds rise by more than 10 points in an arm, switch back.
+- First count night passes per gate from S0.1. Alternate settings in night-only hour blocks on one gate, block order randomised, never the canary gate in the same week. Alternate automatically on the camera schedule where the feature allows, otherwise by hand by the owner's team. Whether the schedule can alternate is tested on one real camera on Mon 14 with the probe, before the test is planned. At least 6 blocks per arm and at least 60 passes per arm. A model-free plate sharpness metric on a fixed plate crop. Test at block level (Mann-Whitney on block medians) at alpha 0.05, median at least 20% higher. The length is published up front from the measured night rate. The read-share margin is dropped. Early stop: if holds rise by more than 10 points in an arm, switch back.
 - Camera page: a per-version card (reads, unreadable, held, stop line) and a "go back to version N" button that states how long it takes. About 4 hours, built before the test starts.
 
 ## 10. Release safety and the people who watch it
@@ -153,9 +155,9 @@ Nothing is retrained before S0.2 is read (schedule gate).
 - **Gates page (5 hours, with the capture-count query):** last event, events since release and `mean_vehicle_ms` per gate, with a red banner when quiet. Counted once, here.
 - **Quiet trigger.** Set from each gate's measured hourly rate (S0.1): a gap longer than 4.6 mean gaps in the daytime (06:00 to 18:00 site time), which false-fires about 1% per gap, never under 2 hours. At 10 a day that is about 5.5 hours, so silence is caught late; the owner can choose a 2-hour trigger and accept more false alarms. During the pilot the pilot gate uses the 2-hour floor, plus, only if Friday's check shows rejected passes reach the hub as captures, a second signal: no accepted read in the last N captures, with N from the gate's measured accept share p so that (1-p)^N is at most 0.1% (N = 60 at 11%; run continuously that false-alarms about once in 110 days at 90 captures a day). If rejected passes are not visible, a reject counter in the edge heartbeat (edge 1.6.0) is the signal, and until then only the 2-hour trigger runs. After 14 days of history, the longest daytime gap in those 14 days, same floor.
 - **Rollback trigger, written before release and anchored to S0.2.** Let r be the champion's measured false-front rate. With the first 10 reviewed sends, the trigger is the smallest k with P(Binomial(10, r) at least k) at most 5%. At r = 15% that is 4 of 10 (3 of 10 would false-fire 18% of the time). The trigger catches a candidate about as bad as the champion or worse. A modestly worse one is the exam's job. The 200-pass estimate of r is uncertain, so its exact upper bound is written down beside it. After 20 reviewed sends the same rule runs on 20. Also the quiet trigger fires. Review of sends happens after they are sent, so a rear can already have reached the backend. The written release decision says so.
-- **Who is told.** The engineer on release day is the named watcher, and the owner names a gate-side supervisor and a direct channel. No pilot press without that channel. `tools/notify_human.py` reaches the owner only, so until the owner gives a supervisor channel the owner forwards it, and the Gates banner is on the supervisor's screen. A one-line card for the gate while a gate is held: operators handle trucks by hand as they did before ANPR.
+- **Who is told.** The engineer on release day is the named watcher. The checkers and gate-side people use the hub themselves (owner answer (c)), so there is no supervisor channel and no alert is sent to them. The Gates banner is on their screen. `tools/notify_human.py` reaches the owner for urgent items only. A one-line card for the gate while a gate is held: operators handle trucks by hand as they did before ANPR.
 - **Pin (5 hours):** `EdgeDevice` field set through the API only. A release counts as pinned if any device's pin names it (`current_release` also needs to see devices). `_offer` and the heartbeat use the device. `_current_version` takes a device. The fleet release skips a pinned release. A withdrawn pin falls back to the fleet release. Types regenerated. Tests for each, including the fallback after withdraw.
-- **Rollback:** withdraw, then the gate re-downloads. Stated time: one heartbeat plus the download. A drill runs on Fri 18 on the pilot gate with the next free release version number reserved (the owner picks the gate in (c)). The drill also sends a test alert to the supervisor's channel and the supervisor confirms it arrived.
+- **Rollback:** withdraw, then the gate re-downloads. Stated time: one heartbeat plus the download. A drill runs on Fri 18 on the pilot gate with the next free release version number reserved (the engineer proposes a gate that is not the camera-test gate and the owner confirms it at the press).
 - **Gate supervisor line (1 hour):** "rears a person marked not-a-front today: N". It says "rears the gate rejected are not counted, because no event is created" until the veto exists. A truck showing only its rear: the gate sends nothing and the truck waits for the operator.
 - **Hold log (3 hours, before the pilot, Thu 17):** a one-tap "held by operator" on the Gates page, tapped by the supervisor. The page shows how many holds were tapped against trucks held. It is the only source for wrongly held trucks. Until it exists the line reads "no count yet".
 - **Ultralytics AGPL:** the open sign-off in `overnight-status.md` must be answered before a new model ships.
@@ -195,7 +197,7 @@ Engineering hours (to the pilot):
 | Jetson load and benchmark script | 4 | Fri |
 | Camera schedule probe | 1 | Mon |
 | **Mon to Thu** | **42** | room 40, plus 7 spill is 49, so 9 spill to Fri |
-| Canary, rollback drill and test alert | 3 | Fri 18 |
+| Canary and rollback drill | 3 | Fri 18 |
 | **Total to the pilot** | **88** | Fri 18 holds 12 (10 room), so 2 spill to Mon 21. Room 76 to Thu 17, 86 to Fri 18, 96 to Mon 21 |
 | After the pilot: raw-frame sampler 6, edge 1.6.0 6, `rear_side` 16, camera card 4, reader job with `digit_net` move 15, exam queue 5, scorecard and relabels 5 | 57 | |
 
@@ -209,12 +211,12 @@ People (checking):
 | 100-plate backend check (blind) | 100 | 100 a day | 1 person, 1 day |
 | First exam (what exists) | about 185 | 100 a day | 2 people, 1 day |
 | Box drawing for `rear_side` | about 300 | 60 a day | 1 person, after the sampler |
-| Daily read audit | S0.1 sets it | | a named person each day |
-| Canary sends | 10 to 20 a day | | a named person each day |
+| Daily read audit | S0.1 sets it | | the owner's team each day |
+| Canary sends | 10 to 20 a day | | the owner's team each day |
 | Plate exam | 610 plates | 60 a day per person | 2 people, 5 days, week 2 |
 | Letter slice (blind) | 100 plates | 60 a day | 1 person, 2 days, week 2 |
 | Rejected-set confirmation | 30 or more imports | 100 a day | 1 person, half a day |
-| Camera settings by hand (if the schedule cannot alternate) | per block | | a named person |
+| Camera settings by hand (if the schedule cannot alternate) | per block | | the owner's team |
 
 The weekend needs about 3 checkers, starting Saturday afternoon once blind mode and the dry run are done (about 5 person-days for the first three tasks). With 2 the exam is partial and the result is "not decidable", which the plan allows. The owner names the checkers.
 
@@ -222,14 +224,14 @@ The weekend needs about 3 checkers, starting Saturday afternoon once blind mode 
 
 | When | Work |
 | --- | --- |
-| Fri 11 | S0 sort, volume query, interval script. Blind mode started. Owner answers (a) to (f). Count the 52 rears. Check the import file-name time zone |
+| Fri 11 | S0 sort, volume query, interval script. Blind mode started. Owner answers (a), (b), (e). Count the 52 rears. Check the import file-name time zone |
 | Sat 12 | Blind mode done by noon (if not, everything slips). 13:00 dry run. Precision sample and 100-plate check start. Image fields. Exam field. Hard cases filter |
 | Sun 13 | Exam field done. Scorer first half started (1 hour). First exam typed. Bulk kind, hints and the Exam filter. **13:00 check** (section 0). Pool count at 18:00 |
 | Mon 14 | **Measurement day.** Read S0.1 and S0.2. Pool count final. Spill work. Scorer second half. Probe on one camera whether the schedule can alternate settings |
 | Tue 15 | Scorer second half. `seed` and `negative_repeat` built |
 | Wed 16 | Launch 3 seeds if the pool is at least 75 and the exam is decidable. Pin. Edge replay. Pilot date confirmed |
 | Thu 17 | Score the median seed. Pilot path, restore, Gates page, supervisor line, hold log |
-| Fri 18 | Jetson benchmark. Rollback drill and test alert. Leftover build hours |
+| Fri 18 | Jetson benchmark. Rollback drill. Leftover build hours |
 | Mon 21 | Planned and earliest pilot: a person presses release to one gate and writes the clean test. If not passed, the plan says what slipped |
 | Week 2 | Raw-frame sampler, edge 1.6.0, `rear_side`, exam queue and scorecard (Mon 21 to Wed 23), plate exam, camera card and camera test, reader job |
 
