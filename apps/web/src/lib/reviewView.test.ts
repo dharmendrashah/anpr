@@ -5,7 +5,7 @@ import { REVIEW_DEFAULTS, boxSummary, defaultPlate, deviceRead, hidesPlate, isDi
 describe("the review address", () => {
   it("reads good values and falls back on bad ones", () => {
     const view = parseReviewQuery({ ...REVIEW_DEFAULTS, queue: "reviewed", page: "3", rear: "true", q: " 18 ", device: "wb1", open: "x" });
-    expect(view).toEqual({ queue: "reviewed", device: "wb1", rear: true, q: "18", page: 3, open: "x" });
+    expect(view).toEqual({ queue: "reviewed", device: "wb1", rear: true, q: "18", sort: "", page: 3, open: "x" });
     const bad = parseReviewQuery({ ...REVIEW_DEFAULTS, queue: "nonsense", page: "0", rear: "false" });
     expect(bad).toMatchObject({ queue: "proposed", page: 1, rear: false });
     expect(parseReviewQuery({ ...REVIEW_DEFAULTS, page: "2.5" }).page).toBe(1);
@@ -15,6 +15,13 @@ describe("the review address", () => {
     const view = parseReviewQuery({ ...REVIEW_DEFAULTS, device: "wb1", rear: "true" });
     expect(toImageFilters(view)).toEqual({ status: "proposed", device: "wb1", rear: "true" });
     expect(toImageFilters(view, false)).toEqual({ device: "wb1", rear: "true" });
+  });
+
+  it("sends a sort only when one is chosen, drops an unknown one, and keeps it out of the counts", () => {
+    const view = parseReviewQuery({ ...REVIEW_DEFAULTS, sort: "oldest" });
+    expect(toImageFilters(view)).toEqual({ status: "proposed", sort: "oldest" });
+    expect(toImageFilters(view, false)).toEqual({});
+    expect(parseReviewQuery({ ...REVIEW_DEFAULTS, sort: "random" }).sort).toBe("");
   });
 });
 

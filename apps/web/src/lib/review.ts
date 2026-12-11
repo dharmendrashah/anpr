@@ -137,13 +137,21 @@ export type QueueName = (typeof QUEUES)[number]["value"];
 export const PAGE_SIZE = 25;
 
 /** Everything the review page keeps in its address. `open` is the image in the popup. */
-export const REVIEW_DEFAULTS = { queue: "proposed", device: "", rear: "", q: "", page: "1", open: "" };
+export const REVIEW_DEFAULTS = { queue: "proposed", device: "", rear: "", q: "", sort: "", page: "1", open: "" };
+
+/** By picture time; empty is the list's own order. The AI audit sample ignores it. */
+export const SORTS = [
+  { value: "", label: "This list's order" },
+  { value: "newest", label: "Newest picture first" },
+  { value: "oldest", label: "Oldest picture first" },
+] as const;
 
 export interface ReviewView {
   queue: QueueName;
   device: string;
   rear: boolean;
   q: string;
+  sort: "" | "newest" | "oldest";
   page: number;
   open: string;
 }
@@ -157,6 +165,7 @@ export function parseReviewQuery(raw: typeof REVIEW_DEFAULTS): ReviewView {
     device: raw.device,
     rear: raw.rear === "true",
     q: raw.q.trim(),
+    sort: raw.sort === "newest" || raw.sort === "oldest" ? raw.sort : "",
     page: Number.isInteger(page) && page >= 1 ? page : 1,
     open: raw.open,
   };
@@ -164,11 +173,12 @@ export function parseReviewQuery(raw: typeof REVIEW_DEFAULTS): ReviewView {
 
 /** The filters the hub understands. `withQueue` is false for the counts, which cover every queue. */
 export function toImageFilters(
-  view: Pick<ReviewView, "queue" | "device" | "rear" | "q">,
+  view: Pick<ReviewView, "queue" | "device" | "rear" | "q"> & Partial<Pick<ReviewView, "sort">>,
   withQueue = true,
 ) {
   return {
     ...(withQueue ? { status: view.queue } : {}),
+    ...(withQueue && view.sort ? { sort: view.sort } : {}),
     ...(view.device ? { device: view.device } : {}),
     ...(view.rear ? { rear: "true" as const } : {}),
     ...(view.q ? { q: view.q } : {}),

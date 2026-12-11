@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pages, stableLink } from "../lib/cache";
-import { PAGE_SIZE, QUEUES, REVIEW_DEFAULTS, parseReviewQuery, toImageFilters } from "../lib/review";
+import { PAGE_SIZE, QUEUES, REVIEW_DEFAULTS, SORTS, parseReviewQuery, toImageFilters } from "../lib/review";
 import { retryOnce429 } from "../lib/retry";
 import { reviewTimer } from "../lib/reviewTimer";
 import { useQueryState } from "../lib/urlState";
@@ -46,8 +46,8 @@ export function Review() {
   const [raw, setQuery] = useQueryState(REVIEW_DEFAULTS);
   const view = parseReviewQuery(raw);
   const filters = useMemo(
-    () => toImageFilters({ queue: view.queue, device: view.device, rear: view.rear, q: view.q }),
-    [view.queue, view.device, view.rear, view.q],
+    () => toImageFilters({ queue: view.queue, device: view.device, rear: view.rear, q: view.q, sort: view.sort }),
+    [view.queue, view.device, view.rear, view.q, view.sort],
   );
   const countFilters = useMemo(
     () => toImageFilters({ queue: view.queue, device: view.device, rear: view.rear, q: view.q }, false),
@@ -214,6 +214,7 @@ export function Review() {
             { value: "true", label: "Has one" },
           ]}
         />
+        <Filter label="Order" value={view.sort} onChange={(sort) => change({ sort })} options={SORTS} disabled={view.queue === "audit"} />
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Search
           <Input

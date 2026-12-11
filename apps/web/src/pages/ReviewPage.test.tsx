@@ -129,3 +129,20 @@ describe("Review page: the list", () => {
     expect(images).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Review order", () => {
+  it("puts the chosen order in the address and the request, and not in the counts", async () => {
+    const api = reviewApi([reviewImage("a")]);
+    renderAt("/check?side=pictures&sort=oldest", api);
+    await waitFor(() => expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "proposed", sort: "oldest" })));
+    expect(screen.getByLabelText("Order")).toHaveValue("oldest");
+    await userEvent.selectOptions(screen.getByLabelText("Order"), "newest");
+    expect(screen.getByTestId("where")).toHaveTextContent("sort=newest");
+    expect(vi.mocked(api.imageCounts).mock.calls.every(([query]) => !query || !("sort" in query))).toBe(true);
+  });
+
+  it("disables the order in the AI audit, which keeps its own sample", async () => {
+    renderAt("/check?side=pictures&queue=audit&sort=newest", reviewApi([reviewImage("a")]));
+    expect(await screen.findByLabelText("Order")).toBeDisabled();
+  });
+});
