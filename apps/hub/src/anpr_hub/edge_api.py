@@ -26,6 +26,7 @@ from anpr_core.edge import (
     EdgeEvent,
     EventIn,
     HeartbeatIn,
+    NotFrontKind,
     PlateProposal,
     VerificationStatus,
     VideoSource,
@@ -109,6 +110,7 @@ class CaptureReviewBody(BaseModel):
     plate_text: str | None = None
     plate_unreadable: bool = False
     near_enough: bool | None = None  # only for a front: close enough to the gate to read
+    not_front_kind: NotFrontKind | None = None  # only for a not-front: rear, side or no vehicle
 
     @model_validator(mode="after")
     def _plate_text_or_unreadable(self) -> CaptureReviewBody:
@@ -118,6 +120,8 @@ class CaptureReviewBody(BaseModel):
             if self.near_enough is not None:
                 raise ValueError("how near it is only matters for a front")
             return self
+        if self.not_front_kind is not None:
+            raise ValueError("what a not-front shows only matters when it is not a front")
         if self.plate_text is not None:
             self.plate_text = normalize_plate(self.plate_text)
             if self.plate_unreadable:
@@ -814,6 +818,7 @@ class EdgeService:
             checked_at=now,
             plate=None if not body.front or body.plate_unreadable else body.plate_text,
             near_enough=body.near_enough,
+            not_front_kind=body.not_front_kind,
             image_id=record.id,
         )
         event = event.model_copy(update={"review": review})

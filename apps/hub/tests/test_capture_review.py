@@ -148,6 +148,7 @@ def test_a_plate_that_cannot_be_read_is_recorded_without_text(world: World) -> N
         "checked_at": "2026-12-04T20:00:00Z",
         "plate": None,
         "near_enough": None,
+        "not_front_kind": None,
         "image_id": image_id,
     }
     record = _image(world, image_id)
@@ -402,5 +403,41 @@ def test_how_near_it_was_is_not_asked_of_something_that_is_not_a_front(world: Wo
     _capture(world)
     response = call(
         world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "near_enough": True}
+    )
+    assert response.status == 422
+
+
+# --- what a not-front shows ---
+
+
+@pytest.mark.parametrize("kind", ["rear", "side", "no_vehicle"])
+def test_what_a_not_front_shows_is_kept_with_the_check(world: World, kind: str) -> None:
+    _capture(world)
+    response = call(
+        world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "not_front_kind": kind}
+    )
+    assert response.status == 200
+    assert response.body["review"]["outcome"] == "not_front"
+    assert response.body["review"]["not_front_kind"] == kind
+
+
+def test_a_not_front_without_a_kind_is_still_accepted_for_bulk_and_older_checks(
+    world: World,
+) -> None:
+    _capture(world)
+    response = call(world, "PUT", "/api/edge/events/evt-1/review", {"front": False})
+    assert response.status == 200
+    assert response.body["review"]["not_front_kind"] is None
+
+
+def test_a_front_cannot_say_it_is_a_rear(world: World) -> None:
+    _capture(world)
+    assert _review(world, plate_text="56880", not_front_kind="rear").status == 422
+
+
+def test_an_unknown_kind_is_refused(world: World) -> None:
+    _capture(world)
+    response = call(
+        world, "PUT", "/api/edge/events/evt-1/review", {"front": False, "not_front_kind": "boat"}
     )
     assert response.status == 422

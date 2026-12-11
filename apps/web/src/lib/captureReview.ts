@@ -1,4 +1,4 @@
-import type { Annotation, CaptureReviewBody, EventView, Verification } from "../api/types.gen";
+import type { Annotation, CaptureReviewBody, EventView, NotFrontKind, Verification } from "../api/types.gen";
 import type { EditableBox } from "../components/BoxEditor";
 import { HUB_CLASSES } from "../api/classes.gen";
 import { boxFromRect, normalizeRect, rectFromBox } from "./geometry";
@@ -21,12 +21,12 @@ export function startingPlate(event: Pick<EventView, "digits" | "letters" | "rev
   return { text: event.review?.plate ?? plateOf(event) ?? "", unreadable: false };
 }
 
-export type Problem = "front-unanswered" | "near-unanswered" | "no-front" | "many-fronts" | "no-plate-text" | null;
+export type Problem = "front-unanswered" | "kind-unanswered" | "near-unanswered" | "no-front" | "many-fronts" | "no-plate-text" | null;
 
 /** Why this decision cannot be saved yet, or null when it can. */
-export function problemWith(front: boolean | null, near: boolean | null, boxes: readonly EditableBox[], plate: PlateEntry): Problem {
+export function problemWith(front: boolean | null, near: boolean | null, kind: NotFrontKind | null, boxes: readonly EditableBox[], plate: PlateEntry): Problem {
   if (front === null) return "front-unanswered";
-  if (!front) return null;
+  if (!front) return kind === null ? "kind-unanswered" : null;
   if (near === null) return "near-unanswered";
   if (!hasOneTruckFront(boxes)) return boxes.some((b) => b.classId === HUB_CLASSES.indexOf("truck_front")) ? "many-fronts" : "no-front";
   return plateIsDecided(plate) ? null : "no-plate-text";
@@ -34,14 +34,15 @@ export function problemWith(front: boolean | null, near: boolean | null, boxes: 
 
 export const PROBLEM_TEXT: Record<Exclude<Problem, null>, string> = {
   "front-unanswered": "Say whether this is the front of the vehicle nearest the camera.",
+  "kind-unanswered": "Say what it is: the rear of the vehicle, a side, or no vehicle.",
   "near-unanswered": "Say whether the vehicle is close enough to the gate to read the plate.",
   "no-front": "Draw a box round the front of the vehicle, or choose No.",
   "many-fronts": "Keep only the vehicle nearest the camera: select the others and delete them.",
   "no-plate-text": "Type what the plate says, or tick that it cannot be read.",
 };
 
-export function toCaptureBody(front: boolean, near: boolean | null, boxes: readonly EditableBox[], plate: PlateEntry): CaptureReviewBody {
-  if (!front) return { front: false };
+export function toCaptureBody(front: boolean, near: boolean | null, kind: NotFrontKind | null, boxes: readonly EditableBox[], plate: PlateEntry): CaptureReviewBody {
+  if (!front) return kind === null ? { front: false } : { front: false, not_front_kind: kind };
   const annotations = boxes.flatMap((box) => {
     const rect = normalizeRect(box.rect);
     return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
@@ -50,6 +51,12 @@ export function toCaptureBody(front: boolean, near: boolean | null, boxes: reado
     ? { front: true, annotations, near_enough: near, plate_unreadable: true }
     : { front: true, annotations, near_enough: near, plate_text: tidyPlate(plate.text) };
 }
+
+export const KIND_TEXT: Record<NotFrontKind, string> = {
+  rear: "No, the rear of the vehicle",
+  side: "No, the side of the vehicle",
+  no_vehicle: "No, no vehicle",
+};
 
 export interface CheckRow {
   question: string;
@@ -64,6 +71,7 @@ const yesNo = (value: boolean | null, yes: string, no: string): Pick<CheckRow, "
 export function checklist(
   front: boolean | null,
   near: boolean | null,
+  kind: NotFrontKind | null,
   boxes: readonly EditableBox[],
   plate: PlateEntry,
   verification: Verification | null,
@@ -73,7 +81,7 @@ export function checklist(
     answer: backendShort(verification),
     tone: verification?.status === "verified" ? "yes" : verification === null || verification.status === "skipped" ? "open" : "no",
   };
-  const first: CheckRow = { question: "Front of the vehicle", ...yesNo(front, "Yes", "No, a rear or a side") };
+  const first: CheckRow = { question: "Front of the vehicle", ...yesNo(front, "Yes", kind === null ? "No, a rear or a side" : KIND_TEXT[kind]) };
   if (front === false) return [first, backend];
   const hasPlate = boxes.some((b) => b.classId === HUB_CLASSES.indexOf("plate"));
   const letters = /[A-Z]/.test(plate.text);

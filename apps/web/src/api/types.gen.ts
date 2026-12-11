@@ -6,6 +6,13 @@
  */
 export type VersionState = "pending" | "applied" | "failed";
 /**
+ * What a capture that is not a front shows. A rear or side must never reach the plate steps.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "NotFrontKind".
+ */
+export type NotFrontKind = "rear" | "side" | "no_vehicle";
+/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "EdgeDecision".
  */
@@ -453,6 +460,7 @@ export interface CaptureReviewBody {
   annotations?: BoxIn[];
   front?: boolean;
   near_enough?: boolean | null;
+  not_front_kind?: NotFrontKind | null;
   plate_text?: string | null;
   plate_unreadable?: boolean;
 }
@@ -759,6 +767,7 @@ export interface CaptureReview {
   checked_at: string;
   image_id: string | null;
   near_enough: boolean | null;
+  not_front_kind: NotFrontKind | null;
   outcome: CaptureOutcome;
   plate: string | null;
 }

@@ -144,10 +144,16 @@ Must-have set is about 25 hours. Everything beyond it moves after Monday.
 - **The backend is not clean.** Mitigation: silver only, digits head only, sample checks.
 - **Camera changes get credited to the model.** Mitigation: settings version on every item, and no model change on the same gate in the same week as a camera change.
 
-## Decisions for the owner
+## Decisions (owner, 11 Dec)
 
-1. Is Monday a one-gate canary of a front detector only, with the reader left as it is? (Recommended.)
-2. Reader shipping: build the edge reader for the hub's CRNN, or keep training the `plate_digits` path the gates already load? The second is cheaper. Which was `plate_digits` trained with?
-3. Who types the exam and audit plates, and how many per day? Blind typing of about 400 plates and 300 negatives is the biggest cost on the plan.
-4. Approve the targets: accepted reads at least 99% right and hand-over at most 0.1%, reported with the bounds above.
-5. Do partial backend matches (last 3 or first 3 digits) count as passes? They do not today.
+1. **Monday is a one-gate trial of the front detector only.** The reader stays as it is.
+2. **Reader shipping keeps the `plate_digits` path the gates already load.** No edge reader for the hub's CRNN. How the 80% candidate was trained is still unverified; check before any reader release.
+3. **Exam and audit plates are typed by hand by the team.** The priority is false detections as low as possible.
+4. **A rear or side must never reach plate detection, reading or the backend.** It is labelled as the back of the vehicle. Today that holds only by silence: no front found, nothing else runs. To label it and to veto a rear overlapping a "front", the `rear_side` class moves from "later experiment" to wanted work after the Monday trial (about 10 to 12 hours: class maps, `wiring._detector`, the gate, the scorer). The form now records `not_front_kind` (rear, side, no vehicle) so the examples are counted and ready.
+5. **Targets approved:** accepted reads at least 99% right, wrong-vehicle hand-over at most 0.1%, always reported with the bounds above.
+6. **Partial backend matches never count as passes.** Omani plates run 3 to 7 digits, so a last-3 or first-3 match proves nothing.
+
+## Build log
+
+- 11 Dec: the check form asks what a not-front shows (rear, side, no vehicle), stored as `not_front_kind` (L50).
+- Next: `exam` field on images with split exclusion, then the front scorer.

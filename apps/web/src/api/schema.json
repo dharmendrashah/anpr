@@ -889,6 +889,17 @@
           ],
           "default": null
         },
+        "not_front_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotFrontKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "outcome": {
           "$ref": "#/$defs/CaptureOutcome"
         },
@@ -908,6 +919,7 @@
         "checked_at",
         "image_id",
         "near_enough",
+        "not_front_kind",
         "outcome",
         "plate"
       ],
@@ -931,6 +943,17 @@
           "anyOf": [
             {
               "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "not_front_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotFrontKind"
             },
             {
               "type": "null"
@@ -2820,6 +2843,15 @@
         "candidate",
         "champion",
         "retired"
+      ],
+      "type": "string"
+    },
+    "NotFrontKind": {
+      "description": "What a capture that is not a front shows. A rear or side must never reach the plate steps.",
+      "enum": [
+        "rear",
+        "side",
+        "no_vehicle"
       ],
       "type": "string"
     },

@@ -117,7 +117,7 @@ describe("capture table", () => {
   });
 
   it("shows what a person did to a checked capture", async () => {
-    const checked = capture("c", { review: { outcome: "corrected", checked_at: "t", plate: "56300", near_enough: null, image_id: null }, reasons: [] });
+    const checked = capture("c", { review: { outcome: "corrected", checked_at: "t", plate: "56300", near_enough: null, not_front_kind: null, image_id: null }, reasons: [] });
     renderAt("/captures?view=checked", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [checked], total: 1, counts: { all: 1, needs_look: 0, checked: 1, wrong: 1 } })) }));
     expect(await screen.findByText("Corrected to 56300")).toBeInTheDocument();
   });

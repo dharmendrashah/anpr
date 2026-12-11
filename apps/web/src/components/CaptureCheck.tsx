@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import type { EventDetail, PlateProposal } from "../api/types.gen";
+import type { EventDetail, NotFrontKind, PlateProposal } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { BoxEditor, colorOf, type EditableBox } from "./BoxEditor";
 import { PlateZoom } from "./PlateZoom";
@@ -40,6 +40,7 @@ export function CaptureCheck({ event, onDone }: Props) {
   // Neither question is pre-answered: a rear that is passed as a front would train the wrong thing.
   const [front, setFront] = useState<boolean | null>(event.review ? event.review.outcome !== "not_front" : null);
   const [near, setNear] = useState<boolean | null>(event.review?.near_enough ?? null);
+  const [kind, setKind] = useState<NotFrontKind | null>(event.review?.not_front_kind ?? null);
   const [boxes, setBoxes] = useState<EditableBox[]>(() => boxesFromDetections(event.detections));
   const [selected, setSelected] = useState<number | null>(null);
   const [drawClass, setDrawClass] = useState(PLATE);
@@ -69,8 +70,8 @@ export function CaptureCheck({ event, onDone }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id]);
 
-  const problem = problemWith(front, near, boxes, plate);
-  const rows = checklist(front, near, boxes, plate, event.verification);
+  const problem = problemWith(front, near, kind, boxes, plate);
+  const rows = checklist(front, near, kind, boxes, plate, event.verification);
   const shown = plateToShow(boxes, selected);
 
   const save = async () => {
@@ -78,7 +79,7 @@ export function CaptureCheck({ event, onDone }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await api.reviewCapture(event.id, toCaptureBody(front === true, near, boxes, plate));
+      await api.reviewCapture(event.id, toCaptureBody(front === true, near, kind, boxes, plate));
       onDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "could not save");
@@ -113,12 +114,15 @@ export function CaptureCheck({ event, onDone }: Props) {
       else if (e.key === "n" || e.key === "N") setFront(false);
       else if (e.key === "c" || e.key === "C") setNear(true);
       else if (e.key === "f" || e.key === "F") setNear(false);
+      else if (front === false && (e.key === "r" || e.key === "R")) setKind("rear");
+      else if (front === false && (e.key === "s" || e.key === "S")) setKind("side");
+      else if (front === false && (e.key === "v" || e.key === "V")) setKind("no_vehicle");
       else if (e.key === "Delete" || e.key === "Backspace") removeSelected();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [front, near, boxes, plate, selected, saving]);
+  }, [front, near, kind, boxes, plate, selected, saving]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -158,8 +162,21 @@ export function CaptureCheck({ event, onDone }: Props) {
               No, a rear or a side (N)
             </Button>
           </div>
-          {front === false && <p className="text-xs text-muted-foreground">It is kept as an example of what to ignore.</p>}
         </fieldset>
+
+        {front === false && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">What is it?</legend>
+            <div className="flex flex-wrap gap-2">
+              {(["rear", "side", "no_vehicle"] as const).map((value, i) => (
+                <Button key={value} type="button" variant={kind === value ? "default" : "outline"} aria-pressed={kind === value} onClick={() => setKind(value)}>
+                  {["Rear of the vehicle (R)", "Side of the vehicle (S)", "No vehicle (V)"][i]}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">It is kept as an example of what to ignore. The plate is never read from it.</p>
+          </fieldset>
+        )}
 
         {front === true && (
           <fieldset className="space-y-2">

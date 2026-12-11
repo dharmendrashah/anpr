@@ -83,3 +83,6 @@ On 10 Dec the owner set the measure: a pass is a success only when the backend c
 
 ## L49: a check form that starts on "Yes" lets a rear pass as a front
 On 11 Dec a truck's rear (tail lights, a plate low on the tailgate) was shown with a truck_front box and the form already said "Yes". The "No" button existed but nothing made the person look at it. The front question now starts unanswered, a second question (close enough to the gate to read) is asked for every front and stored as `near_enough`, and a table under them lists the five things a check settles: front, near enough, plate there, readable with letters, backend confirmed. The last three come from the picture and the backend, not from a question. A not-front still becomes a background example for the next detector training.
+
+## L50: a rear and a side are different things to ignore, and "no" must say which
+The check form's "No" only said "not a front", so a truck's rear, a side view and an empty road all looked alike in the data. The owner's rule is that a rear must never reach plate detection, reading or the backend, and the detector can only be taught that if we know how often it takes a rear for a front. "No" now asks what it is (rear of the vehicle, side, no vehicle) and stores `not_front_kind` on the check. Bulk checks and older checks leave it empty.

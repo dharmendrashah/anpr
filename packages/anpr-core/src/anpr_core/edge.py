@@ -39,6 +39,14 @@ class VerificationStatus(str, Enum):
     SKIPPED = "skipped"  # not asked: nothing was read, the read was held, or it is switched off
 
 
+class NotFrontKind(str, Enum):
+    """What a capture that is not a front shows. A rear or side must never reach the plate steps."""
+
+    REAR = "rear"
+    SIDE = "side"
+    NO_VEHICLE = "no_vehicle"
+
+
 class CaptureOutcome(str, Enum):
     """What a person decided about a capture."""
 
@@ -75,6 +83,8 @@ class CaptureReview(BaseModel):
     # Whether the vehicle was close enough to the gate to read. None: not asked (a bulk check or an
     # older check). Lets the "far away" size limit be tested against what people say.
     near_enough: bool | None = None
+    # What a not-front shows. None: not asked (a bulk check, an older check, or a front).
+    not_front_kind: NotFrontKind | None = None
     image_id: str | None = None  # the hub image the capture was adopted as
 
 
