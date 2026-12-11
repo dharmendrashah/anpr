@@ -82,4 +82,13 @@ describe("BoxEditor", () => {
     setup([existing, { ...existing, classId: 1 }]);
     expect(screen.getAllByTestId("box")).toHaveLength(2);
   });
+
+  it("tells the page when the picture has loaded", () => {
+    const onLoad = vi.fn();
+    render(
+      <BoxEditor imageUrl="https://img/x.jpg" boxes={[]} selected={null} drawClass={1} onChange={vi.fn()} onSelect={vi.fn()} onLoad={onLoad} />,
+    );
+    fireEvent.load(screen.getByAltText("vehicle frame"));
+    expect(onLoad).toHaveBeenCalledTimes(1);
+  });
 });

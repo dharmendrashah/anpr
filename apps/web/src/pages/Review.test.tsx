@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ImageView } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
@@ -58,6 +58,8 @@ function show(api: Api, url = "/review") {
 }
 
 describe("Review", () => {
+  beforeEach(() => sessionStorage.clear());
+
   it("shows the first image of the queue with the AI's box", async () => {
     show(fakeApi([image("a"), image("b")]));
     expect(await screen.findByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
@@ -342,5 +344,58 @@ describe("Review", () => {
     expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "proposed" }));
     await userEvent.selectOptions(screen.getByRole("combobox"), "audit");
     expect(screen.getByTestId("where")).toHaveTextContent("/review?queue=audit");
+  });
+
+  describe("pace stopwatch", () => {
+    const load = () => fireEvent.load(screen.getByAltText("vehicle frame"));
+
+    it("counts images saved after their picture loaded, and shows too few under five", async () => {
+      show(fakeApi([image("p1"), image("p2")]));
+      await screen.findByAltText("vehicle frame");
+      load();
+      await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+      await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/p2.jpg"));
+      expect(screen.getByTestId("pace")).toHaveTextContent("1 saved");
+      expect(screen.getByTestId("pace")).toHaveTextContent("too few images yet");
+    });
+
+    it("shows the median and quartiles from five images, and Reset clears them", async () => {
+      show(fakeApi(["q1", "q2", "q3", "q4", "q5", "q6"].map((id) => image(id))));
+      for (let i = 0; i < 5; i += 1) {
+        await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", `https://x/q${i + 1}.jpg`));
+        load();
+        await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+      }
+      await waitFor(() => expect(screen.getByTestId("pace")).toHaveTextContent("typing median"));
+      expect(screen.getByTestId("pace")).toHaveTextContent("5 saved");
+      await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+      expect(screen.getByTestId("pace")).toHaveTextContent("0 saved");
+    });
+
+    it("does not count a reject, a skip or an exam image", async () => {
+      show(fakeApi([image("r1"), image("r2"), image("r3", { exam: true }), image("r4")]));
+      await screen.findByAltText("vehicle frame");
+      load();
+      await userEvent.click(screen.getByRole("button", { name: /Reject/ }));
+      await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/r2.jpg"));
+      load();
+      await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
+      await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/r3.jpg"));
+      load();
+      await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+      await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/r4.jpg"));
+      expect(screen.getByTestId("pace")).toHaveTextContent("0 saved");
+    });
+
+    it("counts nothing when the save fails", async () => {
+      const api = fakeApi([image("f1")]);
+      vi.mocked(api.review).mockRejectedValueOnce(new Error("boom"));
+      show(api);
+      await screen.findByAltText("vehicle frame");
+      load();
+      await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
+      await screen.findByRole("alert");
+      expect(screen.getByTestId("pace")).toHaveTextContent("0 saved");
+    });
   });
 });

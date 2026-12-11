@@ -15,6 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { Ban, Check, SkipForward, Star, Trash2, Undo2, Undo } from "lucide-react";
 import { oneOf, useQueryState } from "../lib/urlState";
+import { PaceStats } from "../components/PaceStats";
+import { reviewTimer } from "../lib/reviewTimer";
 
 const QUEUES = [
   { value: "proposed", label: "To review (least sure first)" },
@@ -53,6 +55,7 @@ export function Review() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [, setPaceTick] = useState(0); // the stopwatch lives outside React; this redraws its numbers
 
   const current = images[0];
   const editing = current && draft?.id === current.id ? draft : null;
@@ -97,14 +100,21 @@ export function Review() {
     void load();
   }, [load]);
 
+  useEffect(() => () => reviewTimer.abandon(), []); // leaving the page ends any running image
+
   const finish = useCallback(
     async (unusable: boolean) => {
       if (!current || busy) return;
       if (!unusable && !canAccept(boxes, plate)) return; // the screen says why
+      // Exam and audit images, and rejects, are not typing samples.
+      const timed = !unusable && !current.exam && !current.audit_pending && queue !== "audit";
+      const ticket = timed ? reviewTimer.stop(current.id) : null;
+      if (!timed) reviewTimer.abandon();
       setBusy(true);
       setError(null);
       try {
         const saved = await api.review(current.id, toReviewBody(boxes, unusable, plate));
+        reviewTimer.commit(queue, ticket, window.innerWidth);
         const rest = images.slice(1);
         setHistory((h) => [saved, ...h.filter((i) => i.id !== saved.id)].slice(0, HISTORY));
         // in the "reviewed" queue the image stays; elsewhere it leaves the queue
@@ -123,6 +133,7 @@ export function Review() {
   const goBack = useCallback(() => {
     const [last, ...older] = history;
     if (!last || busy) return;
+    reviewTimer.abandon();
     setHistory(older);
     setDraft(null); // start from what was saved, not from an old edit
     setImages((list) => [last, ...list.filter((i) => i.id !== last.id)]);
@@ -135,6 +146,7 @@ export function Review() {
     setError(null);
     try {
       await api.reopen(current.id);
+      reviewTimer.abandon();
       setHistory((h) => h.filter((i) => i.id !== current.id));
       setDraft(null);
       setImages((list) => list.slice(1));
@@ -146,7 +158,10 @@ export function Review() {
     }
   }, [api, busy, current, queue]);
 
-  const skip = useCallback(() => setImages((list) => (list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list)), []);
+  const skip = useCallback(() => {
+    reviewTimer.abandon();
+    setImages((list) => (list.length > 1 ? [...list.slice(1), ...list.slice(0, 1)] : list));
+  }, []);
 
   const removeSelected = useCallback(() => {
     if (selected === null) return;
@@ -211,6 +226,14 @@ export function Review() {
         </label>
       </div>
 
+      <PaceStats
+        stats={reviewTimer.stats(queue)}
+        onReset={() => {
+          reviewTimer.reset(queue);
+          setPaceTick((n) => n + 1);
+        }}
+      />
+
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -227,6 +250,10 @@ export function Review() {
               drawClass={drawClass}
               onChange={setBoxes}
               onSelect={setSelected}
+              onLoad={() => {
+                reviewTimer.imageLoaded(current.id, queue);
+                setPaceTick((n) => n + 1);
+              }}
             />
           ) : loading ? (
             <Skeleton className="aspect-video w-full" />
