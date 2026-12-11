@@ -70,6 +70,8 @@ class FilterSpec:
     reason: str | None = None  # one of LOOK_REASONS: unchecked captures with that reason
     # Checked fronts nobody has said are close enough or too far (the exam needs the answer).
     near_unanswered: bool = False
+    # Only captures a person checked whose training image is one of these (the exam's images).
+    only_images: frozenset[str] | None = None
     view: View = View.ALL
     q: str = ""
     hide_twins: bool = False
@@ -228,6 +230,8 @@ def apply_filters(events: Sequence[EdgeEvent], spec: FilterSpec) -> Filtered:
         kept = [e for e in kept if e.release_version in spec.release]
     if spec.reason is not None:
         kept = [e for e in kept if spec.reason in look_reasons(e)]
+    if spec.only_images is not None:
+        kept = [e for e in kept if e.review and e.review.image_id in spec.only_images]
     if spec.near_unanswered:
         kept = [e for e in kept if _front_without_near_answer(e)]
     if spec.q.strip():

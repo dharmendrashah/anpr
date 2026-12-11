@@ -12,6 +12,7 @@ from anpr_core.edge import (
     Verification,
     VerificationStatus,
 )
+from anpr_core.records import ImageRecord
 from hub_support import World, build_hub
 
 # The hub's clock is 2026-12-04 20:00 UTC, which is 00:00 on 5 December in Oman.
@@ -190,3 +191,27 @@ def test_near_unanswered_keeps_checked_fronts_nobody_judged_close_or_far(world: 
     save(world, "unchecked", "2026-12-04T10:03:00Z")
     assert ids(world, near="unanswered") == ["old"]
     assert world.call("GET", "/api/edge/events", query={"near": "yes"}).status == 422
+
+
+def test_exam_keeps_only_captures_whose_training_image_is_in_the_exam(world: World) -> None:
+    def checked(image_id: str) -> CaptureReview:
+        return CaptureReview(outcome=CaptureOutcome.RIGHT, checked_at="t", image_id=image_id)
+
+    save(world, "in", "2026-12-04T10:00:00Z", review=checked("img-in"))
+    save(world, "out", "2026-12-04T10:01:00Z", review=checked("img-out"))
+    save(world, "unchecked", "2026-12-04T10:02:00Z")
+    for image_id, exam in (("img-in", True), ("img-out", False)):
+        world.records.save(
+            ImageRecord(
+                id=image_id,
+                uri=f"gs://b/{image_id}.jpg",
+                width=10,
+                height=10,
+                group=image_id,
+                device="gate-1",
+                exam=exam,
+            )
+        )
+    assert ids(world, exam="1") == ["in"]
+    assert sorted(ids(world)) == ["in", "out", "unchecked"]
+    assert world.call("GET", "/api/edge/events", query={"exam": "0"}).status == 422

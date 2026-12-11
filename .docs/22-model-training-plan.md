@@ -230,7 +230,9 @@ Also built (Fri evening): the pilot path. A release can name one gate (`pinned_t
 
 The check form already had the far-front key (F) and key hints on its buttons; it now moves to the plate field after the two answers when nothing is typed (Y, C, digits, Enter).
 
-Not built yet: the Exam filter on the capture list, the rear fix (edge 1.6.0). The exam is half chosen: on Fri 11 Dec the 25 non-fronts were set aside (`POST /api/exam/sample` with `fronts=0`: 10 `wb1-right`, 7 `wb2-left`, 6 `wb1-left`, 2 `wb2-right`). The 160 near fronts cannot be chosen yet, because `near_enough` is empty on all 204 checked fronts (the question is newer than those checks). A "Close enough?" filter on the capture list (`near=unanswered`, with the Checked view) lists them so people can answer; new checks already ask it. The 25 are not yet typed blind and the list freezes at the first scorer run.
+The capture list has an Exam filter (`exam=1`), which lists the captures whose training image is in the exam.
+
+Not built yet: the rear fix (edge 1.6.0), the "found / goal" display for the exam. The exam is half chosen: on Fri 11 Dec the 25 non-fronts were set aside (`POST /api/exam/sample` with `fronts=0`: 10 `wb1-right`, 7 `wb2-left`, 6 `wb1-left`, 2 `wb2-right`). The 160 near fronts cannot be chosen yet, because `near_enough` is empty on all 204 checked fronts (the question is newer than those checks). A "Close enough?" filter on the capture list (`near=unanswered`, with the Checked view) lists them so people can answer; new checks already ask it. The 25 are not yet typed blind and the list freezes at the first scorer run.
 
 ## 13. Schedule
 

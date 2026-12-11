@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta, timezone
 
 from anpr_core.boxes import Box
@@ -950,6 +950,15 @@ class EdgeService:
     ) -> tuple[list[EdgeEvent], EventCounts, dict[str, str]]:
         """The captures a list shows, in order, and how many each view holds."""
         spec = list_spec(query, parse_time(self.clock()), MAX_LIST_DAYS)
+        if "exam" in query and query["exam"] != "1":
+            raise HttpError(422, "exam must be 1")
+        if query.get("exam") == "1":
+            exam = (
+                frozenset(r.id for r in self.records.list() if r.exam)
+                if self.records
+                else frozenset()
+            )
+            spec = replace(spec, only_images=exam)
         start, end = read_bounds(spec)
         try:
             read = self.events.list_between(start, end, EVENT_CAP)

@@ -230,6 +230,13 @@ describe("checking many at once", () => {
     expect(screen.getByLabelText("Close enough?")).toHaveDisplayValue("Not answered");
   });
 
+  it("shows only the exam when told to", async () => {
+    const { api } = renderAt("/captures?view=checked&exam=1");
+    await screen.findByText("56880");
+    expect(lastQuery(api)).toMatchObject({ exam: "1" });
+    expect(screen.getByLabelText("Exam")).toHaveDisplayValue("Exam only");
+  });
+
   it("ignores a near value it does not know", async () => {
     const { api } = renderAt("/captures?near=yes");
     await screen.findByText("56880");
