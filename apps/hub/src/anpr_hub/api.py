@@ -14,6 +14,15 @@ from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
 from anpr_core.front_rules import REAR_SIDE, TRUCK_FRONT, rear_on_front
+from anpr_core.image_query import (
+    QUEUE_NAMES,
+    ImageQuery,
+    Neighbours,
+    devices_of,
+    neighbours,
+    queue_counts,
+    select,
+)
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -30,7 +39,6 @@ from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, sugges
 from anpr_core.registry import champion_of, promote_if_better
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
-from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.camera_api import CameraService
@@ -50,7 +58,6 @@ DEFAULT_PAGE = 20
 MIN_TOKEN_CHARS = 16
 # A job whose worker died would otherwise block new jobs forever.
 STALE_JOB_AFTER = timedelta(hours=6)
-_NEWEST_FIRST = {ReviewStatus.REVIEWED.value, ReviewStatus.UNUSABLE.value}
 MAX_ATTEMPTS = 3  # a job whose worker machine is lost is started again, up to this many times
 LOST_WORKER_GRACE = timedelta(minutes=4)  # a new machine needs a moment to appear
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
@@ -166,6 +173,19 @@ class ImageView(ImageRecord):
     )  # what the device read; a starting point, often wrong in the letters
 
 
+class ImageDetail(ImageView):
+    """One image and the images either side of it in the list the person came from."""
+
+    previous_id: str | None
+    next_id: str | None
+    in_list: bool  # false only when the filters were given and the image is not in that list
+
+
+class QueueCounts(BaseModel):
+    queues: dict[str, int]
+    devices: list[str]
+
+
 class ImagePage(BaseModel):
     total: int
     items: list[ImageView]
@@ -253,6 +273,7 @@ class Hub:
             ("GET", re.compile(r"/api/health"), self._health, "none"),
             ("GET", re.compile(r"/api/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/images"), self._list_images, "admin"),
+            ("GET", re.compile(r"/api/image-counts"), self._image_counts, "admin"),
             ("GET", re.compile(rf"/api/images/(?P<image_id>{_ID})"), self._get_image, "admin"),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/review"), self._review, "admin"),
             ("PUT", re.compile(rf"/api/images/(?P<image_id>{_ID})/golden"), self._golden, "admin"),
@@ -350,13 +371,25 @@ class Hub:
             raise HttpError(404, f"unknown image {image_id!r}")
         return record
 
+    def _query_of(self, query: Mapping[str, str]) -> ImageQuery:
+        """The filters in the address. Anything the hub does not know is refused."""
+        rear = query.get("rear")
+        if rear not in (None, "", "true"):
+            raise HttpError(422, "rear can only be true")
+        status = query.get("status") or None
+        if status is not None and status not in QUEUE_NAMES:
+            raise HttpError(422, f"unknown status {status!r}")
+        return ImageQuery(
+            status=status,
+            device=query.get("device"),
+            rear=True if rear == "true" else None,
+            q=query.get("q"),
+        )
+
     def _list_images(self, request: Request) -> Response:
         limit = _int_query(request.query, "limit", DEFAULT_PAGE, 1, MAX_PAGE)
         offset = _int_query(request.query, "offset", 0, 0, 10_000_000)
-        wanted = request.query.get("status")
-        records = self._records_for(wanted)
-        if wanted == ReviewStatus.PROPOSED.value:
-            records.sort(key=lambda r: (-review_priority(r.proposals), r.id))
+        records = select(self._deps.records.list(), self._query_of(request.query))
         page = records[offset : offset + limit]
         # Each link is a separate call to Google; doing them side by side keeps a page quick.
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
@@ -364,33 +397,21 @@ class Hub:
         views = ImagePage(total=len(records), items=items)
         return Response(200, views.model_dump(mode="json"))
 
-    def _records_for(self, wanted: str | None) -> list[ImageRecord]:
-        repo = self._deps.records
-        if wanted is None:
-            return repo.list()
-        if wanted == "audit":
-            return [r for r in repo.list(ReviewStatus.AUTO_ACCEPTED) if r.audit_pending]
-        if wanted == "needs_plate":
-            missing = [
-                r
-                for r in repo.list(ReviewStatus.REVIEWED)
-                if r.plate_text is None and not r.plate_unreadable and not r.background
-            ]
-            # the golden plates first: they are the exam the reader is marked on
-            return sorted(missing, key=lambda r: (not r.golden, r.id))
-        if wanted == "golden":
-            return [r for r in repo.list(ReviewStatus.REVIEWED) if r.golden]
-        try:
-            records = repo.list(ReviewStatus(wanted))
-        except ValueError as error:
-            raise HttpError(422, f"unknown status {wanted!r}") from error
-        if wanted in _NEWEST_FIRST:
-            # the decision just made is the one most likely to need fixing
-            records.sort(key=lambda r: (r.reviewed_at or "", r.id), reverse=True)
-        return records
+    def _image_counts(self, request: Request) -> Response:
+        """How many images each queue holds under the filters, and every gate that has images."""
+        query = self._query_of(request.query)
+        records = self._deps.records.list()
+        counts = QueueCounts(queues=queue_counts(records, query), devices=devices_of(records))
+        return Response(200, counts.model_dump(mode="json"))
 
     def _get_image(self, request: Request, image_id: str) -> Response:
-        return Response(200, self._image_view(self._record_or_404(image_id)))
+        record = self._record_or_404(image_id)
+        query = self._query_of(request.query)
+        next_to = Neighbours(previous_id=None, next_id=None, in_list=True)
+        if query != ImageQuery():
+            next_to = neighbours(select(self._deps.records.list(), query), image_id)
+        detail = ImageDetail(**self._view_of(record).model_dump(), **next_to.model_dump())
+        return Response(200, detail.model_dump(mode="json"))
 
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)

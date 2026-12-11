@@ -86,7 +86,9 @@ export interface ApiContract {
   GoldenSampleBody: GoldenSampleBody;
   GoldenSampleResult: GoldenSampleResult;
   HealthPage: HealthPage;
+  ImageDetail: ImageDetail;
   ImagePage: ImagePage;
+  ImageQuery: ImageQuery;
   ImageView: ImageView;
   IngestParams: IngestParams;
   JobBody: JobBody;
@@ -99,6 +101,7 @@ export interface ApiContract {
   Promotion: Promotion;
   ProposalBatchBody: ProposalBatchBody;
   ProposalBatchResult: ProposalBatchResult;
+  QueueCounts: QueueCounts;
   ReleaseCreate: ReleaseCreate;
   ReleasePage: ReleasePage;
   ReleaseView: ReleaseView;
@@ -1222,6 +1225,43 @@ export interface DeviceHealth {
   report_at: string | null;
 }
 /**
+ * One image and the images either side of it in the list the person came from.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ImageDetail".
+ */
+export interface ImageDetail {
+  annotations: Annotation[];
+  audit_pending: boolean;
+  backend_digits: string | null;
+  backend_plate: Box | null;
+  background: boolean;
+  captured_at: string | null;
+  device: string;
+  event_id: string | null;
+  exam: boolean;
+  front_area: number | null;
+  golden: boolean;
+  group: string;
+  height: number;
+  id: string;
+  in_list: boolean;
+  near_enough: boolean | null;
+  next_id: string | null;
+  not_front_kind: NotFrontKind | null;
+  plate_text: string | null;
+  plate_unreadable: boolean;
+  previous_id: string | null;
+  proposals: Annotation[];
+  reviewed_at: string | null;
+  settings_version: number | null;
+  status: "new" | "proposed" | "reviewed" | "auto_accepted" | "unusable";
+  suggested_plate: string | null;
+  uri: string;
+  url: string;
+  width: number;
+}
+/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "ImagePage".
  */
@@ -1262,6 +1302,18 @@ export interface ImageView {
   uri: string;
   url: string;
   width: number;
+}
+/**
+ * What a person asked to see: one queue, and filters inside it.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ImageQuery".
+ */
+export interface ImageQuery {
+  device?: string | null;
+  q?: string | null;
+  rear?: boolean | null;
+  status?: string | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -1464,6 +1516,16 @@ export interface ProposalBatchResult {
   failed: number;
   left: number;
   proposed: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "QueueCounts".
+ */
+export interface QueueCounts {
+  devices: string[];
+  queues: {
+    [k: string]: number;
+  };
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

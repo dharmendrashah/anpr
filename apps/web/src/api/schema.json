@@ -3219,6 +3219,249 @@
       ],
       "type": "object"
     },
+    "ImageDetail": {
+      "description": "One image and the images either side of it in the list the person came from.",
+      "properties": {
+        "annotations": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "audit_pending": {
+          "default": false,
+          "type": "boolean"
+        },
+        "backend_digits": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{3,7}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backend_plate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Box"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "background": {
+          "default": false,
+          "type": "boolean"
+        },
+        "captured_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "device": {
+          "type": "string"
+        },
+        "event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exam": {
+          "default": false,
+          "type": "boolean"
+        },
+        "front_area": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "golden": {
+          "default": false,
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "in_list": {
+          "type": "boolean"
+        },
+        "near_enough": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "not_front_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NotFrontKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "plate_unreadable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "previous_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposals": {
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "type": "array"
+        },
+        "reviewed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "$ref": "#/$defs/ReviewStatus",
+          "default": "new"
+        },
+        "suggested_plate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uri": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "annotations",
+        "audit_pending",
+        "backend_digits",
+        "backend_plate",
+        "background",
+        "captured_at",
+        "device",
+        "event_id",
+        "exam",
+        "front_area",
+        "golden",
+        "group",
+        "height",
+        "id",
+        "in_list",
+        "near_enough",
+        "next_id",
+        "not_front_kind",
+        "plate_text",
+        "plate_unreadable",
+        "previous_id",
+        "proposals",
+        "reviewed_at",
+        "settings_version",
+        "status",
+        "suggested_plate",
+        "uri",
+        "url",
+        "width"
+      ],
+      "type": "object"
+    },
     "ImagePage": {
       "properties": {
         "items": {
@@ -3235,6 +3478,57 @@
         "items",
         "total"
       ],
+      "type": "object"
+    },
+    "ImageQuery": {
+      "additionalProperties": false,
+      "description": "What a person asked to see: one queue, and filters inside it.",
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "q": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rear": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
       "type": "object"
     },
     "ImageView": {
@@ -4126,6 +4420,27 @@
         "failed",
         "left",
         "proposed"
+      ],
+      "type": "object"
+    },
+    "QueueCounts": {
+      "properties": {
+        "devices": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "queues": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "devices",
+        "queues"
       ],
       "type": "object"
     },
@@ -5352,8 +5667,14 @@
     "HealthPage": {
       "$ref": "#/$defs/HealthPage"
     },
+    "ImageDetail": {
+      "$ref": "#/$defs/ImageDetail"
+    },
     "ImagePage": {
       "$ref": "#/$defs/ImagePage"
+    },
+    "ImageQuery": {
+      "$ref": "#/$defs/ImageQuery"
     },
     "ImageView": {
       "$ref": "#/$defs/ImageView"
@@ -5390,6 +5711,9 @@
     },
     "ProposalBatchResult": {
       "$ref": "#/$defs/ProposalBatchResult"
+    },
+    "QueueCounts": {
+      "$ref": "#/$defs/QueueCounts"
     },
     "ReleaseCreate": {
       "$ref": "#/$defs/ReleaseCreate"
@@ -5443,7 +5767,10 @@
     "CameraPage",
     "CameraDetail",
     "ImageView",
+    "ImageDetail",
     "ImagePage",
+    "QueueCounts",
+    "ImageQuery",
     "ReviewBody",
     "GoldenBody",
     "GoldenSampleBody",
@@ -5496,5 +5823,6 @@
     "rear_side"
   ],
   "x-min-front-area": 0.03,
-  "x-plate-pattern": "[0-9]{1,7}[A-Z]{0,3}"
+  "x-plate-pattern": "[0-9]{1,7}[A-Z]{0,3}",
+  "x-rear-veto-iou": 0.5
 }

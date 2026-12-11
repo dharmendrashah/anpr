@@ -132,3 +132,78 @@ def test_a_background_image_cannot_be_made_golden() -> None:
     assert saved is not None
     assert saved.golden is False
     assert world.call("PUT", "/api/images/a/golden", {"golden": False}).status == 200
+
+
+def test_filters_reach_the_list_and_the_counts() -> None:
+    world = seeded()
+    world.records.save(image("x1", ReviewStatus.PROPOSED, device="other"))
+    assert ids(world, "proposed", device="other") == ["x1"]
+    assert ids(world, "proposed", device="nobody") == []
+    counts = world.call("GET", "/api/image-counts", query={"device": "other"}).body
+    assert counts["queues"]["proposed"] == 1  # type: ignore[index]
+    assert counts["devices"] == ["d", "other"]  # type: ignore[index]
+
+
+def test_a_search_never_finds_an_exam_or_audit_plate() -> None:
+    world = build_hub()
+    world.records.save(image("e", ReviewStatus.REVIEWED, exam=True, plate_text="1871"))
+    world.records.save(image("p", ReviewStatus.REVIEWED, plate_text="1871"))
+    assert ids(world, q="1871") == ["p"]
+
+
+def test_rear_means_a_box_a_person_drew() -> None:
+    world = build_hub()
+    human = Annotation(class_id=2, box=Box(cx=0.5, cy=0.5, w=0.2, h=0.2), origin="human")
+    world.records.save(image("h", ReviewStatus.REVIEWED, annotations=[human]))
+    world.records.save(image("n", ReviewStatus.REVIEWED))
+    assert ids(world, rear="true") == ["h"]
+
+
+def test_bad_filter_values_are_refused() -> None:
+    world = build_hub()
+    for query in ({"rear": "false"}, {"rear": "1"}, {"status": "nonsense"}):
+        assert world.call("GET", "/api/images", query=query).status == 422
+        assert world.call("GET", "/api/image-counts", query=query).status == 422
+
+
+def test_counts_equal_list_totals_for_every_queue() -> None:
+    world = seeded()
+    queues = world.call("GET", "/api/image-counts").body["queues"]  # type: ignore[index]
+    for name, count in queues.items():
+        body = world.call("GET", "/api/images", query={"status": name, "limit": "1"}).body
+        assert body["total"] == count, name  # type: ignore[index]
+
+
+def test_image_counts_is_not_read_as_an_image_id() -> None:
+    assert build_hub().call("GET", "/api/image-counts").status == 200
+
+
+def test_paging_is_stable_whatever_order_the_store_returns() -> None:
+    world = build_hub()
+    for n in (5, 1, 4, 2, 3):
+        world.records.save(image(f"i{n}"))
+    pages = [
+        ids(world, "new", limit="2", offset=str(o))  # limit and offset ride along
+        for o in (0, 2, 4)
+    ]
+    assert [i for page in pages for i in page] == ["i1", "i2", "i3", "i4", "i5"]
+
+
+def test_a_detail_without_filters_has_no_neighbours_and_is_in_the_list() -> None:
+    world = seeded()
+    body = world.call("GET", "/api/images/n1").body
+    assert (body["previous_id"], body["next_id"], body["in_list"]) == (None, None, True)  # type: ignore[index]
+
+
+def test_a_detail_with_a_queue_names_the_images_either_side() -> None:
+    world = seeded()
+    middle = world.call("GET", "/api/images/p-none", query={"status": "proposed"}).body
+    assert (middle["previous_id"], middle["next_id"]) == ("p-unsure", "p-sure")  # type: ignore[index]
+    first = world.call("GET", "/api/images/p-unsure", query={"status": "proposed"}).body
+    assert (first["previous_id"], first["next_id"]) == (None, "p-none")  # type: ignore[index]
+
+
+def test_an_image_outside_the_list_is_not_in_the_list() -> None:
+    world = seeded()
+    body = world.call("GET", "/api/images/n1", query={"status": "proposed"}).body
+    assert (body["previous_id"], body["next_id"], body["in_list"]) == (None, None, False)  # type: ignore[index]

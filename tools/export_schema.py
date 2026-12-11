@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 
 from anpr_core.capture_filter import EventCounts
-from anpr_core.front_rules import MIN_FRONT_AREA
+from anpr_core.front_rules import MIN_FRONT_AREA, REAR_VETO_IOU
+from anpr_core.image_query import ImageQuery
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -27,6 +28,7 @@ from anpr_hub.api import (
     GoldenBody,
     GoldenSampleBody,
     GoldenSampleResult,
+    ImageDetail,
     ImagePage,
     ImageView,
     JobBody,
@@ -35,6 +37,7 @@ from anpr_hub.api import (
     JobPage,
     ModelPage,
     Promotion,
+    QueueCounts,
     ReviewBody,
     Stats,
 )
@@ -72,7 +75,10 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     CameraPage,
     CameraDetail,
     ImageView,
+    ImageDetail,
     ImagePage,
+    QueueCounts,
+    ImageQuery,
     ReviewBody,
     GoldenBody,
     GoldenSampleBody,
@@ -122,6 +128,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
 # What the dashboard sends has optional fields; what it receives always has every field.
 REQUESTS = {
     ReviewBody,
+    ImageQuery,
     GoldenBody,
     GoldenSampleBody,
     JobBody,
@@ -172,6 +179,7 @@ def build_schema() -> dict[str, object]:
         "title": "ApiContract",
         "x-hub-classes": list(HUB_CLASSES.names),
         "x-min-front-area": MIN_FRONT_AREA,
+        "x-rear-veto-iou": REAR_VETO_IOU,
         "x-plate-pattern": PLATE_PATTERN.pattern,
         "type": "object",
         "additionalProperties": False,
