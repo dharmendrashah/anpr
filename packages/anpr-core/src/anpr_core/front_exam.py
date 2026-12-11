@@ -20,6 +20,7 @@ MAX_LOSS_BOUND = 0.03  # upper bound on the share of the champion's near fronts 
 MIN_NEAR_FRONTS = 160
 MIN_REJECTED_SET = 30  # confirmed non-fronts the champion already rejected
 MAX_NEWLY_ACCEPTED = 1  # of those, how many the candidate may start accepting
+MIN_REPRODUCTION = 0.99  # the champion must keep what it kept at the gate, on the stored frames
 FLEET_MIN_FALSE_FRONTS = 60
 FLEET_MAX_STILL_ACCEPTED = 0.25  # upper bound on the share of false fronts still accepted
 
@@ -50,6 +51,7 @@ class FrontExamResult(BaseModel):
     near_fronts: int  # near fronts the champion accepts
     lost: int  # of those, the candidate rejects
     loss_upper_bound: float | None
+    champion_reproduces: float | None  # share of exam images the champion still accepts
     rejected_set: int
     rejected_set_newly_accepted: int
     decidable: bool
@@ -86,6 +88,7 @@ def score_front_exam(items: list[ExamItem]) -> FrontExamResult:
     p_value = sign_test_p(fixed, newly) if false_fronts else None
     loss_bound = upper_bound(lost, len(near)) if near else None
     still_bound = upper_bound(still, len(false_fronts)) if false_fronts else None
+    reproduces = sum(i.champion_accepts for i in exam) / len(exam) if exam else None
     decidable = len(false_fronts) >= MIN_FALSE_FRONTS
 
     reasons: list[str] = []
@@ -99,6 +102,11 @@ def score_front_exam(items: list[ExamItem]) -> FrontExamResult:
         reasons.append(f"only {len(near)} near fronts; at least {MIN_NEAR_FRONTS} needed")
     elif loss_bound is not None and loss_bound > MAX_LOSS_BOUND:
         reasons.append(f"{lost} near fronts lost; the loss could be {loss_bound:.1%}")
+    if reproduces is not None and reproduces < MIN_REPRODUCTION:
+        reasons.append(
+            f"the champion keeps only {reproduces:.1%} of what it kept at the gate;"
+            f" at least {MIN_REPRODUCTION:.0%} needed, so the scorer does not match the gate"
+        )
     if len(rejected) < MIN_REJECTED_SET:
         reasons.append(f"rejected set has {len(rejected)}; at least {MIN_REJECTED_SET} needed")
     elif rejected_newly > MAX_NEWLY_ACCEPTED:
@@ -120,6 +128,7 @@ def score_front_exam(items: list[ExamItem]) -> FrontExamResult:
         near_fronts=len(near),
         lost=lost,
         loss_upper_bound=loss_bound,
+        champion_reproduces=reproduces,
         rejected_set=len(rejected),
         rejected_set_newly_accepted=rejected_newly,
         decidable=decidable,

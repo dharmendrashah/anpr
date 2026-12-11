@@ -109,6 +109,17 @@ def test_fleet_release_needs_60_false_fronts_and_at_most_a_quarter_still_accepte
     assert too_many.fleet_ready is False
 
 
+def test_a_champion_that_does_not_reproduce_its_own_gate_accepts_fails_the_scorer() -> None:
+    items = _items(near=160)
+    misses = [i for i in items if i.id in ("nf0", "nf1")]
+    items = [i.model_copy(update={"champion_accepts": False}) if i in misses else i for i in items]
+    result = score_front_exam(items)
+    assert result.champion_reproduces == pytest.approx(182 / 184)
+    assert result.passed is False
+    assert any("does not match the gate" in r for r in result.reasons)
+    assert score_front_exam(_items()).champion_reproduces == 1.0
+
+
 def test_an_empty_exam_is_not_decidable_and_does_not_crash() -> None:
     result = score_front_exam([])
     assert (result.passed, result.decidable, result.p_value) == (False, False, None)
