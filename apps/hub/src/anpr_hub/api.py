@@ -43,7 +43,7 @@ from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService
-from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService
+from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService, guard_exam
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.software_api import SoftwareService
@@ -419,6 +419,7 @@ class Hub:
     def _review(self, request: Request, image_id: str) -> Response:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
+        guard_exam(record)
         if "expected_reviewed_at" in body.model_fields_set and (
             body.expected_reviewed_at != record.reviewed_at
         ):
@@ -458,6 +459,7 @@ class Hub:
     def _reopen(self, request: Request, image_id: str) -> Response:
         """Take a decision back: the image returns to the review queue with the AI's proposals."""
         record = self._record_or_404(image_id)
+        guard_exam(record)
         record.status = ReviewStatus.PROPOSED
         record.annotations = []
         record.golden = False

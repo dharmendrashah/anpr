@@ -66,6 +66,7 @@ from anpr_core.records import (
     normalize_plate,
 )
 from anpr_core.releases import release_for
+from anpr_core.review_rules import ExamLocked, refuse_if_exam
 from anpr_core.site import Site, SiteToday, site_today
 from anpr_core.tasks import HUB_CLASSES
 from anpr_hub.analytics_api import EVENT_CAP, build_analytics
@@ -321,6 +322,16 @@ class EdgeStats(BaseModel):
 
 _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
 REAR_ON_FRONT = "a box marked rear or side lies on the front: it is one or the other"
+
+
+def guard_exam(record: ImageRecord | None) -> None:
+    """Refuse (409) to change an exam picture; bulk reports the picture as skipped."""
+    try:
+        refuse_if_exam(record)
+    except ExamLocked as error:
+        raise HttpError(409, str(error)) from error
+
+
 _PLATE = HUB_CLASSES.id_of("plate")
 MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
@@ -833,6 +844,7 @@ class EdgeService:
         if not event.image_uploaded or event.image_uri is None:
             raise HttpError(409, "the picture has not arrived yet")
         record = self._image_for(event, records)
+        guard_exam(record)
         now = self.clock()
         trace_event(record, event)
         record.near_enough = body.near_enough
@@ -913,6 +925,7 @@ class EdgeService:
         event, records = self._capture_for_review(event_id)
         if event.review is not None and event.review.image_id is not None:
             record = records.get(event.review.image_id)
+            guard_exam(record)
             if record is not None:
                 record.status = ReviewStatus.PROPOSED if record.proposals else ReviewStatus.NEW
                 record.annotations = []

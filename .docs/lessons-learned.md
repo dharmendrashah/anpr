@@ -122,3 +122,6 @@ A list of 25 images took 4 to 7 s on the live hub even when the records came fro
 
 ## L62: the plate-only layout, found by the judges on 11 Dec
 Four bugs in the first R3: the layout was recomputed on every render, so drawing a plate box swapped the layout under the pointer; the audit queue showed a plate once a save had cleared `audit_pending`; `e` pressed before the plate picture loaded was tagged "plate only" in the timer; Ctrl or Cmd held in the plate field still fired the page keys. Now the layout is chosen once per image, one `hidesPlate(image, queue)` drives every blind rule, `setLayout(id, ...)` is remembered until the load, and the key handler ignores Ctrl, Meta, Alt and held keys. Tests: `ReviewPlate.test.tsx`, `reviewTimer.test.ts`, `reviewView.test.ts`.
+
+## L63: an exam picture could be changed from four routes
+The exam's labels are meant to be fixed, but a gate check, Undo, Reject (pictures side), Send back and bulk each rewrote an exam picture without looking (found while planning the Check merge, 11 Dec). `review_rules.refuse_if_exam` now runs first in `_apply_review`, `_undo_review` and the two image routes; each returns 409 naming `PUT /api/images/<id>/exam` as the way out, and bulk reports the picture as skipped. Tests: `test_exam_guard.py`, `test_review_rules.py`.

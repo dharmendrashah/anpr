@@ -478,11 +478,13 @@ def test_a_not_front_image_remembers_what_it_showed_and_undo_forgets_the_answers
     assert record.event_id == "evt-1"  # where it came from stays true
 
 
-def test_undoing_a_decision_takes_the_image_out_of_the_exam(world: World) -> None:
+def test_undoing_a_decision_on_an_exam_image_is_refused_and_it_stays_in_the_exam(
+    world: World,
+) -> None:
     image_id = _capture(world)
     _review(world, plate_text="56880", near_enough=True)
     record = _image(world, image_id)
     record.exam = True
     world.records.save(record)
-    call(world, "DELETE", "/api/edge/events/evt-1/review")
-    assert _image(world, image_id).exam is False
+    assert call(world, "DELETE", "/api/edge/events/evt-1/review").status == 409
+    assert _image(world, image_id).exam is True

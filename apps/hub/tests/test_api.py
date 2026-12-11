@@ -835,11 +835,12 @@ def test_an_image_can_be_put_in_the_exam_only_when_reviewed_and_not_golden(world
     assert world.call("PUT", "/api/images/r/exam", {"exam": "maybe"}).status == 422
 
 
-def test_reopening_or_rejecting_an_exam_image_takes_it_out_of_the_exam(world: World) -> None:
+def test_reopening_an_exam_image_is_refused_and_it_stays_in_the_exam(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.REVIEWED, exam=True))
-    world.call("PUT", "/api/images/a/reopen")
-    assert world.records.get("a") is not None
-    assert world.records.get("a").exam is False  # type: ignore[union-attr]
+    assert world.call("PUT", "/api/images/a/reopen").status == 409
+    kept = world.records.get("a")
+    assert kept is not None
+    assert kept.exam is True
 
 
 def test_the_exam_sample_tops_up_from_checked_captures_and_a_repeat_adds_nothing(
