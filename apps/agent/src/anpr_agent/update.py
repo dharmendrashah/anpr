@@ -174,7 +174,8 @@ class Updater:
         self._pull_image: str | None = None
         self._pull_started = 0.0
         self._pulled: str | None = None
-        self._retry_at = 0.0
+        self._retry_note = ""
+        self._retry_at: dict[str, float] = {}  # an image whose download failed, and when to retry
         self._streak = 0
         self._started_at: str | None = None
 
@@ -245,7 +246,9 @@ class Updater:
         checked = self._docker.check(image)
         if not checked.ok:
             self._give_up(
-                order.target, "failed", f"the new version refused this gate: {checked.err}"
+                order.target,
+                "failed",
+                f"the new version refused this gate: {_last_line(checked.err)}",
             )
             return
         self._live = None
@@ -275,7 +278,8 @@ class Updater:
         if self._pull is not None and self._pull_image != image:
             self._drop_pull()
         if self._pull is None:
-            if now < self._retry_at:
+            if now < self._retry_at.get(image, 0.0):
+                self._live = ("failed", self._retry_note)
                 return
             self._pull = self._docker.start_pull(image)
             self._pull_image, self._pull_started = image, now
@@ -285,17 +289,18 @@ class Updater:
         if result is None:
             if now - self._pull_started > PULL_TIMEOUT_S:
                 self._drop_pull()
-                self._pull_failed("the download took too long", now)
+                self._pull_failed(image, "the download took too long", now)
             return
         self._pull = None
         if result.ok:
             self._pulled = image
         else:
-            self._pull_failed(result.err, now)
+            self._pull_failed(image, result.err, now)
 
-    def _pull_failed(self, why: str, now: float) -> None:
-        self._retry_at = now + PULL_RETRY_S
-        self._live = ("failed", f"download failed, will try again: {why}".strip())
+    def _pull_failed(self, image: str, why: str, now: float) -> None:
+        self._retry_at[image] = now + PULL_RETRY_S
+        self._retry_note = f"download failed, will try again: {_last_line(why)}"
+        self._live = ("failed", self._retry_note)
 
     def _drop_pull(self) -> None:
         if self._pull is not None:
@@ -385,6 +390,12 @@ class Updater:
     def _save(self, state: UpdateState) -> None:
         self._store.save(state)
         self._state = state
+
+
+def _last_line(text: str) -> str:
+    """Docker writes progress lines before the real message; the message is the last line."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else "no message"
 
 
 def _resumed(state: UpdateState) -> UpdateState:

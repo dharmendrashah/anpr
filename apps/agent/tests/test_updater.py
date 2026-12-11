@@ -336,3 +336,25 @@ def test_unmet_says_nothing_when_all_is_as_it_was() -> None:
     seen = GateSeen("1.7.0", "2026-12-11T10:00:00Z", ("plate",), {"a": "ok"}, 7)
     base = Baseline(("plate",), ("a",), 7)
     assert unmet(seen, base, "1.7.0", "2026-12-11T10:00:30Z") is None
+
+
+def test_a_failed_download_does_not_hold_up_a_different_version_the_owner_asks_for() -> None:
+    """Regression L55: the wait before retrying was kept for the gate, not for the image."""
+    world = World()
+    world.pull_result = ShellResult(1, "", "not found")
+    updater = world.updater()
+    world.run(updater, "2.0.0", 3)
+    world.pull_result = ShellResult(0, "")
+    world.run(updater, "1.8.0", GOOD)
+    assert world.setting.current() == f"{IMAGE_REPO}:1.8.0"
+    assert world.calls.count(f"pull {IMAGE_REPO}:2.0.0") == 1
+
+
+def test_only_the_last_line_of_dockers_error_goes_into_the_note() -> None:
+    world = World()
+    world.check_result = ShellResult(
+        1, "", " Container x Creating\n Container x Created\nbad config\n"
+    )
+    updater = world.updater()
+    world.run(updater, "1.7.0", 6)
+    assert updater.status() == ("failed", "the new version refused this gate: bad config")
