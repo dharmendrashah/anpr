@@ -128,9 +128,12 @@ export function ReviewEditor({
   const plateOnly = !fullEditor;
   const plateField = useRef<HTMLInputElement>(null);
 
+  const layoutTop = useRef<HTMLDivElement>(null);
   const openFullEditor = () => {
     reviewTimer.setLayout(image.id, "full editor");
     setFullEditor(true);
+    // the plate layout may be scrolled down; the picture of the full layout is at the top
+    requestAnimationFrame(() => layoutTop.current?.scrollIntoView?.({ block: "start" }));
   };
   const fillFromDeviceRead = () => {
     if (read === null) return;
@@ -287,7 +290,7 @@ export function ReviewEditor({
         </Alert>
       )}
 
-      <div className={plateOnly ? "mx-auto flex w-full max-w-2xl flex-col gap-4" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
+      <div ref={layoutTop} className={plateOnly ? "mx-auto flex w-full max-w-2xl flex-col gap-4" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
         {!plateOnly && (
           <Card className="overflow-hidden py-0">
             <BoxEditor
