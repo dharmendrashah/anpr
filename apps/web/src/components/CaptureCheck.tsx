@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { BACKEND_QUESTION, boxesFromDetections, checklist, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
 import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
 import { percent } from "../lib/captures";
+import { GOLDEN_WARNING, KEY_LEGEND_GATE } from "../lib/captureReview";
 
 const PLATE = HUB_CLASSES.indexOf("plate");
 const FRONT = HUB_CLASSES.indexOf("truck_front");
@@ -85,8 +86,10 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   const rows = checklist(front, near, kind, boxes, plate, event.verification).filter((row) => !(blind && row.question === BACKEND_QUESTION));
   const shown = plateToShow(boxes, selected);
 
+  const exam = event.exam;
   const save = async () => {
-    if (problem || saving) return;
+    if (problem || saving || exam) return;
+    if (event.golden && !window.confirm(GOLDEN_WARNING)) return;
     setSaving(true);
     setError(null);
     try {
@@ -99,6 +102,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   };
 
   const undo = async () => {
+    if (event.golden && !window.confirm(GOLDEN_WARNING)) return;
     setSaving(true);
     setError(null);
     try {
@@ -119,8 +123,8 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Enter" && !isTyping(e.target)) void save();
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || exam) return;
+      if (e.key === "Enter") void save();
       // The answer can move focus to the plate field; without this the key would be typed there.
       if ("ynYNcCfFrRsSvV".includes(e.key) && e.key.length === 1) e.preventDefault();
       if (e.key === "y" || e.key === "Y") setFront(true);
@@ -130,12 +134,14 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
       else if (front === false && (e.key === "r" || e.key === "R")) setKind("rear");
       else if (front === false && (e.key === "s" || e.key === "S")) setKind("side");
       else if (front === false && (e.key === "v" || e.key === "V")) setKind("no_vehicle");
+      else if (front === true && e.key === "1") setDrawClass(PLATE);
+      else if (front === true && e.key === "2") setDrawClass(FRONT);
       else if (e.key === "Delete" || e.key === "Backspace") removeSelected();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [front, near, kind, boxes, plate, selected, saving]);
+  }, [front, near, kind, boxes, plate, selected, saving, exam]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -145,7 +151,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
           boxes={front === false ? [] : boxes}
           selected={selected}
           drawClass={drawClass}
-          onChange={(next) => front !== false && setBoxes(next)}
+          onChange={(next) => front !== false && !exam && setBoxes(next)}
           onSelect={setSelected}
         />
         {front === true && (
@@ -165,7 +171,12 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
       </div>
 
       <div className="space-y-4">
-        <fieldset className="space-y-2">
+        {exam && (
+          <Alert>
+            <AlertDescription>Exam image: shown only. Its labels are fixed while it is in the exam.</AlertDescription>
+          </Alert>
+        )}
+        <fieldset className="space-y-2" disabled={exam}>
           <legend className="text-sm font-medium">Is this the front of the vehicle nearest the camera?</legend>
           <div className="flex gap-2">
             <Button type="button" variant={front === true ? "default" : "outline"} aria-pressed={front === true} onClick={() => setFront(true)}>
@@ -178,7 +189,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
         </fieldset>
 
         {front === false && (
-          <fieldset className="space-y-2">
+          <fieldset className="space-y-2" disabled={exam}>
             <legend className="text-sm font-medium">What is it?</legend>
             <div className="flex flex-wrap gap-2">
               {(["rear", "side", "no_vehicle"] as const).map((value, i) => (
@@ -192,7 +203,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
         )}
 
         {front === true && (
-          <fieldset className="space-y-2">
+          <fieldset className="space-y-2" disabled={exam}>
             <legend className="text-sm font-medium">Is it close enough to the gate to read the plate?</legend>
             <div className="flex gap-2">
               <Button type="button" variant={near === true ? "default" : "outline"} aria-pressed={near === true} onClick={() => setNear(true)}>
@@ -231,7 +242,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
                 id="check-plate"
                 ref={plateField}
                 value={plate.unreadable ? "" : plate.text}
-                disabled={plate.unreadable}
+                disabled={plate.unreadable || exam}
                 onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void save();
@@ -247,6 +258,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
                 <input
                   type="checkbox"
                   checked={plate.unreadable}
+                  disabled={exam}
                   onChange={(e) => setPlate({ text: plate.text, unreadable: e.target.checked })}
                 />
                 Can't read it
@@ -291,6 +303,8 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        <p className="hidden text-xs text-muted-foreground lg:block">{KEY_LEGEND_GATE}</p>
+        {!exam && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={problem !== null || saving} onClick={() => void save()}>
             Save and next (Enter)
@@ -301,6 +315,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
             </Button>
           )}
         </div>
+        )}
       </div>
     </div>
   );

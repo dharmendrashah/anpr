@@ -4,10 +4,15 @@ import {
   canAccept,
   defaultPlate,
   deviceRead,
+  hidesPlate,
   isDoubtful,
   isRearOnly,
   plateIsDecided,
   plateOnlyFits,
+  boxesEdited,
+  preAnswer,
+  UNANSWERED,
+  type Answers,
   plateToShow,
   REAR_ON_FRONT_MESSAGE,
   REAR_SIDE,
@@ -20,7 +25,10 @@ import {
 import { PlateZoom } from "./PlateZoom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ImageView } from "../api/types.gen";
+import type { EventView, ImageView, NotFrontKind } from "../api/types.gen";
+import { CheckQuestions } from "./CheckQuestions";
+import { GateSaid } from "./GateSaid";
+import { GOLDEN_WARNING, KEY_LEGEND_PICTURES, PROBLEM_TEXT, problemWith, toImageBody } from "../lib/captureReview";
 import { ApiError } from "../api/client";
 import { useApi } from "../ApiContext";
 import type { EditableBox } from "../lib/editableBox";
@@ -39,7 +47,9 @@ export interface ReviewDraft {
   selected: number | null;
   drawClass: number;
   plate: PlateEntry | null; // null: nothing typed yet, show what is saved
+  answers: Answers; // only used when the picture has a capture
 }
+
 
 /** A change to the draft, applied to the newest copy, so two changes in one event both stay. */
 export type DraftChange = (current: ReviewDraft | undefined) => ReviewDraft;
@@ -47,12 +57,16 @@ export type DraftChange = (current: ReviewDraft | undefined) => ReviewDraft;
 interface Props {
   image: ImageView;
   queue: string;
+  /** The gate capture this picture came from, when it has one. The questions are asked only then. */
+  capture?: EventView | null;
   draft: ReviewDraft | undefined;
   onDraftChange: (change: DraftChange) => void;
   canGoBack: boolean;
   onSaved: (saved: ImageView) => void;
   onSkip: () => void;
   onBack: () => void;
+  /** Left arrow: the picture before this one in the list. */
+  onPrevious?: () => void;
   onSentBack: (saved: ImageView) => void;
   onGoldenChanged: (saved: ImageView) => void;
   onPace: () => void; // the stopwatch lives outside React; the page redraws its numbers
@@ -73,12 +87,14 @@ function message(error: unknown): string {
 export function ReviewEditor({
   image,
   queue,
+  capture = null,
   draft,
   onDraftChange,
   canGoBack,
   onSaved,
   onSkip,
   onBack,
+  onPrevious,
   onSentBack,
   onGoldenChanged,
   onPace,
@@ -96,9 +112,19 @@ export function ReviewEditor({
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false); // the hub says someone else saved this image
 
-  const start: ReviewDraft = { boxes: startingBoxes(image), selected: null, drawClass: 0, plate: null };
+  const blind = hidesPlate(image, queue);
+  const asked = capture !== null && !image.exam; // the questions are asked, and Reject is not offered
+  const start: ReviewDraft = {
+    boxes: startingBoxes(image),
+    selected: null,
+    drawClass: 0,
+    plate: null,
+    answers: asked ? preAnswer(image, blind) : UNANSWERED,
+  };
   const state = draft ?? start;
-  const { boxes, selected, drawClass } = state;
+  const { boxes, selected, drawClass, answers } = state;
+  const setAnswers = (next: Answers) => update({ answers: next });
+  const answerFront = (front: boolean) => setAnswers({ front, near: front ? answers.near : null, kind: front ? null : answers.kind });
   const update = (change: Partial<ReviewDraft>) => onDraftChange((now) => ({ ...(now ?? start), ...change }));
   const [pending, setPending] = useState(false); // `r` asked for a second press
   const [armed, setArmed] = useState(false); // the next drag draws a rear or side
@@ -129,7 +155,7 @@ export function ReviewEditor({
   const read = deviceRead(image, queue);
   const chipShows = read !== null && !plate.unreadable && plate.text !== read;
   // Chosen once when the image opens, so drawing a box never swaps the layout under the pointer.
-  const [fullEditor, setFullEditor] = useState(() => !plateOnlyFits(queue, image, boxes));
+  const [fullEditor, setFullEditor] = useState(() => !plateOnlyFits(queue, image, boxes) || (asked && answers.front === null));
   const plateOnly = !fullEditor;
   const plateField = useRef<HTMLInputElement>(null);
 
@@ -149,14 +175,27 @@ export function ReviewEditor({
   };
 
   // A screen with a pointer starts on the plate field; a phone does not, or its keyboard would open.
+  // With a question still open the focus stays on the page, so Y, N, C and F reach it.
   useEffect(() => {
-    if (!exam && window.matchMedia("(pointer: fine)").matches) plateField.current?.focus();
+    if (!exam && !(asked && answers.front === null) && window.matchMedia("(pointer: fine)").matches) plateField.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exam]);
+  // Once both questions are answered and no plate is typed yet, the typist goes straight on to it.
+  useEffect(() => {
+    if (asked && answers.front === true && answers.near !== null && plate.text === "" && !plate.unreadable && window.matchMedia("(pointer: fine)").matches)
+      plateField.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers.front, answers.near]);
+
+  const problem = asked ? problemWith(answers.front, answers.near, answers.kind, boxes, plate) : null;
+  const acceptable = asked ? problem === null : canAccept(boxes, plate);
+  const changesGolden = image.golden && (boxesEdited(image, boxes) || plate.text !== defaultPlate(image, queue).text || plate.unreadable !== defaultPlate(image, queue).unreadable || (asked && answers.front === false));
 
   const finish = useCallback(
     async (unusable: boolean) => {
       if (busy) return;
-      if (!unusable && !canAccept(boxes, plate)) return; // the screen says why
+      if (!unusable && !acceptable) return; // the screen says why
+      if (image.golden && (unusable || changesGolden) && !window.confirm(GOLDEN_WARNING)) return;
       // Exam and audit images, and rejects, are not typing samples.
       const timed = !unusable && !image.exam && !image.audit_pending && queue !== "audit";
       const ticket = timed ? reviewTimer.stop(image.id) : null;
@@ -164,7 +203,8 @@ export function ReviewEditor({
       setBusy(true);
       setError(null);
       try {
-        const saved = await api.review(image.id, toReviewBody(boxes, unusable, plate, image.reviewed_at));
+        const body = asked && !unusable ? toImageBody(answers, boxes, plate, image.reviewed_at) : toReviewBody(boxes, unusable, plate, image.reviewed_at);
+        const saved = await api.review(image.id, body);
         reviewTimer.commit(queue, ticket, window.innerWidth);
         onSaved(saved);
       } catch (e) {
@@ -174,7 +214,8 @@ export function ReviewEditor({
         setBusy(false);
       }
     },
-    [api, boxes, busy, image, onSaved, plate, queue],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, boxes, busy, image, onSaved, plate, queue, acceptable, asked, answers, changesGolden],
   );
 
   const goBack = useCallback(() => {
@@ -184,6 +225,7 @@ export function ReviewEditor({
 
   const sendBack = async () => {
     if (busy) return;
+    if (image.golden && !window.confirm(GOLDEN_WARNING)) return;
     setBusy(true);
     setError(null);
     try {
@@ -254,6 +296,22 @@ export function ReviewEditor({
     );
   };
 
+  /** The keys of a check. True when the key was one of them, so nothing else acts on it. */
+  const answerKey = (event: KeyboardEvent): boolean => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const kinds: Record<string, NotFrontKind> = { r: "rear", s: "side", v: "no_vehicle" };
+    if (!["y", "n", "c", "f", "k", "r", "s", "v", "ArrowLeft", "ArrowRight"].includes(key)) return false;
+    event.preventDefault(); // the answer can move the focus to the plate field; the key must not be typed there
+    if (exam) return true;
+    if (key === "y") answerFront(true);
+    else if (key === "n") answerFront(false);
+    else if ((key === "c" || key === "f") && answers.front === true) setAnswers({ ...answers, near: key === "c" });
+    else if (key in kinds && answers.front === false) setAnswers({ ...answers, kind: kinds[key] ?? null });
+    else if (key === "k" || key === "ArrowRight") onSkip();
+    else if (key === "ArrowLeft") onPrevious?.();
+    return true;
+  };
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return; // Cmd+U must not reject
@@ -265,12 +323,13 @@ export function ReviewEditor({
         setPending(false);
         setHint(null);
       }
+      if (asked && answerKey(event)) return;
       if (event.key === "s") onSkip();
       else if (event.key === "b") goBack();
       else if (exam)
         return; // an exam image is only looked at
       else if (event.key === "Enter") void finish(false);
-      else if (event.key === "u") void finish(true);
+      else if (event.key === "u" && !asked) void finish(true);
       else if (event.key === "e" && plateOnly) openFullEditor();
       else if (plateOnly) return;
       else if (event.key === "r") rear();
@@ -340,7 +399,22 @@ export function ReviewEditor({
               </CardContent>
             </Card>
           )}
-          {!exam && (
+          {asked && (
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                <CheckQuestions
+                  answers={answers}
+                  disabled={busy}
+                  onFront={answerFront}
+                  onNear={(near) => setAnswers({ ...answers, near })}
+                  onKind={(kind) => setAnswers({ ...answers, kind })}
+                />
+                {problem && <p className="text-sm text-amber-700">{PROBLEM_TEXT[problem]}</p>}
+                <p className="hidden text-xs text-muted-foreground lg:block">{KEY_LEGEND_PICTURES}</p>
+              </CardContent>
+            </Card>
+          )}
+          {!exam && (!asked || answers.front === true) && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Plate number</CardTitle>
@@ -434,6 +508,8 @@ export function ReviewEditor({
             </Card>
           )}
 
+          {asked && !blind && capture && <GateSaid event={capture} onUse={(text) => setPlate({ text, unreadable: false })} />}
+
           {plateOnly && (
             <Button type="button" variant="outline" onClick={openFullEditor}>
               Edit boxes <span className="hidden lg:inline">(e)</span>
@@ -469,6 +545,7 @@ export function ReviewEditor({
                     ))}
                   </div>
                 </fieldset>
+                {!asked && (
                 <div className="space-y-1">
                   <Button type="button" size="sm" variant="outline" onClick={rear}>
                     Rear or side <span className="hidden lg:inline">(r)</span>
@@ -477,6 +554,7 @@ export function ReviewEditor({
                     {armed ? ARMED_NOTE : hint}
                   </p>
                 </div>
+                )}
                 {selected !== null && boxes[selected] && (
                   <div className="flex items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
                     <span className="shrink-0">Selected box</span>
@@ -506,12 +584,12 @@ export function ReviewEditor({
                     {REAR_ON_FRONT_MESSAGE}
                   </div>
                 )}
-                {rearOnly && losses.length > 0 && (
+                {!asked && rearOnly && losses.length > 0 && (
                   <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                     Saving this as a rear or side also removes {losses.join(", ")}.
                   </div>
                 )}
-                {frontMissing && (
+                {!asked && frontMissing && (
                   <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                     <p className="font-medium">No vehicle front on this image.</p>
                     <p>
@@ -577,7 +655,7 @@ export function ReviewEditor({
               type="button"
               size="lg"
               className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8"
-              disabled={busy || !canAccept(boxes, plate)}
+              disabled={busy || !acceptable}
               onClick={() => void finish(false)}
             >
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
@@ -596,9 +674,9 @@ export function ReviewEditor({
             </Button>
           )}
           <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={onSkip}>
-            <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
+            <SkipForward /> {asked ? "Next" : "Skip"} <span className="hidden lg:inline">({asked ? "k" : "s"})</span>
           </Button>
-          {!exam && (
+          {!exam && !asked && (
             <Button
               type="button"
               size="lg"

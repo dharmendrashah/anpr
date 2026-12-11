@@ -1,4 +1,4 @@
-import type { ImageView, ReviewBody } from "../api/types.gen";
+import type { ImageView, NotFrontKind, ReviewBody } from "../api/types.gen";
 import type { EditableBox } from "./editableBox";
 import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN, REAR_VETO_IOU } from "../api/classes.gen";
 import { boxFromRect, contains, iou, normalizeRect, rectFromBox } from "./geometry";
@@ -101,7 +101,7 @@ export function plateToShow(boxes: readonly EditableBox[], selected: number | nu
   return plates.reduce((best, box) => ((box.confidence ?? 1) > (best.confidence ?? 1) ? box : best));
 }
 
-function wireBox(box: EditableBox) {
+export function wireBox(box: EditableBox) {
   const rect = normalizeRect(box.rect);
   return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
 }
@@ -119,6 +119,30 @@ export function toReviewBody(
   return plate.unreadable
     ? { annotations, plate_unreadable: true, ...check }
     : { annotations, plate_text: tidyPlate(plate.text), ...check };
+}
+
+/** The two questions and the kind, as a person left them. null: not answered. */
+export interface Answers {
+  front: boolean | null;
+  near: boolean | null;
+  kind: NotFrontKind | null;
+}
+
+export const UNANSWERED: Answers = { front: null, near: null, kind: null };
+
+/**
+ * What an image that came from a gate capture starts with. Only a decision a person made counts:
+ * a saved review, or answers kept by "Send back". Blind views and exam pictures start empty.
+ */
+export function preAnswer(image: ImageView, blind: boolean): Answers {
+  if (blind || image.exam) return UNANSWERED;
+  const decided =
+    image.status === "reviewed" ||
+    (image.status === "proposed" &&
+      (image.plate_text !== null || image.plate_unreadable || image.near_enough !== null || image.not_front_kind !== null || image.background));
+  if (decided) return { front: !image.background, near: image.background ? null : image.near_enough, kind: image.not_front_kind };
+  const drawn = image.annotations.some((a) => a.origin === "human" && a.class_id === HUB_CLASSES.indexOf("truck_front"));
+  return drawn ? { front: true, near: null, kind: null } : UNANSWERED;
 }
 
 export const QUEUES = [
@@ -226,10 +250,14 @@ export function plateOnlyFits(queue: string, image: ImageView, boxes: readonly E
 export function isDirty(
   image: ImageView,
   queue: string,
-  draft: { boxes: readonly EditableBox[]; plate: PlateEntry | null } | undefined,
+  draft: { boxes: readonly EditableBox[]; plate: PlateEntry | null; answers?: Answers } | undefined,
 ): boolean {
   if (draft === undefined) return false;
   if (boxesEdited(image, draft.boxes)) return true;
+  if (draft.answers && image.event_id !== null) {
+    const start = preAnswer(image, hidesPlate(image, queue));
+    if (draft.answers.front !== start.front || draft.answers.near !== start.near || draft.answers.kind !== start.kind) return true;
+  }
   if (draft.plate === null) return false;
   const start = defaultPlate(image, queue);
   return draft.plate.text !== start.text || draft.plate.unreadable !== start.unreadable;

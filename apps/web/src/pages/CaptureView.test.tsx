@@ -292,6 +292,35 @@ describe("checking a capture", () => {
     expect(screen.getByRole("button", { name: /Save and next/ })).toBeEnabled();
   });
 
+  it("an exam capture is only shown: no save, no answers, keys do nothing", async () => {
+    const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { exam: true })), reviewCapture: vi.fn(async () => detail()) });
+    await open(api);
+    expect(screen.getByText(/Exam image: shown only/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save and next/ })).not.toBeInTheDocument();
+    await userEvent.keyboard("yc");
+    expect(api.reviewCapture).not.toHaveBeenCalled();
+    expect(screen.getByText("Yes (Y)").closest("button")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("a golden capture asks before the save, and a no leaves it alone", async () => {
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const api = fakeApi({ edgeEvent: vi.fn(async () => detail("evt-1", { golden: true })), reviewCapture: vi.fn(async () => detail()) });
+    await open(api);
+    await answer();
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining("golden set"));
+    expect(api.reviewCapture).not.toHaveBeenCalled();
+    ask.mockRestore();
+  });
+
+  it("keys 1 and 2 pick the box to draw, and the key line is shown", async () => {
+    await open();
+    await userEvent.keyboard("y");
+    await userEvent.keyboard("2");
+    expect(screen.getByRole("button", { name: "truck_front" })).toHaveAttribute("class", expect.stringContaining("bg-primary"));
+    expect(screen.getByText(/Keys: Y front/)).toBeInTheDocument();
+  });
+
   it("offers to undo a check that was made", async () => {
     const api = fakeApi({
       edgeEvent: vi.fn(async () => detail("evt-1", { review: { outcome: "corrected", checked_at: "2026-12-04T20:00:00Z", plate: "56300", near_enough: null, not_front_kind: null, image_id: "i", via: null } })),

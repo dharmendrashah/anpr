@@ -1,8 +1,8 @@
-import type { Annotation, CaptureReviewBody, EventView, NotFrontKind, Verification } from "../api/types.gen";
+import type { Annotation, CaptureReviewBody, EventView, ImageView, NotFrontKind, ReviewBody, Verification } from "../api/types.gen";
 import type { EditableBox } from "./editableBox";
 import { HUB_CLASSES } from "../api/classes.gen";
 import { boxFromRect, normalizeRect, rectFromBox } from "./geometry";
-import { hasOneTruckFront, plateIsDecided, tidyPlate, type PlateEntry } from "./review";
+import { type Answers, hasOneTruckFront, plateIsDecided, REAR_ON_FRONT_MESSAGE, REAR_SIDE, rearOnFront, tidyPlate, wireBox, type PlateEntry } from "./review";
 import { backendShort, plateOf } from "./captures";
 
 /** The boxes the device drew, as editable boxes. They are the AI's until a person touches them. */
@@ -21,7 +21,7 @@ export function startingPlate(event: Pick<EventView, "digits" | "letters" | "rev
   return { text: event.review?.plate ?? plateOf(event) ?? "", unreadable: false };
 }
 
-export type Problem = "front-unanswered" | "kind-unanswered" | "near-unanswered" | "no-front" | "many-fronts" | "no-plate-text" | null;
+export type Problem = "front-unanswered" | "kind-unanswered" | "near-unanswered" | "no-front" | "many-fronts" | "rear-on-front" | "no-plate-text" | null;
 
 /** Why this decision cannot be saved yet, or null when it can. */
 export function problemWith(front: boolean | null, near: boolean | null, kind: NotFrontKind | null, boxes: readonly EditableBox[], plate: PlateEntry): Problem {
@@ -29,6 +29,7 @@ export function problemWith(front: boolean | null, near: boolean | null, kind: N
   if (!front) return kind === null ? "kind-unanswered" : null;
   if (near === null) return "near-unanswered";
   if (!hasOneTruckFront(boxes)) return boxes.some((b) => b.classId === HUB_CLASSES.indexOf("truck_front")) ? "many-fronts" : "no-front";
+  if (rearOnFront(boxes)) return "rear-on-front";
   return plateIsDecided(plate) ? null : "no-plate-text";
 }
 
@@ -38,6 +39,7 @@ export const PROBLEM_TEXT: Record<Exclude<Problem, null>, string> = {
   "near-unanswered": "Say whether the vehicle is close enough to the gate to read the plate.",
   "no-front": "Draw a box round the front of the vehicle, or choose No.",
   "many-fronts": "Keep only the vehicle nearest the camera: select the others and delete them.",
+  "rear-on-front": REAR_ON_FRONT_MESSAGE,
   "no-plate-text": "Type what the plate says, or tick that it cannot be read.",
 };
 
@@ -108,3 +110,29 @@ export function checklist(
     backend,
   ];
 }
+
+/**
+ * The image as the form should start: with no boxes a person drew, it begins from the device's boxes
+ * instead of the AI's proposals, so leaving them alone saves a right read.
+ */
+export function withDeviceBoxes(image: ImageView, event: Pick<EventView, "detections">): ImageView {
+  const trusted = image.status === "reviewed" || image.status === "auto_accepted";
+  return trusted ? image : { ...image, proposals: [...event.detections] };
+}
+
+/** The save for an image that has a capture: what the person said, and the boxes that go with it. */
+export function toImageBody(answers: Answers, boxes: readonly EditableBox[], plate: PlateEntry, expectedReviewedAt: string | null): ReviewBody {
+  if (answers.front !== true) {
+    return { annotations: boxes.filter((b) => b.classId === REAR_SIDE).flatMap(wireBox), not_front_kind: answers.kind, expected_reviewed_at: expectedReviewedAt };
+  }
+  const annotations = boxes.flatMap(wireBox);
+  const base = { annotations, near_enough: answers.near, expected_reviewed_at: expectedReviewedAt };
+  return plate.unreadable ? { ...base, plate_unreadable: true } : { ...base, plate_text: tidyPlate(plate.text) };
+}
+
+export const KEY_LEGEND_PICTURES =
+  "Keys: Y front, N not a front, C close, F too far, R rear, S side, V no vehicle, Enter save, K or → next, ← previous, Delete removes the box.";
+export const KEY_LEGEND_GATE =
+  "Keys: Y front, N not a front, C close, F too far, R rear, S side, V no vehicle, 1 plate box, 2 front box, Enter save, ← → previous or next, Delete removes the box.";
+
+export const GOLDEN_WARNING = "This picture is in the golden set; this changes the set. Go on?";

@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preload, stableLink } from "../lib/cache";
-import { PAGE_SIZE, isDirty, leavesQueue } from "../lib/review";
+import { PAGE_SIZE, hidesPlate, isDirty, leavesQueue } from "../lib/review";
+import { withDeviceBoxes } from "../lib/captureReview";
+import { useCapture } from "../lib/useCapture";
 import { retryOnce429 } from "../lib/retry";
 import { PaceStats } from "./PaceStats";
 import { reviewTimer } from "../lib/reviewTimer";
@@ -142,7 +144,13 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     return frozen.slice(index + 1).find((image) => !left.current.has(image.id))?.id ?? null;
   };
 
-  const dirty = view !== undefined && isDirty(view, queue, session.drafts[view.id]);
+  const [retry, setRetry] = useState(0);
+  const capture = useCapture(view?.event_id ?? null, retry);
+  // With no boxes a person drew, a picture with a capture starts from the device's boxes.
+  const shown =
+    view && capture.kind === "ready" && !hidesPlate(view, queue) && !view.exam ? withDeviceBoxes(view, capture.event) : view;
+
+  const dirty = shown !== undefined && isDirty(shown, queue, session.drafts[shown.id]);
   const mayLeave = () => !dirty || window.confirm(LEAVE_PROMPT);
   const goTo = (id: string | null) => {
     if (id !== null && !saving && mayLeave()) {
@@ -274,10 +282,23 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
               </Button>
             </div>
           </div>
+        ) : capture.kind === "loading" ? (
+          <Skeleton className="aspect-video w-full" />
+        ) : capture.kind === "failed" ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center gap-3">
+              The gate's capture could not be read ({capture.message}). Saving is off, so the capture is not left unchecked.
+              <Button type="button" size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
         ) : (
           <ReviewEditor
             key={view.id}
-            image={view}
+            image={shown ?? view}
+            capture={capture.kind === "ready" ? capture.event : null}
+            onPrevious={() => goTo(previousId)}
             queue={queue}
             draft={session.drafts[view.id]}
             onDraftChange={(change) => session.setDraft(view.id, change)}

@@ -93,6 +93,8 @@ export interface EventQuery {
   near?: "unanswered";
   exam?: "1";
   dedupe?: "1";
+  /** `"0"`: a light read of one capture, with no neighbours and no list scan. */
+  neighbours?: "0";
   limit?: number;
   offset?: number;
 }
