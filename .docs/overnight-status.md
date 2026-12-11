@@ -276,3 +276,20 @@ Round 6 (revision 7): comprehension 9.5, zoom-out 9.3, code details 9.4, style 9
 Build of doc 25 (Fri 11 Dec): P0 done (`58154a2`: glossary, job outcome sentences, Advanced group, plain model status). P1a done (`89b3b2d`: exam guard on all four routes, L63). P1b part 1 done (`bad97de`: `newest_training_job`, sample routes take only checks no run is known to have seen and skip pictures that touch the other set, golden top-up and golden toggle return 409 while a `plate_ocr` champion exists, tally uses the newest running or succeeded run's start). Next in P1b: `check_promotion` with findings and the reason beside Promote, corrected-or-not-a-front count, waiting from image records, `ModelView`; then P2 (Releases). Nothing deployed to a gate; the hub redeploys on each green push.
 
 Build of doc 25, later on Sat 12 Dec: P1b done (`9e452f5`: `check_promotion` and the reason beside Promote, `corrected`/`checked_read` counts, waiting from image records, pool warning beside Start). P2 done except the track strip (`bf675e1`: "Pilot on one gate" form on fixtures, "To all gates" with its disabled reason, status words, gates running a release, `corrected`/`not_front`/`unreadable` and per-gate counts, hub refuses a pilot pin for an unknown gate, L64). P2 strip added (`next-step` line). The live pilot still cannot run until the exam can pass. Not verified on a real gate or phone. P3 to P5 wait for the Tue 15 baseline.
+
+## Merge and UX plan: build state, 12 Dec
+
+Built and pushed (each green): P0, P1a, P1b, P2 (Releases), P3 (the `/check` tab and the switch), P4 hub (`8876289`, one set of review rules for both doors; deployed, CI green), P4 web (`58093e5`).
+
+P4 web as built: a training picture that has a gate capture now opens with the gate questions (front or not, rear/side/no vehicle, close enough), pre-answered only from a decision a person already made, starting from the device's boxes when no person drew any. Reject is hidden for such a picture (D10). A "The gate said" panel (device read, backend, plate width, timings, release, Gemini) is shown unless the view is blind or an exam picture. Keys Y N C F R S V K, left and right arrows. The golden warning asks before a change on either side. If the capture cannot be read, Save is off with a retry (L65). On the gate popup: exam pictures are read-only, keys 1 and 2 pick the box to draw, a key line is shown.
+
+Not built, and said plainly:
+- The two popups are not one component. `CaptureCheck` (gate side) and `ReviewEditor` (pictures side) share `CheckQuestions` and the rules in `lib/captureReview.ts`, but they remain two files. P5 did not delete `CaptureCheck`, `ReviewDialog` or `ReviewEditor`, because their tests are not moved to a replacement.
+- The `b` key (history of 30 pictures) on the gate popup. The gate popup has left and right arrows only.
+- The optional bulk Send back and Reject bar (R6), and P6 (a joined list).
+- Doc names `/captures` and `/review` in older plans (20, 24); they redirect to `/check`, and the old plan documents were left as written.
+
+Not verified:
+- No before-and-after review time: the Tue 15 baseline was not taken, the owner chose to build first.
+- Nothing was tried on a real phone or on a real gate. The hub behaviour after the P1b to P4 deploys was checked by tests and the CI run, not by hand on the live site.
+- Suspected, not confirmed: on the gate popup, Enter pressed while the "Check this capture" toggle still has focus may also click the toggle. Existing tests pass, so a real browser should be tried once.

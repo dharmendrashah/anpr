@@ -128,3 +128,6 @@ The exam's labels are meant to be fixed, but a gate check, Undo, Reject (picture
 
 ## L64: a test sent a review the hub refused and still passed
 The first version of the checked-read tally test sent `PUT .../review` with no boxes, the hub answered 422, and the test still passed because it only counted the two that worked (12 Dec). Its "unreadable" case never ran. Tests that change state through a route now send the boxes the route needs, and the count they assert includes every case they set up. Test: `test_capture_tools.py` (`checked_read`, `corrected`, per-gate release counts).
+
+## L65: a picture with a capture must not be saved before the capture is read
+The training picture popup asks the gate questions only when the picture has a capture (12 Dec). If the capture could not be read and the form fell back to the plain picture form, a save would have gone through the image door without a front or close-enough answer, and the capture would stay unchecked. `useCapture` now treats only a 404 as "no capture"; any other failure shows the error and turns Save off until a retry works. Tests: `CheckPictures.test.tsx` ("when the capture cannot be read...", "a picture whose capture is gone (404)...").
