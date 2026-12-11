@@ -26,6 +26,7 @@ export const PRESETS: Preset[] = [
   { label: "What is using the processor", body: { kind: "run", text: "top -b -n 1" } },
   { label: "What each container uses", body: { kind: "run", text: "docker stats --no-stream" } },
   { label: "Remove old gate images", body: { kind: "action", text: "clean_images" } },
+  { label: "Update the agent to the version the hub serves", body: { kind: "action", text: "update_agent" } },
   {
     label: "Restart the gate software",
     body: { kind: "action", text: "restart_gate" },

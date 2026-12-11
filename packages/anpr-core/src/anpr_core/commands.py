@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 if TYPE_CHECKING:
     from anpr_core.ports import CommandRepository
 
-ACTIONS = ("restart_gate", "reboot", "clean_images", "report")
+ACTIONS = ("restart_gate", "reboot", "clean_images", "report", "update_agent")
 OUTPUT_LIMIT = 64 * 1024
 LINE_LIMIT = 200
 QUEUE_EXPIRES = timedelta(minutes=10)  # not picked up by then: the gate is probably off

@@ -160,6 +160,7 @@ export interface AgentRecord {
  * via the `definition` "AgentReport".
  */
 export interface AgentReport {
+  agent_note: string | null;
   agent_version: string;
   container_restarts_hour: number;
   container_started_at: string | null;

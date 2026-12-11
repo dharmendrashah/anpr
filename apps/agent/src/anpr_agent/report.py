@@ -57,6 +57,7 @@ class Report:
     container_restarts_hour: int = 0
     update_state: str | None = None
     update_note: str | None = None
+    agent_note: str | None = None  # an agent update that was undone
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -104,6 +105,7 @@ class Report:
             "container_restarts_hour": max(0, self.container_restarts_hour),
             "update_state": _opt_text(self.update_state, 32),
             "update_note": _opt_text(self.update_note, 200),
+            "agent_note": _opt_text(self.agent_note, 200),
         }
 
 

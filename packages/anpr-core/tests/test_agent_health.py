@@ -83,6 +83,11 @@ def test_red_reasons_come_before_amber_ones() -> None:
         ),
         ({"update_state": "rolled_back"}, "amber", "the last software update rolled back"),
         ({"update_state": "failed"}, "amber", "the last software update failed"),
+        (
+            {"agent_note": "went back to 0.2.0: x"},
+            "amber",
+            "an agent update was undone: went back to 0.2.0: x",
+        ),
         ({"reboot_required": True}, "amber", "a reboot is needed"),
     ],
 )

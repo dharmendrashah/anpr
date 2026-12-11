@@ -19,6 +19,7 @@ from anpr_agent.docker import ComposeDocker, DockerImages
 from anpr_agent.host import LinuxHost
 from anpr_agent.hub import HttpHub, HubError
 from anpr_agent.loop import Agent
+from anpr_agent.selfupdate import SelfUpdater, SwapState
 from anpr_agent.shell import SubprocessShell
 from anpr_agent.update import IMAGE_REPO, Updater
 from anpr_agent.update_files import EnvFileImage, JsonStateStore
@@ -52,12 +53,29 @@ def build_cleaner(config: AgentConfig) -> Cleaner:
     return Cleaner(DockerImages(SubprocessShell()), current, IMAGE_REPO, time.monotonic)
 
 
+def build_swap(config: AgentConfig, hub: HttpHub, install_dir: Path) -> SelfUpdater:
+    running = Path(sys.argv[0]).resolve()
+    return SelfUpdater(
+        hub,
+        SubprocessShell(),
+        running if running.suffix == ".pyz" else None,
+        install_dir,
+        SwapState(config.state_dir / "agent-swap.json"),
+        __version__,
+        time.monotonic,
+    )
+
+
 def build_commands(
-    config: AgentConfig, collector: Collector, cleaner: Cleaner, updater: Updater
+    config: AgentConfig,
+    collector: Collector,
+    cleaner: Cleaner,
+    updater: Updater,
+    swap: SelfUpdater,
 ) -> CommandRunner:
     shell = SubprocessShell()
     gate = ComposeDocker(shell, config.compose_file)
-    return CommandRunner(shell, collector, gate, cleaner, lambda: not updater.settled())
+    return CommandRunner(shell, collector, gate, cleaner, swap, lambda: not updater.settled())
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -67,6 +85,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--print", action="store_true", help="show one report, send nothing")
     mode.add_argument("--once", action="store_true", help="send one report and stop")
+    mode.add_argument("--check", action="store_true", help="read the machine once and stop")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
 
@@ -79,6 +98,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.print:
         sys.stdout.write(json.dumps(collector.collect().to_json(), indent=2) + "\n")
         return 0
+    if args.check:  # a new agent file runs this before it replaces the old one
+        collector.collect()
+        sys.stdout.write(f"ok {__version__}\n")
+        return 0
     hub = HttpHub(config.hub_url, config.token)
     if args.once:
         try:
@@ -89,6 +112,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     log.info("anpr-agent %s reporting to %s", __version__, config.hub_url)
     updater, cleaner = build_updater(config), build_cleaner(config)
-    commands = build_commands(config, collector, cleaner, updater)
-    Agent(collector, hub, time.sleep, updater, cleaner, commands).run()
+    swap = build_swap(config, hub, args.install_dir)
+    if not swap.on_start():
+        return 0  # the old file was put back; systemd starts it
+    commands = build_commands(config, collector, cleaner, updater, swap)
+    Agent(collector, hub, time.sleep, updater, cleaner, commands, swap).run()
     return 0

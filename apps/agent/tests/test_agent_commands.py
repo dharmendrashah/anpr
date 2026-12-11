@@ -22,6 +22,15 @@ class FakeGate:
         return self.result
 
 
+class FakeAgentUpdate:
+    def __init__(self) -> None:
+        self.runs = 0
+
+    def update(self) -> tuple[int, str]:
+        self.runs += 1
+        return 0, "updated"
+
+
 class FakeCleaner:
     def __init__(self, removed: tuple[str, ...] = ()) -> None:
         self.removed = removed
@@ -47,6 +56,7 @@ def _runner(
     shell: FakeShell | None = None,
     gate: FakeGate | None = None,
     cleaner: FakeCleaner | None = None,
+    agent: FakeAgentUpdate | None = None,
     busy: bool = False,
 ) -> CommandRunner:
     return CommandRunner(
@@ -54,6 +64,7 @@ def _runner(
         _collector(),
         gate or FakeGate(),
         cleaner or FakeCleaner(),
+        agent or FakeAgentUpdate(),
         lambda: busy,
     )
 
@@ -155,13 +166,19 @@ def test_clean_images_says_what_it_removed() -> None:
     assert _runner().run(_action("clean_images")) == (0, "nothing to remove")
 
 
-@pytest.mark.parametrize("name", ["restart_gate", "clean_images"])
+@pytest.mark.parametrize("name", ["restart_gate", "clean_images", "update_agent"])
 def test_the_gate_is_not_touched_while_an_update_is_under_way(name: str) -> None:
-    gate, cleaner = FakeGate(), FakeCleaner()
-    code, output = _runner(gate=gate, cleaner=cleaner, busy=True).run(_action(name))
+    gate, cleaner, agent = FakeGate(), FakeCleaner(), FakeAgentUpdate()
+    code, output = _runner(gate=gate, cleaner=cleaner, agent=agent, busy=True).run(_action(name))
     assert code == 1
     assert "update is under way" in output
-    assert (gate.restarts, cleaner.runs) == (0, 0)
+    assert (gate.restarts, cleaner.runs, agent.runs) == (0, 0, 0)
+
+
+def test_update_agent_hands_over_to_the_self_updater() -> None:
+    agent = FakeAgentUpdate()
+    assert _runner(agent=agent).run(_action("update_agent")) == (0, "updated")
+    assert agent.runs == 1
 
 
 def test_a_read_only_line_still_runs_during_an_update() -> None:

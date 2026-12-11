@@ -78,6 +78,18 @@
     "AgentReport": {
       "description": "One reading of the gate machine. Any reading may be missing; a missing one is never bad.",
       "properties": {
+        "agent_note": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "agent_version": {
           "maxLength": 32,
           "type": "string"
@@ -353,6 +365,7 @@
         }
       },
       "required": [
+        "agent_note",
         "agent_version",
         "container_restarts_hour",
         "container_started_at",

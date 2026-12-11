@@ -1,3 +1,3 @@
 """The device agent. Standard library only: it must run on a bare gate machine as one file."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

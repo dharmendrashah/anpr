@@ -11,6 +11,7 @@ from anpr_agent.collect import Collector
 from anpr_agent.commands import CommandRunner
 from anpr_agent.hub import DEFAULT_POLL_S, CommandOrder, Hub, HubError
 from anpr_agent.report import Report
+from anpr_agent.selfupdate import SelfUpdater
 from anpr_agent.update import Updater
 
 MAX_BACKOFF_S = 300
@@ -28,6 +29,7 @@ class Agent:
         updater: Updater | None = None,
         cleaner: Cleaner | None = None,
         commands: CommandRunner | None = None,
+        swap: SelfUpdater | None = None,
     ) -> None:
         self._collector = collector
         self._hub = hub
@@ -35,6 +37,8 @@ class Agent:
         self._updater = updater
         self._cleaner = cleaner
         self._commands = commands
+        self._swap = swap
+        self._leaving = False
         self._failures = 0
         self._told: tuple[str | None, tuple[str, str]] | None = None
 
@@ -56,8 +60,13 @@ class Agent:
             log.info("the hub answers again after %d failed reports", self._failures)
         self._failures = 0
         wait = float(ack.poll_seconds)
+        if self._swap is not None and not self._swap.restart_wanted:
+            self._swap.confirm()
         if ack.command is not None and self._commands is not None:
             self._answer(ack.command)
+        if self._swap is not None and self._swap.restart_wanted:
+            self._leaving = True  # the file was replaced: leave so systemd starts the new one
+            return wait
         if self._updater is None:
             return wait
         self._updater.advance(ack)
@@ -91,11 +100,20 @@ class Agent:
 
     def _report(self) -> Report:
         report = self._collector.collect()
+        if self._swap is not None:
+            report = replace(report, agent_note=self._swap.note())
         if self._updater is None:
             return report
         state, note = self._updater.status()
         return replace(report, update_state=state, update_note=note or None)
 
     def run(self, stop: Callable[[], bool] = lambda: False) -> None:
-        while not stop():
-            self._sleep(self.step())
+        """Report until stopped, or until the agent's own file has been replaced or put back."""
+        while not stop() and not self._leaving:
+            wait = self.step()
+            if self._swap is not None and self._swap.overdue():
+                self._leaving = True
+            if self._swap is not None and (left := self._swap.seconds_left()) is not None:
+                wait = min(wait, left)  # the new agent has a deadline; do not sleep past it
+            if not self._leaving:
+                self._sleep(wait)

@@ -18,12 +18,12 @@ SOURCE = Path(__file__).resolve().parents[1] / "apps/agent/src/anpr_agent"
 NAME = "anpr-agent.pyz"
 
 
-def build(out_dir: Path) -> Path:
+def build(out_dir: Path, source: Path = SOURCE) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / NAME
     with tempfile.TemporaryDirectory() as work:
         shutil.copytree(
-            SOURCE, Path(work) / "anpr_agent", ignore=shutil.ignore_patterns("__pycache__")
+            source, Path(work) / "anpr_agent", ignore=shutil.ignore_patterns("__pycache__")
         )
         zipapp.create_archive(
             work, target, interpreter="/usr/bin/env python3", main="anpr_agent.cli:main"

@@ -51,7 +51,7 @@ ALLOWED: tuple[tuple[str, ...], ...] = (
     ("journalctl", "-u", "docker", "-n", _COUNT, "--no-pager"),
     ("journalctl", "-k", "-n", _COUNT, "--no-pager"),
 )
-RESTART_ACTIONS = ("restart_gate", "clean_images")
+BUSY_ACTIONS = ("restart_gate", "clean_images", "update_agent")
 
 
 class Restarter(Protocol):
@@ -60,6 +60,10 @@ class Restarter(Protocol):
 
 class ImageCleaner(Protocol):
     def run_now(self) -> tuple[str, ...]: ...
+
+
+class AgentUpdate(Protocol):
+    def update(self) -> tuple[int, str]: ...
 
 
 def allowed_args(line: str) -> list[str] | None:
@@ -83,6 +87,7 @@ class CommandRunner:
         collector: Collector,
         gate: Restarter,
         cleaner: ImageCleaner,
+        agent: AgentUpdate,
         busy: Callable[[], bool],
     ) -> None:
         """`busy` says an image update is under way, when the gate must not be touched."""
@@ -90,6 +95,7 @@ class CommandRunner:
         self._collector = collector
         self._gate = gate
         self._cleaner = cleaner
+        self._agent = agent
         self._busy = busy
 
     def run(self, order: CommandOrder) -> tuple[int, str]:
@@ -107,7 +113,7 @@ class CommandRunner:
             return self._line(order.text)
         if order.kind != "action":
             return REFUSED, f"unknown kind {order.kind!r}"
-        if order.text in RESTART_ACTIONS and self._busy():
+        if order.text in BUSY_ACTIONS and self._busy():
             return FAILED, "an update is under way; try again when it has finished"
         if order.text == "report":
             return 0, json.dumps(self._collector.collect().to_json(), indent=2)
@@ -118,6 +124,8 @@ class CommandRunner:
             return 0, ("removed: " + ", ".join(removed) if removed else "nothing to remove")
         if order.text == "reboot":
             return self._reboot()
+        if order.text == "update_agent":
+            return self._agent.update()
         return REFUSED, f"unknown action {order.text!r}"
 
     def _line(self, line: str) -> tuple[int, str]:

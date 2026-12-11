@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 REQUEST_TIMEOUT_S = 20.0
+DOWNLOAD_TIMEOUT_S = 60.0
+DOWNLOAD_LIMIT = 20 * 1024 * 1024
 DEFAULT_POLL_S = 30
 POLL_LIMITS_S = (2, 300)
 
@@ -76,6 +78,18 @@ class HttpHub:
             f"/api/agent/commands/{command_id}/result",
             {"exit_code": exit_code, "output": output},
         )
+
+    def fetch(self, path: str) -> bytes:
+        """A public file the hub serves, such as the agent itself. Raises OSError if it fails."""
+        request = urllib.request.Request(self._base + path, headers={"User-Agent": "anpr-agent"})
+        try:
+            with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT_S) as reply:
+                data: bytes = reply.read(DOWNLOAD_LIMIT + 1)
+        except urllib.error.HTTPError as problem:
+            raise OSError(f"the hub answered {problem.code} for {path}") from problem
+        if len(data) > DOWNLOAD_LIMIT:
+            raise OSError(f"{path} is larger than {DOWNLOAD_LIMIT // 1024 // 1024} MB")
+        return data
 
     def _post(self, path: str, body: dict[str, object]) -> object:
         request = urllib.request.Request(

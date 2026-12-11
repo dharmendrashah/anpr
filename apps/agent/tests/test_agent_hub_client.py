@@ -30,6 +30,14 @@ class Handler(BaseHTTPRequestHandler):
         assert isinstance(body, bytes)
         self.wfile.write(body)
 
+    def do_GET(self) -> None:
+        seen.update(path=self.path, auth=self.headers["Authorization"])
+        self.send_response(int(str(reply["status"])))
+        self.end_headers()
+        body = reply["body"]
+        assert isinstance(body, bytes)
+        self.wfile.write(body)
+
     def log_message(self, format: str, *args: object) -> None:
         pass
 
@@ -108,3 +116,24 @@ def test_an_answer_without_an_order_is_no_order() -> None:
 )
 def test_an_odd_order_is_no_order_not_a_guess(update: object) -> None:
     assert _ack({"poll_seconds": 30, "update": update}).update is None
+
+
+def test_a_public_file_is_fetched_without_the_token(base_url: str) -> None:
+    reply.update(body=b"FILE")
+    assert HttpHub(base_url, "secret-token").fetch("/anpr-agent.pyz") == b"FILE"
+    assert (seen["path"], seen["auth"]) == ("/anpr-agent.pyz", None)
+
+
+def test_a_file_the_hub_does_not_have_is_an_os_error(base_url: str) -> None:
+    reply.update(status=404, body=b"")
+    with pytest.raises(OSError, match="404"):
+        HttpHub(base_url, "t").fetch("/anpr-agent.pyz")
+
+
+def test_a_file_over_the_size_limit_is_refused(
+    base_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("anpr_agent.hub.DOWNLOAD_LIMIT", 3)
+    reply.update(body=b"FOUR")
+    with pytest.raises(OSError, match="larger"):
+        HttpHub(base_url, "t").fetch("/anpr-agent.pyz")

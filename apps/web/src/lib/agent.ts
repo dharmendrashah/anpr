@@ -65,5 +65,6 @@ export function softwareRows(report: AgentReport): Rows {
     ["Container started", report.container_started_at ?? "unknown"],
     ["Restarts in the last hour", String(report.container_restarts_hour)],
     ["Software update", [report.update_state, report.update_note].filter(Boolean).join(": ") || "none"],
+    ["Agent update", report.agent_note ?? "none"],
   ];
 }

@@ -29,7 +29,7 @@ export const agentDetail = (over: Partial<AgentDetail> = {}): AgentDetail => ({
       hardware: "Jetson Orin Nano", hostname: "jetson-wb1",
       interfaces: [{ name: "eth0", up: true, mac: "aa:bb:cc:dd:ee:ff", addresses: ["172.19.22.40"] }],
       kernel: "5.15", os: "Ubuntu 22.04", power_mode: "15W", ram_total_mb: 7600, ram_used_mb: 3800, reboot_required: false, rtt_ms: { hub: 40 },
-      sent_at: "2026-12-09T10:00:00Z", swap_total_mb: 0, swap_used_mb: 0, throttled: false, update_note: null, update_state: null, uptime_s: 3600,
+      sent_at: "2026-12-09T10:00:00Z", swap_total_mb: 0, swap_used_mb: 0, throttled: false, update_note: null, agent_note: null, update_state: null, uptime_s: 3600,
     },
   },
   ...over,

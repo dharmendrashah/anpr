@@ -71,6 +71,7 @@ class AgentReport(BaseModel):
     container_restarts_hour: int = Field(default=0, ge=0)
     update_state: str | None = Field(default=None, max_length=32)  # idle, updating, failed, ...
     update_note: str | None = Field(default=None, max_length=200)
+    agent_note: str | None = Field(default=None, max_length=200)  # an agent update that was undone
 
     @field_validator("sent_at", "container_started_at")
     @classmethod
@@ -168,6 +169,8 @@ def _machine_reasons(record: AgentRecord, when: datetime, add: _Add) -> None:
         )
     if report.update_state in UPDATE_TROUBLE:
         add("amber", f"the last software update {report.update_state.replace('_', ' ')}")
+    if report.agent_note:
+        add("amber", f"an agent update was undone: {report.agent_note}")
     if report.reboot_required:
         add("amber", "a reboot is needed")
 

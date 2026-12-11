@@ -9,7 +9,7 @@ const record = (over: Partial<AgentRecord["report"]> = {}): AgentRecord => ({
     disks: [{ path: "/", total_gb: 233.4, used_gb: 120.2 }], dns: ["8.8.8.8"], gate_image: "ghcr.io/x/anpr-edge:1.7.0", gateway: "172.19.22.1", gpu_load_pct: null, gpu_temp_c: null,
     hardware: "Jetson Orin Nano", hostname: "jetson-wb1", interfaces: [], kernel: "5.15", os: "Ubuntu 22.04", power_mode: null, ram_total_mb: 7600, ram_used_mb: 3800,
     reboot_required: false, rtt_ms: { hub: 42.4, camera: null }, sent_at: "2026-12-11T10:00:00Z", swap_total_mb: 0, swap_used_mb: 0, throttled: null,
-    update_note: null, update_state: null, uptime_s: 90061, ...over,
+    update_note: null, agent_note: null, update_state: null, uptime_s: 90061, ...over,
   },
 });
 
@@ -44,5 +44,12 @@ describe("device readings", () => {
     const rows = Object.fromEntries(softwareRows(record({ update_state: "failed", update_note: "no space" }).report));
     expect(rows["Software update"]).toBe("failed: no space");
     expect(rows["Container"]).toBe("running");
+  });
+
+  it("shows an agent update that was undone, and says none otherwise", () => {
+    expect(Object.fromEntries(softwareRows(record().report))["Agent update"]).toBe("none");
+    const undone = record();
+    undone.report.agent_note = "went back to 0.2.0: x";
+    expect(Object.fromEntries(softwareRows(undone.report))["Agent update"]).toBe("went back to 0.2.0: x");
   });
 });
