@@ -159,3 +159,10 @@ Training from scratch does not work with this little text (all four OCR candidat
 ## Captures analytics
 - Phase 1 (one shared capture filter, list filters for dates, version, release, backend outcomes) pushed. Phase 2 (aggregation and `GET /api/edge/analytics`) in build.
 - Lifetime measurement, 10 Dec 2026: `edge_events` holds 348 captures, from 9 Dec 08:49 UTC to 10 Dec 13:02 UTC. A full read took 0.64 s. The 200,000 capture cap is about 575 times today's volume. Recheck when a gate runs all day for a month; the cap is one constant (`EVENT_CAP`).
+
+## Friday 11 Dec build (model training plan, revision 10)
+- Done and pushed: S0 tools (random sort with `seed`, exact intervals, volume reader keyed by device id); non-front pool counted (154 checked non-fronts, floor of 75 cleared); Audit view with blind typing; plates may have 1 to 7 digits (hub accepts it before any gate sends it); image fields (`event_id`, `captured_at`, `near_enough`, `not_front_kind`, `front_area`, `settings_version`, `exam`) with a backfill that has been applied to 526 images; `exam` field, `choose_exam`, `PUT /api/images/{id}/exam`, `POST /api/exam/sample`, exclusion in all four training tiers and a `leaks_exam()` guard in both exports; the plate data set now leaves out not-front images (L52).
+- Nothing was sent to a gate. No exam images have been chosen yet: the sample endpoint is built but not called, because the exam is frozen at the first scorer run.
+- Next (Sat 12): 20-plate dry run with a second typist, precision sample (200 passes, blind), 100-plate blind backend check, hard-cases filter, pool count at noon and 18:00. Sun 13: bulk kind, focus, far-front key, hints, exam filter, scorer first half.
+- Open question for the owner: are the weighbridge software's file-name times local or UTC? It settles the time zone of the older imported images (6-hour window until then).
+- Open: edge 1.6.0 (rear fix) and 1.7.0 (reader) are not started; the video page, wb01 time zone and camera IR/Defog mapping are still unverified.
