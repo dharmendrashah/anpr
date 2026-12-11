@@ -72,6 +72,8 @@ def _action(text: str) -> CommandOrder:
         "df -h",
         "free -m",
         "docker ps -a",
+        "top -b -n 1",
+        "docker stats --no-stream",
         "docker logs --tail 200 anpr-edge-edge-1",
         "journalctl -u anpr-agent -n 100 --no-pager",
         "systemctl status docker --no-pager",
@@ -256,3 +258,10 @@ def test_the_result_goes_to_the_commands_own_address(monkeypatch: pytest.MonkeyP
     HttpHub("https://hub.example/", "tok").send_result("c9", 0, "ok")
     assert sent["url"] == "https://hub.example/api/agent/commands/c9/result"
     assert sent["body"] == b'{"exit_code": 0, "output": "ok"}'
+
+
+@pytest.mark.parametrize(
+    "line", ["top", "top -b -n 1000", "nvpmodel -m 0", "docker stats", "docker stats -a"]
+)
+def test_a_line_that_changes_something_or_never_ends_is_refused(line: str) -> None:
+    assert allowed_args(line) is None

@@ -22,6 +22,9 @@ export const PRESETS: Preset[] = [
   { label: "Kernel log (last 100 lines)", body: { kind: "run", text: "journalctl -k -n 100 --no-pager" } },
   { label: "Network addresses", body: { kind: "run", text: "ip -br addr" } },
   { label: "Graphics card", body: { kind: "run", text: "nvidia-smi" } },
+  { label: "Power mode (Jetson)", body: { kind: "run", text: "nvpmodel -q" } },
+  { label: "What is using the processor", body: { kind: "run", text: "top -b -n 1" } },
+  { label: "What each container uses", body: { kind: "run", text: "docker stats --no-stream" } },
   { label: "Remove old gate images", body: { kind: "action", text: "clean_images" } },
   {
     label: "Restart the gate software",
