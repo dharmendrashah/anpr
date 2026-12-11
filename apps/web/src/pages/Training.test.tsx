@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
@@ -136,6 +136,33 @@ describe("Training", () => {
     expect(await screen.findByText("74% of plates exact (digits 91%, letters 80%)")).toBeInTheDocument();
   });
 
+  it("says in plain words what a finished run did and what each model's status means", async () => {
+    const api = fakeApi();
+    vi.mocked(api.jobs).mockResolvedValue({
+      items: [
+        {
+          id: "run3", kind: "train", status: "succeeded", params: { task: "plate", epochs: 50 },
+          created_at: "2026-12-05T20:51:00Z", started_at: null, finished_at: null, message: "", attempts: 1,
+          launched_at: null, progress: null,
+          result: { model_id: "plate-new", map50_95: 0.5371, gate: { promote: false, reasons: ["gain too small"] } },
+        },
+      ],
+    });
+    vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, status: "champion" }] });
+    show(api);
+    expect(await screen.findByText(/New model plate-new, scored 0.537. Not better than the model in use: gain too small./)).toBeInTheDocument();
+    expect(screen.getByText("Train the plate finder")).toBeInTheDocument();
+    expect(screen.getByText("In use")).toBeInTheDocument();
+    expect(screen.getAllByText("golden set", { selector: "abbr" })[0]).toHaveAttribute("title", expect.stringContaining("never learn from"));
+  });
+
+  it("keeps the less common jobs under Advanced", async () => {
+    show(fakeApi());
+    const kind = await screen.findByLabelText("Kind");
+    const advanced = within(kind).getByRole("group", { name: "Advanced" });
+    expect(within(advanced).getAllByRole("option")).toHaveLength(4);
+  });
+
   it("only candidates can be promoted", async () => {
     const api = fakeApi();
     vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, status: "champion" }] });
@@ -153,8 +180,8 @@ describe("Training", () => {
     show(fakeApi(), "/training?kind=bogus&task=bogus");
     const kind = await screen.findByLabelText("Kind");
     expect(kind).toHaveValue("train");
-    expect(screen.getByLabelText("Task")).toHaveValue("plate");
-    await userEvent.selectOptions(screen.getByLabelText("Task"), "truck_front");
+    expect(screen.getByLabelText("Model")).toHaveValue("plate");
+    await userEvent.selectOptions(screen.getByLabelText("Model"), "truck_front");
     expect(screen.getByTestId("where")).toHaveTextContent("task=truck_front");
     await userEvent.selectOptions(kind, "tidy");
     expect(screen.getByTestId("where")).toHaveTextContent("kind=tidy");

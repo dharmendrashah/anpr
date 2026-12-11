@@ -12,6 +12,8 @@ import { Clock, Play } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { estimate, estimateTrainingSeconds, formatDuration } from "../lib/eta";
 import { oneOf, useQueryState } from "../lib/urlState";
+import { Term } from "../components/Term";
+import { jobOutcome, kindName, modelScore, modelStatusName, taskName } from "../lib/trainingWords";
 
 const TASKS = ["plate", "truck_front"] as const;
 const KINDS = ["train", "train_ocr", "tidy", "prelabel", "ingest"] as const;
@@ -101,7 +103,7 @@ export function Training() {
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Training</h2>
-        <p className="text-sm text-muted-foreground">Start jobs on a cloud GPU and promote models that prove better.</p>
+        <p className="text-sm text-muted-foreground">Train a better model on a cloud GPU. A model goes into use only when it scores better on the <Term term="golden">golden set</Term>.</p>
       </div>
 
       {error && (
@@ -133,17 +135,19 @@ export function Training() {
                   setKind(next);
                   setForm({ ...rest, epochs: next === "train_ocr" ? 120 : 50 }); // each kind has its own usual length
                 }}>
-                <option value="train">Train a detector (plate or truck front)</option>
-                <option value="train_ocr">Train the plate reader (OCR)</option>
-                <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
-                <option value="prelabel">AI pre-label images</option>
-                <option value="ingest">Import images</option>
+                <option value="train">Train a finder (truck front or plate)</option>
+                <optgroup label="Advanced">
+                  <option value="train_ocr">Train the plate reader (OCR)</option>
+                  <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
+                  <option value="prelabel">Pre-mark pictures with the AI</option>
+                  <option value="ingest">Get new pictures</option>
+                </optgroup>
               </select>
             </div>
             {kind === "train_ocr" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="ocr-epochs">Epochs</Label>
+                  <Label htmlFor="ocr-epochs"><Term term="epoch">Epochs</Term></Label>
                   <Input id="ocr-epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
                 </div>
                 <p className="text-sm text-muted-foreground sm:col-span-2">
@@ -155,15 +159,17 @@ export function Training() {
             {kind === "train" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="task">Task</Label>
+                  <Label htmlFor="task">Model</Label>
                   <select id="task" className={field} value={form.task} onChange={(e) => setQuery({ task: e.target.value })}>
                     {TASKS.map((t) => (
-                      <option key={t}>{t}</option>
+                      <option key={t} value={t}>
+                        {taskName(t)}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="epochs">Epochs</Label>
+                  <Label htmlFor="epochs"><Term term="epoch">Epochs</Term></Label>
                   <Input id="epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
                 </div>
               </>
@@ -227,13 +233,19 @@ export function Training() {
               {jobs.map((job) => (
                 <TableRow key={job.id}>
                   <TableCell className="font-mono text-xs">{job.id}</TableCell>
-                  <TableCell>{job.kind}</TableCell>
+                  <TableCell>{kindName(job)}</TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(job.status)}>{job.status}</Badge>
                   </TableCell>
                   <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell">{job.started_at ?? job.created_at}</TableCell>
                   <TableCell className="max-w-xs whitespace-normal break-words text-xs text-muted-foreground">
-                    {job.message || JSON.stringify(job.result)}
+                    {jobOutcome(job) || "—"}
+                    {Object.keys(job.result).length > 0 && (
+                      <details>
+                        <summary className="cursor-pointer">Raw result</summary>
+                        <pre className="whitespace-pre-wrap">{JSON.stringify(job.result, null, 1)}</pre>
+                      </details>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -245,7 +257,7 @@ export function Training() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Models</CardTitle>
-          <CardDescription>A candidate can be promoted only when it beats the champion on the golden set.</CardDescription>
+          <CardDescription>A <Term term="candidate">candidate</Term> becomes the <Term term="champion">model in use</Term> only when it beats it on the <Term term="golden">golden set</Term>.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -262,11 +274,11 @@ export function Training() {
               {models.map((model) => (
                 <TableRow key={model.id}>
                   <TableCell className="font-mono text-xs">{model.id}</TableCell>
-                  <TableCell className="hidden sm:table-cell">{model.task}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{taskName(model.task)}</TableCell>
                   <TableCell>
-                    <Badge variant={statusVariant(model.status)}>{model.status}</Badge>
+                    <Badge variant={statusVariant(model.status)}>{modelStatusName(model.status)}</Badge>
                   </TableCell>
-                  <TableCell className="hidden sm:table-cell">{scoreOf(model)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{modelScore(model)}</TableCell>
                   <TableCell className="text-right">
                     {model.status === "candidate" && (
                       <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
@@ -282,15 +294,6 @@ export function Training() {
       </Card>
     </div>
   );
-}
-
-/** How good a model is, in the units of its kind: mAP for a detector, whole plates read for the reader. */
-function scoreOf(model: ModelRecord): string {
-  if (model.ocr) {
-    const pct = (value: number) => `${Math.round(value * 100)}%`;
-    return `${pct(model.ocr.exact)} of plates exact (digits ${pct(model.ocr.digits_exact)}, letters ${pct(model.ocr.letters_exact)})`;
-  }
-  return model.metrics ? `mAP50-95 ${model.metrics.map50_95.toFixed(3)}` : "—";
 }
 
 const clock = (date: Date): string =>

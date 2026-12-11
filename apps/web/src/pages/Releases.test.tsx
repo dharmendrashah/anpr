@@ -100,13 +100,13 @@ describe("Releases page", () => {
 
   it("cannot make a release while a task has no champion, and says what to do", async () => {
     show({}, [], champions.slice(0, 2));
-    expect(await screen.findByText(/no champion yet: promote a model on the Training page/)).toBeInTheDocument();
+    expect(await screen.findByText(/no model in use yet: promote one on the Training page/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create draft" })).toBeDisabled();
   });
 
   it("mentions candidates that are waiting to be promoted", async () => {
     show({}, [release()], [...champions, model("plate", "plate-2", "candidate")]);
-    expect(await screen.findByText("(1 candidate not promoted)")).toBeInTheDocument();
+    expect(await screen.findByText("candidate", { selector: "abbr" })).toBeInTheDocument();
   });
 
   it("shows the hub's reason when it refuses", async () => {

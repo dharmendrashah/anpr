@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Term } from "../components/Term";
 import { BUNDLE_TASKS, TASK_LABEL, candidatesOf, championOf, modelScore, suggestVersion, versionProblem } from "../lib/releases";
 
 function message(error: unknown): string {
@@ -121,7 +122,7 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
     <Card>
       <CardHeader>
         <CardTitle className="text-base">New release</CardTitle>
-        <CardDescription>Bundles the current champion of each model. Gates download a released bundle by themselves.</CardDescription>
+        <CardDescription>Bundles the <Term term="champion">model in use</Term> for each job. Gates download a released bundle by themselves.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={(e) => void submit(e)} className="space-y-4">
@@ -135,9 +136,9 @@ function NewRelease({ releases, models, onCreated }: { releases: ReleaseView[]; 
                     <span className="text-muted-foreground">{modelScore(model)}</span>
                   </>
                 ) : (
-                  <span className="text-destructive">no champion yet: promote a model on the Training page</span>
+                  <span className="text-destructive">no model in use yet: promote one on the Training page</span>
                 )}
-                {waiting > 0 && <span className="text-xs text-muted-foreground">({waiting} candidate{waiting === 1 ? "" : "s"} not promoted)</span>}
+                {waiting > 0 && <span className="text-xs text-muted-foreground">({waiting} <Term term="candidate">candidate{waiting === 1 ? "" : "s"}</Term> not promoted)</span>}
               </li>
             ))}
           </ul>
