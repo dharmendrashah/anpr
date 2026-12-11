@@ -62,6 +62,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const [justSaved, setJustSaved] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const left = useRef(new Set<string>()); // saved here and gone from this queue
   const asked = useRef(-1); // the loaded length at which the next page was last asked for
   const refreshed = useRef(new Set<string>());
@@ -140,7 +141,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const dirty = view !== undefined && isDirty(view, session.drafts[view.id]);
   const mayLeave = () => !dirty || window.confirm(LEAVE_PROMPT);
   const goTo = (id: string | null) => {
-    if (id !== null && mayLeave()) {
+    if (id !== null && !saving && mayLeave()) {
       reviewTimer.abandon(); // the time on this image is not a sample once the person leaves it
       setJustSaved(null);
       setProblem(null);
@@ -149,7 +150,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     }
   };
   const close = () => {
-    if (mayLeave()) onClose();
+    if (!saving && mayLeave()) onClose();
   };
 
   const kept = (done: ImageView): ImageView => ({ ...done, url: view?.url ?? done.url });
@@ -172,7 +173,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   };
 
   const back = () => {
-    if (!mayLeave()) return;
+    if (saving || !mayLeave()) return;
     reviewTimer.abandon();
     const id = session.popHistory();
     if (id === undefined) return;
@@ -209,10 +210,10 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
         <DialogTitle className="sr-only">Review image</DialogTitle>
         <DialogDescription className="sr-only">The picture, its boxes and the plate number.</DialogDescription>
         <div className="flex items-center gap-2 pr-10">
-          <Button type="button" size="sm" variant="outline" disabled={previousId === null} onClick={() => goTo(previousId)}>
+          <Button type="button" size="sm" variant="outline" disabled={previousId === null || saving} onClick={() => goTo(previousId)}>
             <ArrowLeft /> Previous
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={nextId === null} onClick={() => goTo(nextId)}>
+          <Button type="button" size="sm" variant="outline" disabled={nextId === null || saving} onClick={() => goTo(nextId)}>
             Next <ArrowRight />
           </Button>
           <span className="text-sm text-muted-foreground">{position}</span>
@@ -267,6 +268,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             onGoldenChanged={(updated) => session.update(kept(updated))}
             onPace={session.onPace}
             onPictureError={pictureFailed}
+            onBusy={setSaving}
             onReload={async () => {
               const fresh = await api.image(view.id);
               session.forget(view.id);

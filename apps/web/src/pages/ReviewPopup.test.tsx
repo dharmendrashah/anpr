@@ -384,4 +384,23 @@ describe("Review popup", () => {
     await waitFor(() => expect(screen.queryByText(/changed by someone else/)).not.toBeInTheDocument());
     expect(screen.getByLabelText("Plate number")).toHaveValue("9999");
   });
+
+  it("while a save is running, Next, Previous and Escape do nothing", async () => {
+    let finish: () => void = () => undefined;
+    const review = vi.fn(
+      () =>
+        new Promise<ReturnType<typeof reviewImage>>((resolve) => {
+          finish = () => resolve(reviewImage("b", { status: "reviewed", reviewed_at: "2026-12-11T10:00:00Z" }));
+        }),
+    );
+    renderAt("/review?open=b", reviewApi(three(), { review }));
+    await screen.findByAltText("vehicle frame");
+    await accept();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Previous/ })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("where")).toHaveTextContent("open=b");
+    finish();
+    await waitFor(() => expect(shown()).toHaveAttribute("src", "https://x/c.jpg"));
+  });
 });

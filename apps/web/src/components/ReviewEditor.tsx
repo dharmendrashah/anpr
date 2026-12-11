@@ -52,6 +52,8 @@ interface Props {
   onPictureError?: () => void;
   /** Fetch the image again and drop the unsaved edit. */
   onReload: () => Promise<void>;
+  /** True while a save or a send back is running, so the popup does not move away from it. */
+  onBusy: (busy: boolean) => void;
 }
 
 function message(error: unknown): string {
@@ -73,9 +75,14 @@ export function ReviewEditor({
   onPace,
   onPictureError,
   onReload,
+  onBusy,
 }: Props) {
   const api = useApi();
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onBusy(busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false); // the hub says someone else saved this image
 
@@ -240,7 +247,6 @@ export function ReviewEditor({
             </CardContent>
           </Card>
 
-          {(
             <Card className="order-1">
               <CardHeader>
                 <CardTitle className="text-base">Plate number</CardTitle>
@@ -316,9 +322,7 @@ export function ReviewEditor({
                 )}
               </CardContent>
             </Card>
-          )}
 
-          {(
             <Card className="order-2">
               <CardHeader>
                 <CardTitle className="text-base">Boxes</CardTitle>
@@ -417,11 +421,9 @@ export function ReviewEditor({
                 )}
               </CardContent>
             </Card>
-          )}
         </div>
       </div>
 
-      {(
         <div className="sticky bottom-0 z-20 -mx-1 border-t bg-background/95 p-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
             <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
@@ -440,7 +442,6 @@ export function ReviewEditor({
             </Button>
           </div>
         </div>
-      )}
     </div>
   );
 }
