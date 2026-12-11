@@ -1,5 +1,7 @@
 """A hub with in-memory storage and a scripted launcher, shared by the hub tests."""
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from anpr_core.fakes import (
@@ -20,8 +22,10 @@ from anpr_core.fakes import (
     MemoryUpdateTargetRepository,
 )
 from anpr_core.jobs import JobRecord
+from anpr_core.ports import RecordRepository
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.cached_records import wrap_records
 from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService, Signer
 from anpr_hub.edge_api import EdgeService
@@ -57,6 +61,7 @@ class World:
     lost: set[str] = field(default_factory=set)  # jobs whose worker machine has disappeared
     check_error: Exception | None = None
     proposer: FakePlateProposer = field(default_factory=FakePlateProposer)
+    cached: RecordRepository | None = None  # what the hub lists from; `records` is the raw store
 
     def call(
         self,
@@ -72,9 +77,16 @@ class World:
 
 
 def build_hub(
-    token: str = TOKEN, *, with_proposer: bool = True, signer: Signer | None = None
+    token: str = TOKEN,
+    *,
+    with_proposer: bool = True,
+    signer: Signer | None = None,
+    cache_ttl: float = 0,
+    cache_clock: Callable[[], float] = time.monotonic,
 ) -> World:
-    records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
+    raw = MemoryRecordRepository()
+    records, fresh_records = wrap_records(raw, cache_ttl, cache_clock)
+    models, jobs = MemoryModelRepository(), MemoryJobRepository()
     state: dict[str, int] = {"n": 0}
 
     def new_id() -> str:
@@ -128,6 +140,7 @@ def build_hub(
     )
     deps = HubDeps(
         records=records,
+        fresh_records=fresh_records,
         models=models,
         jobs=jobs,
         signer=FakeUrlSigner(),
@@ -180,7 +193,7 @@ def build_hub(
     )
     created = World(
         Hub(deps),
-        records,
+        raw,
         models,
         jobs,
         devices=devices,
@@ -192,6 +205,7 @@ def build_hub(
         versions=versions,
         targets=targets,
         proposer=proposer,
+        cached=records,
     )
     holder["w"] = created
     return created

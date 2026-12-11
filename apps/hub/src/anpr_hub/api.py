@@ -233,6 +233,8 @@ class HubDeps:
     agent: AgentService | None = None
     software: SoftwareService | None = None
     command_service: CommandService | None = None
+    # Reads every record, never from a cache. The sampling routes count what is already there.
+    fresh_records: RecordRepository | None = None
 
 
 Handler = Callable[..., Response]
@@ -241,7 +243,9 @@ Handler = Callable[..., Response]
 class Hub:
     def __init__(self, deps: HubDeps) -> None:
         # Secret Manager values often end with a newline; nobody types one into a browser.
-        deps = replace(deps, token=deps.token.strip())
+        deps = replace(
+            deps, token=deps.token.strip(), fresh_records=deps.fresh_records or deps.records
+        )
         if len(deps.token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
         self._deps = deps
@@ -413,6 +417,8 @@ class Hub:
         record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
         record.reviewed_at = self._deps.clock()
         record.audit_pending = False
+        if rear_only:
+            record.golden = False  # a vehicle to ignore is not a plate to score
         record.plate_text = None if body.unusable else body.plate_text
         record.plate_unreadable = False if body.unusable else body.plate_unreadable
         if body.unusable:
@@ -433,10 +439,15 @@ class Hub:
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
 
+    def _fresh(self) -> RecordRepository:
+        fresh = self._deps.fresh_records
+        assert fresh is not None  # set in __init__
+        return fresh
+
     def _sample_golden(self, request: Request) -> Response:
         """Top the golden set up to `count` images, chosen from the human-reviewed ones."""
         body = GoldenSampleBody.model_validate(request.body or {})
-        records = self._deps.records.list()
+        records = self._fresh().list()
         have = sum(r.golden for r in records)
         chosen = set(choose_golden(records, max(0, body.count - have)))
         for record in records:
@@ -453,6 +464,8 @@ class Hub:
             raise HttpError(409, "only human-reviewed images can be part of the golden set")
         if body.golden and record.exam:
             raise HttpError(409, "this image is in the exam; take it out of the exam first")
+        if body.golden and record.background:
+            raise HttpError(409, "a vehicle to ignore has no plate; it cannot be golden")
         record.golden = body.golden
         self._deps.records.save(record)
         return Response(200, self._image_view(record))
@@ -471,7 +484,7 @@ class Hub:
     def _sample_exam(self, request: Request) -> Response:
         """Top the exam up from checked gate captures: non-fronts, and near fronts at random."""
         body = ExamSampleBody.model_validate(request.body or {})
-        records = self._deps.records.list()
+        records = self._fresh().list()
         have = sum(r.exam for r in records)
         chosen = set(choose_exam(records, non_fronts=body.non_fronts, fronts=body.fronts))
         for record in records:
