@@ -8,6 +8,7 @@ names the files; it does no I/O.
 from __future__ import annotations
 
 import random
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 # The edge names its pictures in UTC under this folder, and the exam rules read the same
@@ -24,6 +25,21 @@ def sample_moments(start: datetime, end: datetime, count: int, seed: str) -> lis
         raise ValueError("the window has fewer seconds than the pictures asked for")
     chosen = sorted(random.Random(seed).sample(range(seconds), count))
     return [start + timedelta(seconds=s) for s in chosen]
+
+
+def moments_near(
+    times: Sequence[datetime], seed: str, *, before: int = 30, after: int = 180
+) -> list[datetime]:
+    """One moment for each time, between `before` seconds earlier and `after` seconds later.
+
+    A vehicle is in view around the time the gate judged it, and a rear or a side shows up as it
+    drives off; random moments of a whole day are mostly an empty gate. Sorted, distinct and
+    repeatable.
+    """
+    if before < 0 or after < 0:
+        raise ValueError("before and after cannot be negative")
+    rng = random.Random(seed)
+    return sorted({t + timedelta(seconds=rng.randint(-before, after)) for t in times})
 
 
 def raw_frame_uri(bucket_uri: str, device: str, moment: datetime) -> str:

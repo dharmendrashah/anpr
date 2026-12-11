@@ -95,3 +95,6 @@ On 11 Dec the detector export wrote every "not a front" image as a picture with 
 
 ## L53: a shortcut key that moves focus must not be typed into the field it moves to
 On 11 Dec the check form began to jump to the plate field once the two questions were answered (Y, C, the digits, Enter). The first version put the letter C in the field, because the key press reached the field after focus had moved. The form now stops the default action of its shortcut keys. Test: `goes from the two answers straight to typing the plate, and Enter saves it` checks the field holds only the digits.
+
+## L54: random moments of a gate's video are mostly an empty gate
+On 11 Dec the raw-frame sampler took 390 random moments between 05:00 and 13:00 UTC. The front detector found no vehicle front in 387 of them (3 proposed), so they filled the rejected queue and gave almost nothing to draw `rear_side` boxes on. A gate sees a truck for a small part of the day. The sampler now has `--near-events`: one moment per chosen pass of that gate, from 30 s before to 3 min after the gate's own judgement, where a vehicle is in view and a rear shows as it drives off. Tests: `test_moments_near_stay_within_the_window_around_each_time_and_repeat`. Check the share of frames with a vehicle after a pre-label run before asking people to draw on them.

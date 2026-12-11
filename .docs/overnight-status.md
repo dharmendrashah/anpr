@@ -179,3 +179,9 @@ Training from scratch does not work with this little text (all four OCR candidat
 - When billing is fixed: `gh run rerun 48737662959` (the tag build), and check that the deploy runs for `main`.
 - Local checks (`./scripts/check.sh`) still pass and are used before every push.
 - New: `tools/sample_frames.py` (raw frames from gate video).
+
+## Fri 11 Dec, evening: rear_side, edge 1.7.0, raw frames
+- `fa42608`: `rear_side` class and veto (shared `accept_front`), rear-only review. Hub deployed.
+- Edge 1.7.0 published (tag `edge-v1.7.0`, 11:41 UTC): the veto only. The 7-digit reader decoder (`digit_net`) is NOT in it: it needs the new reader weights and the parity test, so it waits. No gate has been updated; today's champion never emits `rear_side`, so the veto does nothing until a retrain.
+- Raw frames: 390 random frames added (97 to 99 per gate). The pre-label job `35fbb11f80e0` (spot GPU, a few minutes, about USD 0.05) found a front in 3 of them: random moments are an empty gate (L54). Added `--near-events`, then 238 frames near gate passes (58 to 60 per gate), pre-label job `ecc18bed23ee`.
+- Training pool: 132 not-front pictures against the floor of 75 (tally on 11 Dec 16:40 Oman), 25 exam images.

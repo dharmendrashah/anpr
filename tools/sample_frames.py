@@ -15,10 +15,26 @@ Needs ffmpeg on the PATH. The camera's video folder and clock nudge come from th
 from __future__ import annotations
 
 import argparse
-from datetime import timedelta
+import random
+from datetime import datetime, timedelta
 
 from anpr_core.edge import parse_time
-from anpr_core.frame_sampling import sample_moments
+from anpr_core.frame_sampling import moments_near, sample_moments
+
+
+def _near_events(args: argparse.Namespace, start: datetime, end: datetime) -> list[datetime]:
+    from anpr_gcp.clients import create_edge_repositories
+    from anpr_ml.wiring import CloudConfig, _local_credentials
+
+    config = CloudConfig()
+    _, events = create_edge_repositories(config.project, config.database, _local_credentials())
+    times = [
+        parse_time(e.captured_at)
+        for e in events.list_between(start, end)
+        if e.device_id == args.device
+    ]
+    chosen = random.Random(args.seed).sample(times, min(args.count, len(times)))
+    return moments_near(chosen, args.seed)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,12 +45,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--end", required=True)
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--seed", default="raw-1", help="the same seed picks the same moments")
+    parser.add_argument(
+        "--near-events",
+        action="store_true",
+        help="pick moments 30 s before to 3 min after this gate's own passes, where vehicles are",
+    )
     parser.add_argument("--dry-run", action="store_true", help="show the moments, save nothing")
     args = parser.parse_args(argv)
 
-    moments = sample_moments(parse_time(args.start), parse_time(args.end), args.count, args.seed)
+    start, end = parse_time(args.start), parse_time(args.end)
+    if args.near_events:
+        moments = _near_events(args, start, end)
+    else:
+        moments = sample_moments(start, end, args.count, args.seed)
     if args.dry_run:
-        print(f"{len(moments)} moments, first {moments[0]:%Y-%m-%d %H:%M:%S}Z")
+        first = f", first {moments[0]:%Y-%m-%d %H:%M:%S}Z" if moments else ""
+        print(f"{len(moments)} moments{first}")
         return 0
 
     import importlib
