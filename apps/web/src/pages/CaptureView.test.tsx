@@ -113,6 +113,19 @@ describe("audit, typed blind", () => {
     expect(api.proposePlate).not.toHaveBeenCalled();
   });
 
+  it("goes from the two answers straight to typing the plate, and Enter saves it", async () => {
+    const edgeEvent = vi.fn(async () => detail("evt-1", { proposal } as never));
+    const reviewCapture = vi.fn(async (_id: string, _body: unknown) => detail());
+    renderAt("/captures?open=evt-1&view=audit", fakeApi({ edgeEvent, reviewCapture }));
+    await screen.findByRole("button", { name: /Yes \(Y\)/ });
+    await userEvent.keyboard("yc");
+    expect(screen.getByLabelText("What does the plate say?")).toHaveFocus();
+    await userEvent.keyboard("56880");
+    expect(screen.getByLabelText("What does the plate say?")).toHaveValue("56880");
+    await userEvent.keyboard("{Enter}");
+    expect(reviewCapture.mock.calls[0]?.[1]).toMatchObject({ plate_text: "56880", near_enough: true });
+  });
+
   it("shows the read again once the capture has been checked", async () => {
     const edgeEvent = vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "right", checked_at: "t", plate: "56880", near_enough: null, not_front_kind: null, image_id: null } }));
     renderAt("/captures?open=evt-1&view=audit", fakeApi({ edgeEvent }));
@@ -254,6 +267,12 @@ describe("checking a capture", () => {
     expect((api.reviewCapture as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]).toEqual({ front: false, not_front_kind: "rear" });
   });
 
+  it("moves to the plate field after both questions when nothing is typed yet", async () => {
+    await open();
+    await answer();
+    expect(screen.getByLabelText("What does the plate say?")).not.toHaveFocus(); // the device's read is there
+  });
+
   it("does not take letters typed in the plate field as shortcuts", async () => {
     await open();
     await answer();
@@ -332,7 +351,7 @@ describe("the vision model's suggestion", () => {
   });
 
   it("shows why it failed, and the person can still type and save", async () => {
-    const reviewCapture = vi.fn(async () => detail());
+    const reviewCapture = vi.fn(async (_id: string, _body: unknown) => detail());
     const { api } = await open(fakeApi({ reviewCapture, proposePlate: vi.fn(async () => { throw new Error("the vision model answered 429"); }) }));
     expect(await screen.findByText("the vision model answered 429")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask Gemini to read it" })).toBeInTheDocument();

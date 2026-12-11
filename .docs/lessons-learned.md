@@ -92,3 +92,6 @@ On 11 Dec the exam field was added. The first version kept exam images, their tr
 
 ## L52: a rejected rear is "ignore this" for the front finder, not "no plate" for the plate finder
 On 11 Dec the detector export wrote every "not a front" image as a picture with no labels for both tasks. For the plate task that teaches that a visible plate is not a plate, because a rear usually has one. The plate data set now leaves those images out; the front data set keeps them. Test: `test_a_rejected_rear_teaches_the_front_finder_but_not_the_plate_finder`.
+
+## L53: a shortcut key that moves focus must not be typed into the field it moves to
+On 11 Dec the check form began to jump to the plate field once the two questions were answered (Y, C, the digits, Enter). The first version put the letter C in the field, because the key press reached the field after focus had moved. The form now stops the default action of its shortcut keys. Test: `goes from the two answers straight to typing the plate, and Enter saves it` checks the field holds only the digits.

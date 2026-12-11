@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
 import type { EventDetail, NotFrontKind, PlateProposal } from "../api/types.gen";
 import { useApi } from "../ApiContext";
@@ -54,6 +54,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   const [askError, setAskError] = useState<string | null>(null);
   const size = usePictureSize(event.image_url);
 
+  const plateField = useRef<HTMLInputElement>(null);
   const hasPlateBox = boxes.some((b) => b.classId === PLATE);
   const ask = async () => {
     setAsking(true);
@@ -71,6 +72,13 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
     if (!blind && !proposal && !event.review && event.image_uploaded && hasPlateBox) void ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id]);
+
+  // Once both questions are answered and there is nothing typed yet (always so when blind), the
+  // typist can go straight on to the plate: Y, C, the digits, Enter.
+  useEffect(() => {
+    if (front === true && near !== null && plate.text === "" && !plate.unreadable) plateField.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [front, near]);
 
   const problem = problemWith(front, near, kind, boxes, plate);
   const rows = checklist(front, near, kind, boxes, plate, event.verification).filter((row) => !(blind && row.question === BACKEND_QUESTION));
@@ -112,6 +120,8 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Enter" && !isTyping(e.target)) void save();
       if (isTyping(e.target)) return;
+      // The answer can move focus to the plate field; without this the key would be typed there.
+      if ("ynYNcCfFrRsSvV".includes(e.key) && e.key.length === 1) e.preventDefault();
       if (e.key === "y" || e.key === "Y") setFront(true);
       else if (e.key === "n" || e.key === "N") setFront(false);
       else if (e.key === "c" || e.key === "C") setNear(true);
@@ -218,6 +228,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
               <Label htmlFor="check-plate">What does the plate say?</Label>
               <Input
                 id="check-plate"
+                ref={plateField}
                 value={plate.unreadable ? "" : plate.text}
                 disabled={plate.unreadable}
                 onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
