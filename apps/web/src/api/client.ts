@@ -12,6 +12,7 @@ import type {
   Command,
   CommandBody,
   CommandPage,
+  ShellBody,
   ProposalBatchBody,
   ProposalBatchResult,
   TrainingTally,
@@ -149,6 +150,8 @@ export interface Api {
   command(device: string, id: string): Promise<Command>;
   queueCommand(device: string, body: CommandBody): Promise<Command>;
   cancelCommand(device: string, id: string): Promise<Command>;
+  /** Arm the free shell for a gate, or turn it off with 0 minutes. */
+  armShell(device: string, body: ShellBody): Promise<{ shell_until: string | null }>;
   releases(): Promise<ReleasePage>;
   createRelease(body: ReleaseCreate): Promise<ReleaseView>;
   publishRelease(version: string): Promise<ReleaseView>;
@@ -251,6 +254,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     command: (device, id) => call("GET", `/api/edge/devices/${encodeURIComponent(device)}/commands/${encodeURIComponent(id)}`),
     queueCommand: (device, body) => call("POST", `/api/edge/devices/${encodeURIComponent(device)}/commands`, body),
     cancelCommand: (device, id) => call("POST", `/api/edge/devices/${encodeURIComponent(device)}/commands/${encodeURIComponent(id)}/cancel`),
+    armShell: (device, body) => call("POST", `/api/edge/devices/${encodeURIComponent(device)}/shell`, body),
     releases: () => call("GET", "/api/releases"),
     createRelease: (body) => call("POST", "/api/releases", body),
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),

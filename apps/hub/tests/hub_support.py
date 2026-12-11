@@ -23,7 +23,7 @@ from anpr_core.jobs import JobRecord
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
 from anpr_hub.camera_api import CameraService
-from anpr_hub.command_api import CommandService
+from anpr_hub.command_api import CommandService, Signer
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.http import Request, Response
 from anpr_hub.releases_api import ReleaseService
@@ -71,7 +71,9 @@ class World:
         return self.hub.handle(Request(method, path, query or {}, body, headers))
 
 
-def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
+def build_hub(
+    token: str = TOKEN, *, with_proposer: bool = True, signer: Signer | None = None
+) -> World:
     records, models, jobs = MemoryRecordRepository(), MemoryModelRepository(), MemoryJobRepository()
     state: dict[str, int] = {"n": 0}
 
@@ -151,6 +153,7 @@ def build_hub(token: str = TOKEN, *, with_proposer: bool = True) -> World:
             agents=agents,
             clock=lambda: holder["w"].now,
             new_id=lambda: f"cmd{new_id()}",
+            signer=signer,
         ),
         software=SoftwareService(
             devices=devices,

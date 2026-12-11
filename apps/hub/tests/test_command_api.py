@@ -33,7 +33,14 @@ def test_a_command_waits_in_the_queue_until_the_agent_calls(world: World) -> Non
     queued = _queue(world)
     assert (queued["status"], queued["kind"], queued["text"]) == ("queued", "run", "df -h")
     ack = _ack(world, token)
-    assert ack["command"] == {"id": queued["id"], "kind": "run", "text": "df -h"}
+    assert ack["command"] == {
+        "id": queued["id"],
+        "device_id": "gate-01",
+        "kind": "run",
+        "text": "df -h",
+        "not_after": None,
+        "signature": None,
+    }
     assert ack["poll_seconds"] == 2  # a command is open: the agent calls often
     assert _ack(world, token)["command"] is None  # never handed over twice
     listed: Any = world.call("GET", BASE).body
@@ -113,8 +120,8 @@ def test_only_one_command_is_open_at_a_time(world: World) -> None:
         {"kind": "run", "text": "df -h\nrm -rf /"},
         {"kind": "run", "text": "caf\u00e9"},
         {"kind": "run", "text": ""},
-        {"kind": "run", "text": "x" * 201},
-        {"kind": "shell", "text": "df"},
+        {"kind": "run", "text": "x" * 501},
+        {"kind": "exec", "text": "df"},
         {"kind": "run", "text": "df", "extra": 1},
     ],
 )

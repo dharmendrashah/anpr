@@ -62,8 +62,10 @@ class Agent:
         wait = float(ack.poll_seconds)
         if self._swap is not None and not self._swap.restart_wanted:
             self._swap.confirm()
+        if self._commands is not None:
+            self._commands.learn_key()
         if ack.command is not None and self._commands is not None:
-            self._answer(ack.command)
+            self._answer(ack.command, ack.server_time)
         if self._swap is not None and self._swap.restart_wanted:
             self._leaving = True  # the file was replaced: leave so systemd starts the new one
             return wait
@@ -76,9 +78,9 @@ class Agent:
         hint = self._updater.wait_hint()
         return wait if hint is None else min(wait, hint)
 
-    def _answer(self, order: CommandOrder) -> None:
+    def _answer(self, order: CommandOrder, hub_time: str | None) -> None:
         assert self._commands is not None
-        code, output = self._commands.run(order)
+        code, output = self._commands.run(order, hub_time)
         for attempt in range(RESULT_TRIES):
             try:
                 self._hub.send_result(order.id, code, output)

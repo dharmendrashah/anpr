@@ -22,7 +22,7 @@ export const agentDetail = (over: Partial<AgentDetail> = {}): AgentDetail => ({
   device_id: "gate-01",
   health: { status: "green", reasons: [], agent: true },
   record: {
-    id: "gate-01", received_at: "2026-12-09T10:00:00Z", clock_offset_s: 1.2, seen_ip: "203.0.113.9", console_seen_at: null,
+    id: "gate-01", received_at: "2026-12-09T10:00:00Z", clock_offset_s: 1.2, seen_ip: "203.0.113.9", console_seen_at: null, shell_until: null,
     report: {
       agent_version: "0.1.0", container_restarts_hour: 0, container_started_at: null, container_state: "running", cpu_load_pct: 30, cpu_temp_c: 51,
       disks: [{ path: "/", total_gb: 200, used_gb: 100 }], dns: ["8.8.8.8"], gate_image: "ghcr.io/x/anpr-edge:1.7.0", gateway: "172.19.22.1", gpu_load_pct: 12, gpu_temp_c: 50,
@@ -90,7 +90,8 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     agentHealth: vi.fn(async () => ({ items: [] })),
     agentDevice: vi.fn(async () => agentDetail()),
     software: vi.fn(async () => softwareView()),
-    commands: vi.fn(async () => ({ items: [] })),
+    commands: vi.fn(async () => ({ items: [], shell_available: false, shell_until: null })),
+    armShell: vi.fn(async () => ({ shell_until: null })),
     command: vi.fn(async (_device: string, id: string) => ({ id, device_id: "gate-01", kind: "run", text: "df -h", status: "queued", created_at: "2026-12-11T10:00:00Z", started_at: null, finished_at: null, exit_code: null, output: "" })),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeAnalytics: vi.fn(async () => analytics()),

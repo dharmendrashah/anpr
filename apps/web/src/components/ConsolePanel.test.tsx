@@ -7,7 +7,7 @@ import { fakeApi, renderAt } from "../test-utils";
 const command = (over: Partial<Command> = {}): Command => ({
   id: "c1", device_id: "gate-01", kind: "run", text: "df -h", status: "done",
   created_at: "2026-12-11T10:00:00Z", started_at: "2026-12-11T10:00:02Z", finished_at: "2026-12-11T10:00:03Z",
-  exit_code: 0, output: "Filesystem  Size\n/dev/root  58G", ...over,
+  exit_code: 0, output: "Filesystem  Size\n/dev/root  58G", not_after: null, signature: null, ...over,
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,7 +30,7 @@ describe("console tab", () => {
   });
 
   it("lists the history in a table with plain words, and shows the output in a popup", async () => {
-    const commands = vi.fn(async () => ({ items: [command()] }));
+    const commands = vi.fn(async () => ({ items: [command()], shell_available: false, shell_until: null }));
     renderAt("/gates/gate-01/console", fakeApi({ commands }));
     const row = (await screen.findByRole("cell", { name: "Disk space" })).closest("tr")!;
     expect(within(row).getByText("Done")).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("console tab", () => {
   it("allows one job at a time and can cancel one that is waiting", async () => {
     const waiting = command({ id: "c3", status: "queued", output: "", exit_code: null });
     const cancelCommand = vi.fn(async () => command({ id: "c3", status: "cancelled" }));
-    renderAt("/gates/gate-01/console", fakeApi({ commands: vi.fn(async () => ({ items: [waiting] })), cancelCommand }));
+    renderAt("/gates/gate-01/console", fakeApi({ commands: vi.fn(async () => ({ items: [waiting], shell_available: false, shell_until: null })), cancelCommand }));
     expect(await screen.findByText("Wait for the current job to finish.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Cancel Disk space" }));
@@ -81,5 +81,49 @@ describe("console tab", () => {
     await screen.findByRole("heading", { name: "Console" });
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("the gate is busy with command c9")).toBeInTheDocument();
+  });
+
+  describe("free shell", () => {
+    const page = (over: object = {}) => ({ items: [], shell_available: true, shell_until: null, ...over });
+
+    it("is not offered when the hub cannot sign", async () => {
+      renderAt("/gates/gate-01/console");
+      await screen.findByRole("heading", { name: "Console" });
+      expect(screen.queryByText("Free shell")).not.toBeInTheDocument();
+    });
+
+    it("is turned on only after the gate's name is typed", async () => {
+      const armShell = vi.fn(async () => ({ shell_until: "2026-12-11T10:30:00Z" }));
+      renderAt("/gates/gate-01/console", fakeApi({ commands: vi.fn(async () => page()), armShell }));
+      const turnOn = await screen.findByRole("button", { name: "Turn on for 30 minutes" });
+      expect(turnOn).toBeDisabled();
+      expect(screen.queryByLabelText("Line to run")).not.toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText("Gate name to confirm"), "gate-01");
+      await userEvent.click(turnOn);
+      expect(armShell).toHaveBeenCalledWith("gate-01", { confirm: "gate-01", minutes: 30 });
+    });
+
+    it("sends a line while on, and can be turned off", async () => {
+      const queueCommand = vi.fn(async () => command({ id: "c7", kind: "shell", text: "ls /", status: "queued", output: "", exit_code: null }));
+      const commands = vi.fn(async () => page({ shell_until: "2026-12-11T10:30:00Z" }));
+      renderAt("/gates/gate-01/console", fakeApi({ commands, queueCommand }));
+      await userEvent.type(await screen.findByLabelText("Line to run"), "ls /");
+      await userEvent.click(screen.getByRole("button", { name: "Run line" }));
+      expect(queueCommand).toHaveBeenCalledWith("gate-01", { kind: "shell", text: "ls /" });
+    });
+
+    it("can be turned off again", async () => {
+      const armShell = vi.fn(async () => ({ shell_until: null }));
+      const commands = vi.fn(async () => page({ shell_until: "2026-12-11T10:30:00Z" }));
+      renderAt("/gates/gate-01/console", fakeApi({ commands, armShell }));
+      await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+      expect(armShell).toHaveBeenCalledWith("gate-01", { confirm: "gate-01", minutes: 0 });
+    });
+
+    it("limits a line to 500 characters", async () => {
+      const commands = vi.fn(async () => page({ shell_until: "2026-12-11T10:30:00Z" }));
+      renderAt("/gates/gate-01/console", fakeApi({ commands }));
+      expect(await screen.findByLabelText("Line to run")).toHaveAttribute("maxlength", "500");
+    });
   });
 });

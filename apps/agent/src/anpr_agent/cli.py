@@ -21,6 +21,7 @@ from anpr_agent.hub import HttpHub, HubError
 from anpr_agent.loop import Agent
 from anpr_agent.selfupdate import SelfUpdater, SwapState
 from anpr_agent.shell import SubprocessShell
+from anpr_agent.trust import Trust
 from anpr_agent.update import IMAGE_REPO, Updater
 from anpr_agent.update_files import EnvFileImage, JsonStateStore
 
@@ -72,10 +73,21 @@ def build_commands(
     cleaner: Cleaner,
     updater: Updater,
     swap: SelfUpdater,
+    hub: HttpHub,
 ) -> CommandRunner:
     shell = SubprocessShell()
     gate = ComposeDocker(shell, config.compose_file)
-    return CommandRunner(shell, collector, gate, cleaner, swap, lambda: not updater.settled())
+    trust = Trust(config.state_dir, config.device_id, hub, time.monotonic)
+    return CommandRunner(
+        shell,
+        collector,
+        gate,
+        cleaner,
+        swap,
+        lambda: not updater.settled(),
+        trust,
+        config.secrets,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -115,6 +127,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     swap = build_swap(config, hub, args.install_dir)
     if not swap.on_start():
         return 0  # the old file was put back; systemd starts it
-    commands = build_commands(config, collector, cleaner, updater, swap)
+    commands = build_commands(config, collector, cleaner, updater, swap, hub)
     Agent(collector, hub, time.sleep, updater, cleaner, commands, swap).run()
     return 0

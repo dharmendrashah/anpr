@@ -32,6 +32,7 @@ from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService
 from anpr_hub.releases_api import ReleaseService
+from anpr_hub.signing import RsaSigner
 from anpr_hub.software_api import SoftwareService
 from anpr_hub.video_api import VideoService
 from anpr_hub.web import create_app, make_handler
@@ -52,6 +53,9 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     worker = WorkerConfig(
         project=project, database=database, bucket=bucket, release=os.environ["ANPR_RELEASE"]
     )
+
+    signing_key = os.environ.get("ANPR_COMMAND_SIGNING_KEY", "").strip()
+    command_signer = RsaSigner(signing_key) if signing_key else None  # no key: commands go unsigned
 
     auth = importlib.import_module("google.auth")
     transport = importlib.import_module("google.auth.transport.requests")
@@ -129,6 +133,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
                 agents=agents,
                 clock=clock,
                 new_id=lambda: uuid.uuid4().hex[:12],
+                signer=command_signer,
             ),
             software=SoftwareService(
                 devices=devices, versions=versions, targets=targets, agents=agents, clock=clock

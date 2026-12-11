@@ -3,7 +3,7 @@ import type { AgentRecord } from "../api/types.gen";
 import { formatUptime, networkRows, resourceRows, softwareRows, systemRows } from "./agent";
 
 const record = (over: Partial<AgentRecord["report"]> = {}): AgentRecord => ({
-  id: "gate-01", received_at: "2026-12-11T10:00:00Z", clock_offset_s: 2.5, seen_ip: "203.0.113.9", console_seen_at: null,
+  id: "gate-01", received_at: "2026-12-11T10:00:00Z", clock_offset_s: 2.5, seen_ip: "203.0.113.9", console_seen_at: null, shell_until: null,
   report: {
     agent_version: "0.1.0", container_restarts_hour: 0, container_started_at: null, container_state: "running", cpu_load_pct: 41.6, cpu_temp_c: 52,
     disks: [{ path: "/", total_gb: 233.4, used_gb: 120.2 }], dns: ["8.8.8.8"], gate_image: "ghcr.io/x/anpr-edge:1.7.0", gateway: "172.19.22.1", gpu_load_pct: null, gpu_temp_c: null,

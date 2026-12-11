@@ -63,6 +63,17 @@
             }
           ],
           "default": null
+        },
+        "shell_until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -71,7 +82,8 @@
         "id",
         "received_at",
         "report",
-        "seen_ip"
+        "seen_ip",
+        "shell_until"
       ],
       "type": "object"
     },
@@ -1460,14 +1472,37 @@
         "kind": {
           "enum": [
             "action",
-            "run"
+            "run",
+            "shell"
           ],
           "type": "string"
+        },
+        "not_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "output": {
           "default": "",
           "maxLength": 65536,
           "type": "string"
+        },
+        "signature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "started_at": {
           "anyOf": [
@@ -1493,7 +1528,7 @@
           "type": "string"
         },
         "text": {
-          "maxLength": 200,
+          "maxLength": 500,
           "minLength": 1,
           "type": "string"
         }
@@ -1505,7 +1540,9 @@
         "finished_at",
         "id",
         "kind",
+        "not_after",
         "output",
+        "signature",
         "started_at",
         "status",
         "text"
@@ -1518,12 +1555,13 @@
         "kind": {
           "enum": [
             "action",
-            "run"
+            "run",
+            "shell"
           ],
           "type": "string"
         },
         "text": {
-          "maxLength": 200,
+          "maxLength": 500,
           "minLength": 1,
           "pattern": "^[\\x20-\\x7e]+$",
           "type": "string"
@@ -1542,10 +1580,25 @@
             "$ref": "#/$defs/Command"
           },
           "type": "array"
+        },
+        "shell_available": {
+          "type": "boolean"
+        },
+        "shell_until": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "items"
+        "items",
+        "shell_available",
+        "shell_until"
       ],
       "type": "object"
     },
@@ -4333,6 +4386,31 @@
       ],
       "type": "object"
     },
+    "ShellBody": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "confirm"
+      ],
+      "type": "object"
+    },
     "Site": {
       "additionalProperties": false,
       "description": "A gate's time zone and, when sun times are needed, its place.",
@@ -5325,6 +5403,9 @@
     "ReviewBody": {
       "$ref": "#/$defs/ReviewBody"
     },
+    "ShellBody": {
+      "$ref": "#/$defs/ShellBody"
+    },
     "SoftwareCreate": {
       "$ref": "#/$defs/SoftwareCreate"
     },
@@ -5404,7 +5485,8 @@
     "SoftwareCreate",
     "UpdateTargetBody",
     "CommandPage",
-    "CommandBody"
+    "CommandBody",
+    "ShellBody"
   ],
   "title": "ApiContract",
   "type": "object",

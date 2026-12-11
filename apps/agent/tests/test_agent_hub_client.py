@@ -6,8 +6,8 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from anpr_agent.hub import CommandOrder, HttpHub, HubError, _ack
 from anpr_agent.hub import GateSeen as AgentGateSeen
-from anpr_agent.hub import HttpHub, HubError, _ack
 from anpr_agent.hub import UpdateOrder as AgentUpdateOrder
 from anpr_hub.agent_api import AgentAck, GateSeen, UpdateOrder
 
@@ -137,3 +137,45 @@ def test_a_file_over_the_size_limit_is_refused(
     reply.update(body=b"FOUR")
     with pytest.raises(OSError, match="larger"):
         HttpHub(base_url, "t").fetch("/anpr-agent.pyz")
+
+
+def test_the_hubs_command_key_is_read_with_the_token(base_url: str) -> None:
+    reply.update(status=200, body=b'{"public_key": "PEM"}')
+    assert HttpHub(base_url, "secret-token").command_key() == "PEM"
+    assert (seen["path"], seen["auth"]) == ("/api/agent/command-key", "Bearer secret-token")
+
+
+def test_a_hub_that_does_not_sign_has_no_command_key(base_url: str) -> None:
+    reply.update(status=404, body=b"{}")
+    assert HttpHub(base_url, "t").command_key() is None
+
+
+def test_a_hub_that_fails_is_an_error_not_a_missing_key(base_url: str) -> None:
+    reply.update(status=500, body=b"{}")
+    with pytest.raises(HubError, match="500"):
+        HttpHub(base_url, "t").command_key()
+
+
+def test_a_signed_order_is_read_with_its_signature() -> None:
+    ack = _ack(
+        {
+            "ok": True,
+            "poll_seconds": 2,
+            "command": {
+                "id": "c1",
+                "device_id": "gate-01",
+                "kind": "shell",
+                "text": "ls",
+                "not_after": "2026-12-11T10:10:00Z",
+                "signature": "c2ln",
+            },
+        }
+    )
+    assert ack.command == CommandOrder(
+        "c1", "shell", "ls", "gate-01", "2026-12-11T10:10:00Z", "c2ln"
+    )
+
+
+def test_an_order_without_signing_fields_is_still_read() -> None:
+    ack = _ack({"poll_seconds": 2, "command": {"id": "c1", "kind": "run", "text": "df -h"}})
+    assert ack.command == CommandOrder("c1", "run", "df -h")

@@ -58,6 +58,7 @@ export function isOpen(command: Command): boolean {
 
 /** What the owner asked for, in words: the preset's name if there is one, else the line itself. */
 export function describe(command: Command): string {
+  if (command.kind === "shell") return `Shell: ${command.text}`;
   const preset = PRESETS.find((p) => p.body.kind === command.kind && p.body.text === command.text);
   return preset?.label ?? command.text;
 }

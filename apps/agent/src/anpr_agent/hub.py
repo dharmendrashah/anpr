@@ -42,11 +42,16 @@ class GateSeen:
 
 @dataclass(frozen=True)
 class CommandOrder:
-    """One command from the owner. `kind` is "action" (a fixed job by name) or "run" (a line)."""
+    """One command from the owner. `kind` is "action" (a fixed job by name), "run" (a read-only
+    line) or "shell" (a free line, only when the owner armed it). The hub's signature and time
+    limit come with it when the hub signs."""
 
     id: str
     kind: str
     text: str
+    device_id: str = ""
+    not_after: str | None = None
+    signature: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,10 @@ class Hub(Protocol):
     def report(self, body: dict[str, object]) -> Ack: ...
 
     def send_result(self, command_id: str, exit_code: int, output: str) -> None: ...
+
+    def command_key(self) -> str | None:
+        """The hub's public key for commands, or None while the hub does not sign."""
+        ...
 
 
 class HttpHub:
@@ -79,6 +88,16 @@ class HttpHub:
             {"exit_code": exit_code, "output": output},
         )
 
+    def command_key(self) -> str | None:
+        try:
+            answer = self._get("/api/agent/command-key")
+        except HubError as problem:
+            if "404" in str(problem):
+                return None
+            raise
+        key = answer.get("public_key") if isinstance(answer, dict) else None
+        return key if isinstance(key, str) else None
+
     def fetch(self, path: str) -> bytes:
         """A public file the hub serves, such as the agent itself. Raises OSError if it fails."""
         request = urllib.request.Request(self._base + path, headers={"User-Agent": "anpr-agent"})
@@ -92,15 +111,21 @@ class HttpHub:
         return data
 
     def _post(self, path: str, body: dict[str, object]) -> object:
+        return self._call(path, json.dumps(body).encode())
+
+    def _get(self, path: str) -> object:
+        return self._call(path, None)
+
+    def _call(self, path: str, data: bytes | None) -> object:
         request = urllib.request.Request(
             self._base + path,
-            data=json.dumps(body).encode(),
+            data=data,
             headers={
                 "Authorization": f"Bearer {self._token}",
                 "Content-Type": "application/json",
                 "User-Agent": "anpr-agent",
             },
-            method="POST",
+            method="GET" if data is None else "POST",
         )
         try:
             with urllib.request.urlopen(request, timeout=self._timeout) as reply:
@@ -138,7 +163,19 @@ def _command(value: object) -> CommandOrder | None:
     ident, kind, text = value.get("id"), value.get("kind"), value.get("text")
     if not (isinstance(ident, str) and isinstance(kind, str) and isinstance(text, str)):
         return None
-    return CommandOrder(ident, kind, text)
+    device_id, not_after, signature = (
+        value.get("device_id"),
+        value.get("not_after"),
+        value.get("signature"),
+    )
+    return CommandOrder(
+        ident,
+        kind,
+        text,
+        device_id if isinstance(device_id, str) else "",
+        not_after if isinstance(not_after, str) else None,
+        signature if isinstance(signature, str) else None,
+    )
 
 
 def _order(value: object) -> UpdateOrder | None:

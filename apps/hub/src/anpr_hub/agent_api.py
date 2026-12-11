@@ -19,7 +19,7 @@ from anpr_core.agent import (
     assess,
     clock_offset,
 )
-from anpr_core.commands import agent_poll_seconds, current, hand_off
+from anpr_core.commands import Command, agent_poll_seconds, current, hand_off
 from anpr_core.edge import EdgeDevice, parse_time
 from anpr_core.ports import (
     AgentRecordRepository,
@@ -63,8 +63,11 @@ class CommandOrder(BaseModel):
     """One command for the agent to run now, and to answer with its output."""
 
     id: str
-    kind: str  # action or run
+    device_id: str
+    kind: str  # action, run or shell
     text: str
+    not_after: str | None = None  # do not run it after this hub time
+    signature: str | None = None  # the hub's signature over the command, when it signs
 
 
 class AgentAck(BaseModel):
@@ -124,6 +127,7 @@ class AgentService:
                 clock_offset_s=round(offset, 1),
                 seen_ip=_caller_address(request),
                 console_seen_at=before.console_seen_at if before else None,
+                shell_until=before.shell_until if before else None,
                 report=report,
             )
         )
@@ -138,7 +142,7 @@ class AgentService:
                 FAST_POLL_SECONDS,
                 before.console_seen_at if before else None,
             ),
-            command=CommandOrder(id=order.id, kind=order.kind, text=order.text) if order else None,
+            command=_order_of(order) if order else None,
             update=self._order(device, now),
             gate=GateSeen(
                 software_version=device.software_version,
@@ -180,6 +184,17 @@ class AgentService:
             device_id=device_id, health=assess(device, record, self.clock()), record=record
         )
         return Response(200, detail.model_dump(mode="json"))
+
+
+def _order_of(command: Command) -> CommandOrder:
+    return CommandOrder(
+        id=command.id,
+        device_id=command.device_id,
+        kind=command.kind,
+        text=command.text,
+        not_after=command.not_after,
+        signature=command.signature,
+    )
 
 
 def _caller_address(request: Request) -> str | None:

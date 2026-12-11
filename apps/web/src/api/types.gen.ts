@@ -103,6 +103,7 @@ export interface ApiContract {
   ReleasePage: ReleasePage;
   ReleaseView: ReleaseView;
   ReviewBody: ReviewBody;
+  ShellBody: ShellBody;
   SoftwareCreate: SoftwareCreate;
   SoftwareView: SoftwareView;
   Stats: Stats;
@@ -152,6 +153,7 @@ export interface AgentRecord {
   received_at: string;
   report: AgentReport;
   seen_ip: string | null;
+  shell_until: string | null;
 }
 /**
  * One reading of the gate machine. Any reading may be missing; a missing one is never bad.
@@ -777,7 +779,7 @@ export interface Box {
  * via the `definition` "CommandBody".
  */
 export interface CommandBody {
-  kind: "action" | "run";
+  kind: "action" | "run" | "shell";
   text: string;
 }
 /**
@@ -786,6 +788,8 @@ export interface CommandBody {
  */
 export interface CommandPage {
   items: Command[];
+  shell_available: boolean;
+  shell_until: string | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -797,8 +801,10 @@ export interface Command {
   exit_code: number | null;
   finished_at: string | null;
   id: string;
-  kind: "action" | "run";
+  kind: "action" | "run" | "shell";
+  not_after: string | null;
   output: string;
+  signature: string | null;
   started_at: string | null;
   status: "queued" | "running" | "done" | "failed" | "expired" | "cancelled";
   text: string;
@@ -1525,6 +1531,14 @@ export interface ReviewBody {
 export interface AnnotationIn {
   box: Box;
   class_id: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ShellBody".
+ */
+export interface ShellBody {
+  confirm: string;
+  minutes?: number | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

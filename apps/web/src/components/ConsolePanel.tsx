@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Command } from "../api/types.gen";
+import type { Command, CommandPage, ShellBody } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -21,14 +21,14 @@ function message(error: unknown): string {
 export function ConsolePanel({ deviceId }: { deviceId: string }) {
   const api = useApi();
   const [values, setQuery] = useQueryState(DEFAULTS);
-  const [items, setItems] = useState<Command[] | null>(null);
+  const [page, setPage] = useState<CommandPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choice, setChoice] = useState("0");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setItems((await api.commands(deviceId)).items);
+      setPage(await api.commands(deviceId));
       setError(null);
     } catch (e) {
       setError(message(e));
@@ -41,6 +41,7 @@ export function ConsolePanel({ deviceId }: { deviceId: string }) {
     return () => clearInterval(timer);
   }, [load]);
 
+  const items = page?.items ?? null;
   const preset = PRESETS[Number(choice)];
   const waiting = (items ?? []).some(isOpen);
 
@@ -57,6 +58,30 @@ export function ConsolePanel({ deviceId }: { deviceId: string }) {
       setError(message(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const sendLine = async (text: string) => {
+    setBusy(true);
+    try {
+      const made = await api.queueCommand(deviceId, { kind: "shell", text });
+      setQuery({ open: made.id });
+      setError(null);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setShell = async (body: ShellBody) => {
+    try {
+      await api.armShell(deviceId, body);
+      setError(null);
+      await load();
+    } catch (e) {
+      setError(message(e));
     }
   };
 
@@ -97,6 +122,10 @@ export function ConsolePanel({ deviceId }: { deviceId: string }) {
         </Button>
         {waiting && <span className="text-sm text-muted-foreground">Wait for the current job to finish.</span>}
       </div>
+
+      {page?.shell_available && (
+        <FreeShell deviceId={deviceId} until={page.shell_until} busy={busy || waiting} onArm={setShell} onRun={sendLine} />
+      )}
 
       <div className="overflow-x-auto rounded-md border">
         <Table>
@@ -144,6 +173,54 @@ export function ConsolePanel({ deviceId }: { deviceId: string }) {
   );
 }
 
+/** The free shell is off until the owner types the gate's name. It then stays on for 30 minutes at
+ *  most, and the machine runs each line as its own user. A few risky lines are refused to stop
+ *  accidents, but that is not a lock. */
+function FreeShell({ deviceId, until, busy, onArm, onRun }: { deviceId: string; until: string | null; busy: boolean; onArm: (body: ShellBody) => Promise<void>; onRun: (text: string) => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [line, setLine] = useState("");
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <h4 className="text-sm font-semibold">Free shell</h4>
+      {until === null ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Off. Turning it on lets you run any line on this machine for 30 minutes, with the machine's own rights. Type the gate's name to turn it on.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input aria-label="Gate name to confirm" value={name} onChange={(e) => setName(e.target.value)} placeholder={deviceId} className="h-8 w-56 rounded-md border bg-background px-2 text-sm" />
+            <Button size="sm" variant="outline" disabled={name !== deviceId} onClick={() => void onArm({ confirm: name, minutes: 30 }).then(() => setName(""))}>
+              Turn on for 30 minutes
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm">
+            On until {clock(until)}. Reboots and image changes are refused here; use the jobs above.
+          </p>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (line.trim() === "") return;
+              void onRun(line).then(() => setLine(""));
+            }}
+          >
+            <input aria-label="Line to run" value={line} maxLength={500} onChange={(e) => setLine(e.target.value)} className="h-8 min-w-64 flex-1 rounded-md border bg-background px-2 font-mono text-sm" />
+            <Button size="sm" type="submit" disabled={busy}>
+              Run line
+            </Button>
+            <Button size="sm" type="button" variant="outline" onClick={() => void onArm({ confirm: deviceId, minutes: 0 })}>
+              Turn off
+            </Button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
+
 function OutputDialog({ deviceId, id, listed, onClose }: { deviceId: string; id: string; listed: Command[] | null; onClose: () => void }) {
   const api = useApi();
   const fromList = listed?.find((c) => c.id === id);
@@ -178,7 +255,7 @@ function OutputDialog({ deviceId, id, listed, onClose }: { deviceId: string; id:
             <p className="text-sm text-muted-foreground">
               {statusLabel(command.status)}
               {command.exit_code !== null && ` · exit code ${command.exit_code}`}
-              {command.kind === "run" && <> · <code>{command.text}</code></>}
+              {command.kind !== "action" && <> · <code>{command.text}</code></>}
             </p>
             {isOpen(command) && <p className="text-sm">The answer shows here as soon as the machine sends it.</p>}
             {command.output !== "" && <pre className="max-h-[60vh] overflow-auto rounded-md border bg-muted p-3 text-xs">{command.output}</pre>}

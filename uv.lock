@@ -134,6 +134,7 @@ source = { editable = "apps/hub" }
 dependencies = [
     { name = "anpr-core" },
     { name = "anpr-gcp" },
+    { name = "cryptography" },
     { name = "flask" },
     { name = "functions-framework" },
     { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -144,6 +145,7 @@ dependencies = [
 requires-dist = [
     { name = "anpr-core", editable = "packages/anpr-core" },
     { name = "anpr-gcp", editable = "packages/anpr-gcp" },
+    { name = "cryptography", specifier = ">=42" },
     { name = "flask", specifier = ">=3.0" },
     { name = "functions-framework", specifier = ">=3.5" },
     { name = "pillow", specifier = ">=10.3" },

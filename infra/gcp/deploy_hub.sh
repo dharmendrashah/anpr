@@ -27,6 +27,7 @@ uv build --package anpr-hub --wheel --out-dir "$SRC/wheels" >/dev/null
   echo "google-cloud-storage>=2.16"
   echo "google-cloud-firestore>=2.16"
   echo "pillow>=10.3"
+  echo "cryptography>=42"
 } > "$SRC/requirements.txt"
 
 cat > "$SRC/main.py" <<'PY'
@@ -42,13 +43,20 @@ if [ -d apps/web/dist ]; then cp -R apps/web/dist "$SRC/static"; fi
 mkdir -p "$SRC/static"
 python3 tools/build_agent.py "$SRC/static" >/dev/null
 
+# Commands are signed only once infra/gcp/setup_command_signing.sh has made the key and committed
+# this flag file. Until then the hub sends unsigned commands and the free shell stays off.
+SECRETS="ANPR_API_TOKEN=anpr-hub-api-token:latest"
+if [ -f infra/gcp/command-signing.enabled ]; then
+  SECRETS="${SECRETS},ANPR_COMMAND_SIGNING_KEY=anpr-command-signing-key:latest"
+fi
+
 gcloud functions deploy "$FUNCTION" \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime python311 \
   --source "$SRC" --entry-point handler --trigger-http ${FIRST_DEPLOY:+--allow-unauthenticated} \
   --service-account "$API_SA" \
   --memory 1Gi --cpu 1 --timeout 120s --max-instances 2 \
   --set-env-vars "ANPR_PROJECT=${PROJECT},ANPR_RELEASE=${RELEASE},ANPR_SERVICE_ACCOUNT=${API_SA}" \
-  --set-secrets "ANPR_API_TOKEN=anpr-hub-api-token:latest"
+  --set-secrets "$SECRETS"
 
 gcloud functions describe "$FUNCTION" --gen2 --project "$PROJECT" --region "$REGION" \
   --format="value(serviceConfig.uri)"

@@ -73,3 +73,25 @@ def test_missing_files_are_named(tmp_path: Path) -> None:
     (tmp_path / "config.json").write_text(json.dumps(CONFIG))
     with pytest.raises(ConfigError, match=r"edge\.env"):
         load_config(tmp_path)
+
+
+def test_the_gates_name_is_kept_for_checking_who_a_command_is_for(tmp_path: Path) -> None:
+    assert load_config(_install(tmp_path)).device_id == "gate-01"
+    assert load_config(_install(tmp_path, {**CONFIG, "device_id": None})).device_id == "None"
+    without = {k: v for k, v in CONFIG.items() if k != "device_id"}
+    assert load_config(_install(tmp_path, without)).device_id == ""
+
+
+def test_secret_values_are_collected_for_hiding_and_stay_out_of_the_text_form(
+    tmp_path: Path,
+) -> None:
+    env = "ANPR_EDGE_TOKEN=tok-123\nANPR_BACKEND_TOKEN=back-456\nHOME_DIR=/root\nX_PASS=ab\n"
+    config = load_config(_install(tmp_path, env=env))
+    assert set(config.secrets) == {"tok-123", "back-456", "s3cret"}  # "ab" is too short to hide
+    assert "back-456" not in repr(config)
+
+
+def test_a_camera_password_with_escapes_is_hidden_in_both_forms(tmp_path: Path) -> None:
+    cameras = [{"id": "a", "kind": "rtsp", "source": "rtsp://admin:p%40ss%21@10.0.0.2/x"}]
+    secrets = load_config(_install(tmp_path, {**CONFIG, "cameras": cameras})).secrets
+    assert {"p@ss!", "p%40ss%21"} <= set(secrets)
