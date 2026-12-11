@@ -150,3 +150,15 @@ def test_the_plate_finder_runs_once_for_a_kept_front() -> None:
     )
     assert pipeline.observe(frame()) is not None
     assert plates.calls == 1
+
+
+def test_the_edge_and_the_exam_scorer_keep_the_same_front() -> None:
+    from anpr_core.front_rules import accept_front
+
+    for vehicles in ([], [FAR_TRUCK], [NEAR_TRUCK], [FAR_TRUCK, NEAR_TRUCK]):
+        expected = accept_front(vehicles, threshold=0.0)
+        observation = _pipeline(vehicles, [ITS_PLATE]).observe(frame())
+        assert (observation is not None) == (expected is not None)
+        if observation is not None:
+            kept = [d for d in observation.detections if d.class_id == TRUCK_FRONT]
+            assert kept == [expected]

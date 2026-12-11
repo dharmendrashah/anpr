@@ -10,8 +10,7 @@ from typing import Protocol
 from anpr_core.front_rules import (
     PLATE,
     TRUCK_FRONT,
-    has_truck_front,
-    keep_nearest_vehicle,
+    accept_front,
     plates_on_trucks,
 )
 from anpr_core.labels import Annotation
@@ -70,9 +69,10 @@ class FramePipeline:
         after_vehicles = self._timer()
         trucks = sum(box.class_id == TRUCK_FRONT for box in vehicles)
         # the same rules the hub applies when it labels: the nearest vehicle only, its plate only
-        nearest = keep_nearest_vehicle(vehicles)
-        if not has_truck_front(nearest):
+        front = accept_front(vehicles, threshold=0.0)  # the detector applied its own floor
+        if front is None:
             return None  # no front kept: the plate finder, the reader and the backend never run
+        nearest = [front]
         plates = self._plates.detect_image(frame.image)
         after_plates = self._timer()
         kept = plates_on_trucks([*nearest, *plates], best_plate_only=True)

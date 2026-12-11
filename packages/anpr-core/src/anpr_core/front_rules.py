@@ -16,6 +16,12 @@ PLATE = HUB_CLASSES.id_of("plate")
 TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
 
 
+# What the gate asks of the front detector: its confidence floor and the image size it looks at.
+# The edge defaults and the exam scorer both read these, so they cannot drift apart.
+VEHICLE_CONF = 0.5
+VEHICLE_IMGSZ = 960
+
+
 # The vehicle we want fills 4% to 26% of the frame (median 16%, measured on 2,500 real frames).
 # Trucks far behind it cover 0.4% to 2%, even when the detector is 95% sure of them.
 MIN_FRONT_AREA = 0.03
@@ -51,6 +57,23 @@ def keep_nearest_vehicle(
     return [
         box for box in boxes if box.class_id != TRUCK_FRONT or (keep_nearest and box is nearest)
     ]
+
+
+def accept_front(
+    vehicles: Sequence[Annotation],
+    *,
+    threshold: float = VEHICLE_CONF,
+    min_area: float = MIN_FRONT_AREA,
+) -> Annotation | None:
+    """The one front a gate keeps from a frame, or None. The exam scorer and the edge share this.
+
+    A box counts when its score is at least `threshold`; then only the largest is kept, and only
+    when it fills at least `min_area` of the frame. The edge detector applies its confidence floor
+    itself, so the edge passes `threshold=0`.
+    """
+    confident = [box for box in vehicles if _confidence(box) >= threshold]
+    kept = keep_nearest_vehicle(confident, min_area=min_area)
+    return next((box for box in kept if box.class_id == TRUCK_FRONT), None)
 
 
 def plates_on_trucks(

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from anpr_core.edge import ID_PATTERN
+from anpr_core.front_rules import VEHICLE_CONF, VEHICLE_IMGSZ
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from anpr_edge import __version__
@@ -65,9 +66,9 @@ class EdgeConfig(BaseModel):
     models_dir: Path = Path("/var/lib/anpr-edge/models")  # where downloaded releases are kept
     verification: VerificationConfig | None = None  # absent: the backend is not asked
     device: str = "auto"  # "auto", "cpu" or a GPU number
-    vehicle_conf: float = Field(default=0.5, gt=0.0, le=1.0)
+    vehicle_conf: float = Field(default=VEHICLE_CONF, gt=0.0, le=1.0)
     plate_conf: float = Field(default=0.25, gt=0.0, le=1.0)
-    vehicle_imgsz: int = Field(default=960, gt=0)
+    vehicle_imgsz: int = Field(default=VEHICLE_IMGSZ, gt=0)
     plate_imgsz: int = Field(default=640, gt=0)
     read_confidence: float = Field(default=0.85, gt=0.0, le=1.0)
     gap_seconds: float = Field(default=2.0, gt=0.0)
