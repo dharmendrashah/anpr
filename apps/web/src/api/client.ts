@@ -66,6 +66,7 @@ export interface EventQuery {
   backend?: string;
   view?: string;
   sort?: string;
+  seed?: string;
   q?: string;
   hours?: number;
   from?: string;

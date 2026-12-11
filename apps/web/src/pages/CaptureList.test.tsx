@@ -80,7 +80,7 @@ describe("capture table", () => {
   });
 
   it("does not pass nonsense from a pasted link on to the hub", async () => {
-    const { api } = renderAt("/captures?view=everything&sort=random&decision=x&hours=7&page=-4");
+    const { api } = renderAt("/captures?view=everything&sort=shuffle&decision=x&hours=7&page=-4");
     await screen.findByText("56880");
     expect(lastQuery(api)).toMatchObject({ view: "needs-look", sort: "newest", hours: 168, offset: 0 });
     expect(lastQuery(api)).not.toHaveProperty("decision");
@@ -134,6 +134,12 @@ describe("capture table", () => {
     expect(tab).toHaveAttribute("aria-pressed", "true");
     expect(tab).toHaveTextContent("4");
     expect(edgeEvents).toHaveBeenCalledWith(expect.objectContaining({ view: "audit" }));
+  });
+
+  it("asks for the audit in a repeatable random order, so a sample can be worked through", async () => {
+    const { api } = renderAt("/captures");
+    await userEvent.click(await screen.findByRole("button", { name: /Audit/ }));
+    await waitFor(() => expect(lastQuery(api)).toMatchObject({ view: "audit", sort: "random", seed: "audit" }));
   });
 
   it("hides the read in the audit list until the truck is checked", async () => {

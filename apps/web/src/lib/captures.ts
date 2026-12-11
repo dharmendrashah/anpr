@@ -8,7 +8,7 @@ export const MIN_PLATE_PX = 100;
 export const VIEWS = ["needs-look", "all", "checked", "wrong", "audit"] as const;
 export const DECISIONS = ["", "read", "held", "no_plate", "not_read"] as const;
 export const BACKENDS = ["", "found", "not_found", "rejected", "error", "problem", "unasked", "skipped", "none"] as const;
-export const SORTS = ["newest", "oldest", "least-sure"] as const;
+export const SORTS = ["newest", "oldest", "least-sure", "random"] as const;
 export const WINDOWS = [
   { hours: "6", label: "Last 6 hours" },
   { hours: "24", label: "Last 24 hours" },
@@ -32,6 +32,7 @@ export const CAPTURE_DEFAULTS = {
   version: "", // a camera settings version, or "none" for captures from before versions
   release: "", // a model release, or "none"
   sort: "newest",
+  seed: "", // with the random order: the same seed gives the same order
   twins: "",
   page: "0",
   open: "", // the capture shown in the popup
@@ -57,6 +58,7 @@ export const SORT_LABEL: Record<(typeof SORTS)[number], string> = {
   newest: "Newest first",
   oldest: "Oldest first",
   "least-sure": "Least sure first",
+  random: "Random, repeatable",
 };
 
 export const BACKEND_LABEL: Record<string, string> = {
@@ -149,6 +151,7 @@ export function toEventQuery(values: ParsedCaptureQuery, fixedDevice?: string): 
     ...(values.version ? { version: values.version } : {}),
     ...(values.release ? { release: values.release } : {}),
     sort: values.sort,
+    ...(values.sort === "random" && values.seed ? { seed: values.seed } : {}),
     ...(values.twins === "hide" ? { dedupe: "1" as const } : {}),
   };
 }

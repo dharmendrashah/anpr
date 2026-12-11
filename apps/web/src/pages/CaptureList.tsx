@@ -183,7 +183,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <div role="group" aria-label="View" className="flex flex-wrap gap-2">
           {VIEWS.map((view) => (
-            <Button key={view} type="button" size="sm" variant={values.view === view ? "default" : "outline"} aria-pressed={values.view === view} onClick={() => setQuery({ view })}>
+            <Button key={view} type="button" size="sm" variant={values.view === view ? "default" : "outline"} aria-pressed={values.view === view} onClick={() => setQuery(view === "audit" ? { view, sort: "random", seed: "audit" } : { view })}>
               {VIEW_LABEL[view]}
               <span className="ml-1 tabular-nums opacity-70">{view === "needs-look" ? counts.needs_look : view === "all" ? counts.all : view === "checked" ? counts.checked : view === "audit" ? counts.audit : counts.wrong}</span>
             </Button>
