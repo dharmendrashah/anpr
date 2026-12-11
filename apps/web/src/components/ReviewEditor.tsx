@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
 import {
   canAccept,
   defaultPlate,
+  deviceRead,
   isDoubtful,
   isRearOnly,
   plateIsDecided,
+  plateOnlyFits,
   plateToShow,
   startingBoxes,
   toReviewBody,
@@ -98,6 +100,25 @@ export function ReviewEditor({
   const setPlate = (entry: PlateEntry) => update({ plate: entry });
   const plateDecided = plateIsDecided(plate);
   const shownPlate = plateToShow(boxes, selected);
+  const exam = image.exam;
+  const read = deviceRead(image);
+  const chipShows = read !== null && !plate.unreadable && plate.text !== read;
+  const [fullEditor, setFullEditor] = useState(false);
+  const plateOnly = !fullEditor && plateOnlyFits(queue, image, boxes);
+  const plateField = useRef<HTMLInputElement>(null);
+
+  const openFullEditor = () => {
+    reviewTimer.setLayout("full editor");
+    setFullEditor(true);
+  };
+  const useDeviceRead = () => {
+    if (read !== null) setPlate({ text: read, unreadable: false });
+  };
+
+  // A screen with a pointer starts on the plate field; a phone does not, or its keyboard would open.
+  useEffect(() => {
+    if (!exam && window.matchMedia("(pointer: fine)").matches) plateField.current?.focus();
+  }, [exam]);
 
   const finish = useCallback(
     async (unusable: boolean) => {
@@ -171,14 +192,18 @@ export function ReviewEditor({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return; // Cmd+U must not reject
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
       if (event.key === "Enter" && target?.tagName === "BUTTON") return; // the button acts, not Accept
-      if (event.key === "Enter") void finish(false);
-      else if (event.key === "Delete" || event.key === "Backspace") removeSelected();
-      else if (event.key === "s") skip();
+      if (event.key === "s") skip();
       else if (event.key === "b") goBack();
+      else if (exam) return; // an exam image is only looked at
+      else if (event.key === "Enter") void finish(false);
       else if (event.key === "u") void finish(true);
+      else if (event.key === "e" && plateOnly) openFullEditor();
+      else if (plateOnly) return;
+      else if (event.key === "Delete" || event.key === "Backspace") removeSelected();
       else if (/^[1-9]$/.test(event.key) && Number(event.key) <= HUB_CLASSES.length) setDrawClass(Number(event.key) - 1);
     };
     window.addEventListener("keydown", onKey);
@@ -213,9 +238,11 @@ export function ReviewEditor({
         </Alert>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className={plateOnly ? "mx-auto flex w-full max-w-2xl flex-col gap-4" : "grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
+        {!plateOnly && (
         <Card className="overflow-hidden py-0">
           <BoxEditor
+            readOnly={exam}
             imageUrl={image.url}
             boxes={boxes}
             selected={selected}
@@ -224,11 +251,12 @@ export function ReviewEditor({
             onSelect={setSelected}
             onError={onPictureError}
             onLoad={() => {
-              reviewTimer.imageLoaded(image.id, queue);
+              reviewTimer.imageLoaded(image.id, queue, "full editor");
               onPace();
             }}
           />
         </Card>
+        )}
 
         <div className="flex flex-col gap-4">
           <Card className="order-3">
@@ -247,6 +275,14 @@ export function ReviewEditor({
             </CardContent>
           </Card>
 
+            {exam && (
+              <Card className="order-1">
+                <CardContent className="pt-6 text-sm text-muted-foreground">
+                  Exam image: typed on the exam screens. It is only shown here.
+                </CardContent>
+              </Card>
+            )}
+            {!exam && (
             <Card className="order-1">
               <CardHeader>
                 <CardTitle className="text-base">Plate number</CardTitle>
@@ -259,6 +295,15 @@ export function ReviewEditor({
                     imageWidth={image.width}
                     imageHeight={image.height}
                     rect={shownPlate.rect}
+                    {...(plateOnly
+                      ? {
+                          onLoad: () => {
+                            reviewTimer.imageLoaded(image.id, queue, "plate-only");
+                            onPace();
+                          },
+                          onError: onPictureError,
+                        }
+                      : {})}
                   />
                 ) : (
                   <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
@@ -272,8 +317,14 @@ export function ReviewEditor({
                     value={plate.unreadable ? "" : plate.text}
                     disabled={plate.unreadable}
                     onChange={(e) => setPlate({ text: e.target.value.toUpperCase(), unreadable: false })}
+                    ref={plateField}
+                    data-leave-on-escape=""
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void finish(false);
+                      else if (e.key === "Tab" && !e.shiftKey && plate.text === "" && chipShows) {
+                        e.preventDefault(); // focus stays in the field
+                        useDeviceRead();
+                      }
                     }}
                     placeholder="for example 1871 or 283KH"
                     inputMode="text"
@@ -283,19 +334,20 @@ export function ReviewEditor({
                     className="h-12 font-mono text-xl tracking-widest"
                     aria-invalid={!plate.unreadable && plate.text !== "" && !plateDecided}
                   />
-                  {image.suggested_plate && !plate.unreadable && plate.text !== image.suggested_plate && (
-                    <button
-                      type="button"
-                      className="text-xs text-muted-foreground underline"
-                      onClick={() => setPlate({ text: image.suggested_plate ?? "", unreadable: false })}
-                    >
-                      Use the device's read: {image.suggested_plate}
-                    </button>
-                  )}
-                  {image.suggested_plate && !image.plate_text && plate.text === image.suggested_plate && (
-                    <p className="text-xs text-muted-foreground">
-                      Prefilled from the device's read. Check it against the picture: the letters are often wrong.
-                    </p>
+                  {chipShows && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        className="rounded-md border border-dashed px-3 py-1.5 font-mono text-xl tracking-widest hover:bg-muted"
+                        aria-label={`Use the device's read ${read}`}
+                        onClick={useDeviceRead}
+                      >
+                        {read}
+                      </button>
+                      <span className="text-xs text-muted-foreground">
+                        Device read: check the picture, the letters are often wrong. Tab fills it in.
+                      </span>
+                    </div>
                   )}
                 </div>
                 <label className="flex items-start gap-2 text-sm">
@@ -322,7 +374,15 @@ export function ReviewEditor({
                 )}
               </CardContent>
             </Card>
+            )}
 
+            {plateOnly && (
+              <Button type="button" variant="outline" className="order-2" onClick={openFullEditor}>
+                Edit boxes <span className="hidden lg:inline">(e)</span>
+              </Button>
+            )}
+
+            {!plateOnly && !exam && (
             <Card className="order-2">
               <CardHeader>
                 <CardTitle className="text-base">Boxes</CardTitle>
@@ -421,14 +481,17 @@ export function ReviewEditor({
                 )}
               </CardContent>
             </Card>
+            )}
         </div>
       </div>
 
         <div className="sticky bottom-0 z-20 -mx-1 border-t bg-background/95 p-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
+            {!exam && (
             <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
+            )}
             {canGoBack && (
               <Button type="button" size="lg" variant="outline" className="h-12 flex-none px-4 text-base lg:h-10" disabled={busy} onClick={() => void goBack()}>
                 <Undo /> Back <span className="hidden lg:inline">(b)</span>
@@ -437,9 +500,11 @@ export function ReviewEditor({
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" onClick={skip}>
               <SkipForward /> Skip <span className="hidden lg:inline">(s)</span>
             </Button>
+            {!exam && (
             <Button type="button" size="lg" variant="outline" className="h-12 flex-1 text-base lg:h-10 lg:flex-none" disabled={busy} onClick={() => void finish(true)}>
               <Ban /> Reject <span className="hidden lg:inline">(u)</span>
             </Button>
+            )}
           </div>
         </div>
     </div>

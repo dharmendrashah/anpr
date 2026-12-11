@@ -168,9 +168,27 @@ export function toImageFilters(
 export const hidesPlate = (image: ImageView, queue: string): boolean =>
   image.exam || image.audit_pending || queue === "audit";
 
-/** The plate field starts from what a person saved, else what the device read. */
+/** The plate field starts from what a person saved, never from the device. Blind images start empty. */
 export function defaultPlate(image: ImageView): PlateEntry {
-  return { text: image.plate_text ?? image.suggested_plate ?? "", unreadable: image.plate_unreadable };
+  if (image.exam || image.audit_pending) return { text: "", unreadable: false };
+  return { text: image.plate_text ?? "", unreadable: image.plate_unreadable };
+}
+
+/** What the device read, shown as a chip to check against the picture. Blind images show none. */
+export function deviceRead(image: ImageView): string | null {
+  if (image.exam || image.audit_pending) return null;
+  return image.suggested_plate ?? image.backend_digits ?? null;
+}
+
+/** Can the plate-only layout be used? One front and a plate box to enlarge. Else the full editor. */
+export function plateOnlyFits(queue: string, image: ImageView, boxes: readonly EditableBox[]): boolean {
+  return (
+    queue === "needs_plate" &&
+    !image.exam &&
+    !image.audit_pending &&
+    truckFrontCount(boxes) === 1 &&
+    plateToShow(boxes, null) !== null
+  );
 }
 
 /** Has the person changed anything on this image that is not saved yet? */

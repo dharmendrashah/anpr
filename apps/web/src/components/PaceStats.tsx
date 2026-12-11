@@ -25,6 +25,7 @@ export function PaceStats({ stats, onReset }: Props) {
       ) : (
         <span>too few images yet</span>
       )}
+      {stats.fullEditor > 0 && <span>{stats.fullEditor} typed in the full editor</span>}
       {stats.idle > 0 && <span>{stats.idle} left open too long, not counted</span>}
       {stats.count > 0 && (
         <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onReset}>

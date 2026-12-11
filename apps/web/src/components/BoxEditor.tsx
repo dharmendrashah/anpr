@@ -39,9 +39,11 @@ interface Props {
   onLoad?: () => void;
   /** The picture would not load, for example because its signed link ran out. */
   onError?: () => void;
+  /** Show the boxes only: no drawing, moving or selecting. */
+  readOnly?: boolean;
 }
 
-export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSelect, onLoad, onError }: Props) {
+export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSelect, onLoad, onError, readOnly = false }: Props) {
   const surface = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -58,6 +60,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
     onChange(boxes.map((box, i) => (i === index ? { ...box, rect, origin: "human", confidence: null } : box)));
 
   const onDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (readOnly) return;
     const p = point(event);
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const picked = selected === null ? null : boxes[selected];
@@ -124,7 +127,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
       <svg
         ref={surface}
         data-testid="box-surface"
-        className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
+        className={`absolute inset-0 h-full w-full touch-none ${readOnly ? "" : "cursor-crosshair"}`}
         viewBox="0 0 1 1"
         preserveAspectRatio="none"
         onPointerDown={onDown}

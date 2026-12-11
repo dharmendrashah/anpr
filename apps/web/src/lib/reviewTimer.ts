@@ -12,8 +12,8 @@ const KEEP = 200; // newest samples kept per queue
 export const IDLE_MS = 120_000; // an image left open longer than this is not a typing sample
 export const MIN_SAMPLES = 5;
 
-/** Which screen the person typed on. The plate-only layout arrives with a later step. */
-export type Layout = "full editor";
+/** Which screen the person typed on. */
+export type Layout = "full editor" | "plate-only";
 
 export interface Sample {
   typing: number;
@@ -40,6 +40,8 @@ export interface QueueStats {
   latency: Summary | null;
   idle: number;
   count: number;
+  /** Samples typed in the full editor, since they take longer than the plate-only ones. */
+  fullEditor: number;
 }
 
 /** What `stop` returns: the time to count if the save works out. */
@@ -65,7 +67,7 @@ function isSample(value: unknown): value is Sample {
     "typing" in value &&
     isNumber(value.typing) &&
     "layout" in value &&
-    value.layout === "full editor" &&
+    (value.layout === "full editor" || value.layout === "plate-only") &&
     "width" in value &&
     (value.width === null || isNumber(value.width))
   );
@@ -113,6 +115,7 @@ const emptyRecord = (): QueueRecord => ({ samples: [], latency: [], idle: 0 });
 export class ReviewTimer {
   private loadedId: string | null = null;
   private loadedAt = 0;
+  private layout: Layout = "full editor";
   private savedAt: number | null = null;
   private readonly counted = new Set<string>();
 
@@ -122,15 +125,21 @@ export class ReviewTimer {
   ) {}
 
   /** The picture of image `id` can be read: typing starts, and a pending save's latency ends. */
-  imageLoaded(id: string, queue: string): void {
+  imageLoaded(id: string, queue: string, layout: Layout = "full editor"): void {
     if (this.loadedId === id) return;
     const now = this.clock();
     this.loadedId = id;
+    this.layout = layout;
     this.loadedAt = now;
     if (this.savedAt === null) return;
     const wait = now - this.savedAt;
     this.savedAt = null;
     this.update(queue, (record) => ({ ...record, latency: [...record.latency, wait].slice(-KEEP) }));
+  }
+
+  /** The person opened the full editor on the running image: the start time stays, the tag changes. */
+  setLayout(layout: Layout): void {
+    this.layout = layout;
   }
 
   /** The image was skipped or stepped back to: nothing is counted and no time carries over. */
@@ -143,7 +152,7 @@ export class ReviewTimer {
   stop(id: string): Ticket | null {
     if (this.loadedId !== id) return null;
     const now = this.clock();
-    return { id, at: now, typing: now - this.loadedAt, layout: "full editor" };
+    return { id, at: now, typing: now - this.loadedAt, layout: this.layout };
   }
 
   /**
@@ -173,6 +182,7 @@ export class ReviewTimer {
       latency: summarise(record.latency),
       idle: record.idle,
       count: record.samples.length,
+      fullEditor: record.samples.filter((sample) => sample.layout === "full editor").length,
     };
   }
 

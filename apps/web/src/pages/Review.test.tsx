@@ -3,42 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ImageView } from "../api/types.gen";
+import { reviewImage as image } from "../reviewFixtures";
 import { ApiContext } from "../ApiContext";
 import { renderAt } from "../test-utils";
 import { clearCaches } from "../lib/cache";
-
-const image = (id: string, over: Partial<ImageView> = {}): ImageView => ({
-  id,
-  uri: `gs://b/${id}.jpg`,
-  background: false,
-  backend_digits: null,
-  event_id: null,
-  captured_at: null,
-  near_enough: null,
-  not_front_kind: null,
-  front_area: null,
-  settings_version: null,
-  exam: false,
-  backend_plate: null,
-  url: `https://x/${id}.jpg`,
-  width: 100,
-  height: 50,
-  device: "wb1",
-  group: id,
-  status: "proposed",
-  proposals: [
-    { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.6, h: 0.7 }, confidence: 0.9, origin: "ai" },
-    { class_id: 0, box: { cx: 0.5, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.6, origin: "ai" },
-  ],
-  annotations: [],
-  audit_pending: false,
-  golden: false,
-  reviewed_at: null,
-  plate_text: null,
-  plate_unreadable: false,
-  suggested_plate: "1871",
-  ...over,
-});
 
 function fakeApi(items: ImageView[]): Api {
   return {
@@ -247,12 +215,13 @@ describe("Review", () => {
     expect(screen.queryByRole("button", { name: /Send back to review/ })).not.toBeInTheDocument();
   });
 
-  it("prefills the plate number from the device's read and shows the plate enlarged", async () => {
-    show(fakeApi([image("a", { suggested_plate: "1568MH" })]));
+  it("starts the plate empty, shows the device's read as a chip and the plate enlarged", async () => {
+    show(fakeApi([image("a", { plate_text: null, suggested_plate: "1568MH" })]));
     await screen.findByAltText("vehicle frame");
-    expect(screen.getByLabelText("Plate number")).toHaveValue("1568MH");
+    expect(screen.getByLabelText("Plate number")).toHaveValue("");
     expect(screen.getByTestId("plate-zoom")).toBeInTheDocument();
-    expect(screen.getByText(/Prefilled from the device's read/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /device's read 1568MH/ }));
+    expect(screen.getByLabelText("Plate number")).toHaveValue("1568MH");
   });
 
   it("saves the number the person typed, tidied", async () => {
@@ -268,7 +237,7 @@ describe("Review", () => {
   });
 
   it("will not accept without a plate number, until it is typed or ticked unreadable", async () => {
-    const api = fakeApi([image("a", { suggested_plate: null })]);
+    const api = fakeApi([image("a", { plate_text: null })]);
     show(api);
     const field = await screen.findByLabelText("Plate number");
     const accept = screen.getByRole("button", { name: /Accept/ });
@@ -397,9 +366,7 @@ describe("Review", () => {
       load();
       await userEvent.click(screen.getByRole("button", { name: /Skip/ }));
       await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/r3.jpg"));
-      load();
-      await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
-      await waitFor(() => expect(screen.getByAltText("vehicle frame")).toHaveAttribute("src", "https://x/r4.jpg"));
+      expect(screen.queryByRole("button", { name: /Accept/ })).not.toBeInTheDocument(); // an exam image is only looked at
       expect(screen.getByTestId("pace")).toHaveTextContent("0 saved");
     });
 

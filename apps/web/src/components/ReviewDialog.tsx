@@ -70,7 +70,9 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
 
   // No button holds the focus after a move, so Enter accepts the image instead of pressing it.
   useEffect(() => {
-    content.current?.focus();
+    const active = document.activeElement;
+    // the editor puts the cursor in its plate field; leave it there
+    if (!(active instanceof HTMLInputElement && content.current?.contains(active))) content.current?.focus();
     setNote(null);
   }, [openId]);
 
@@ -209,6 +211,14 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           content.current?.focus();
+        }}
+        onEscapeKeyDown={(event) => {
+          // Esc in the plate field leaves the field; the next Esc closes the popup
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.dataset.leaveOnEscape !== undefined) {
+            event.preventDefault();
+            content.current?.focus();
+          }
         }}
         className="max-h-[92vh] overflow-y-auto sm:max-w-6xl"
         aria-describedby={undefined}

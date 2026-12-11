@@ -109,6 +109,8 @@ describe("Review popup", () => {
     const field = await screen.findByLabelText("Plate number");
     await userEvent.clear(field);
     await userEvent.type(field, "55");
+    await userEvent.keyboard("{Escape}"); // the first Esc only leaves the plate field
+    expect(ask).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(ask).toHaveBeenCalled();
     expect(screen.getByTestId("where")).toHaveTextContent("open=a");
@@ -235,7 +237,9 @@ describe("Review popup", () => {
   it("an audit image does not move on after a save: it says Saved and focuses Next", async () => {
     const api = reviewApi([reviewImage("a", { audit_pending: true, status: "auto_accepted", annotations: reviewImage("a").proposals }), reviewImage("b")]);
     renderAt("/review?queue=audit&open=a", api);
-    await screen.findByAltText("vehicle frame");
+    const field = await screen.findByLabelText("Plate number");
+    expect(field).toHaveValue(""); // an audit image is typed blind
+    await userEvent.type(field, "1871");
     await accept();
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     const next = screen.getByRole("button", { name: /Next image/ });

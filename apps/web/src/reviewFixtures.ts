@@ -29,9 +29,9 @@ export const reviewImage = (id: string, over: Partial<ImageView> = {}): ImageVie
   audit_pending: false,
   golden: false,
   reviewed_at: null,
-  plate_text: null,
+  plate_text: "1871",
   plate_unreadable: false,
-  suggested_plate: "1871",
+  suggested_plate: null,
   ...over,
 });
 
