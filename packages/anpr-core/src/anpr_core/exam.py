@@ -38,6 +38,15 @@ class ExamKeys:
         return digits is not None and digits in self.digits
 
 
+NEGATIVE_POOL_FLOOR = 75  # fewer "not a front" pictures than this and the retrain is skipped
+
+
+def negative_pool(records: Sequence[ImageRecord]) -> int:
+    """How many "not a front" pictures a front finder could train on: none touch the exam."""
+    keys = ExamKeys(records)
+    return sum(r.background and not keys.touches(r) for r in records)
+
+
 def leaks_exam(records: Sequence[ImageRecord], used_ids: Iterable[str]) -> list[str]:
     """The ids among `used_ids` that touch the exam. A training or validation set must have none."""
     keys = ExamKeys(records)

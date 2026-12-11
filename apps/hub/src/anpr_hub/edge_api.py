@@ -38,6 +38,7 @@ from anpr_core.edge import (
     parse_time,
 )
 from anpr_core.errors import TooManyEvents
+from anpr_core.exam import NEGATIVE_POOL_FLOOR, negative_pool
 from anpr_core.image_trace import trace_event
 from anpr_core.jobs import JobKind
 from anpr_core.jpeg import jpeg_size
@@ -251,6 +252,9 @@ class BulkReviewResult(BaseModel):
 class TrainingTally(BaseModel):
     added_today: int  # captures checked today
     waiting: int  # checked since the last training run started
+    front_negatives: int = 0  # "not a front" pictures the front finder could train on
+    front_negatives_needed: int = NEGATIVE_POOL_FLOOR
+    exam_images: int = 0  # pictures set aside for the exam
 
 
 class EventPage(BaseModel):
@@ -889,9 +893,12 @@ class EdgeService:
             default="",
         )
         today = self.clock()[:10]
+        everything = self.records.list() if self.records else []
         tally = TrainingTally(
             added_today=sum(c[:10] == today for c in checks),
             waiting=sum(c > last_run for c in checks),
+            front_negatives=negative_pool(everything),
+            exam_images=sum(r.exam for r in everything),
         )
         return Response(200, tally.model_dump(mode="json"))
 

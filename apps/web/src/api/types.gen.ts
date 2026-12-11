@@ -1240,6 +1240,9 @@ export interface TrainOcrParams {
  */
 export interface TrainingTally {
   added_today: number;
+  exam_images: number;
+  front_negatives: number;
+  front_negatives_needed: number;
   waiting: number;
 }
 /**

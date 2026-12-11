@@ -1,5 +1,5 @@
 from anpr_core.boxes import Box
-from anpr_core.exam import ExamKeys, leaks_exam
+from anpr_core.exam import ExamKeys, leaks_exam, negative_pool
 from anpr_core.labels import Annotation
 from anpr_core.ocr import assign_ocr_splits
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -136,3 +136,15 @@ def test_the_golden_sample_never_takes_an_exam_image() -> None:
     records = [_rec(f"g{k}") for k in range(10)]
     records[0] = records[0].model_copy(update={"exam": True})
     assert "g0" not in choose_golden(records, 10)
+
+
+def test_the_negative_pool_counts_not_fronts_that_do_not_touch_the_exam() -> None:
+    records = [
+        _rec("exam_rear", exam=True, background=True, group="t1"),
+        _rec("same_truck_rear", background=True, group="t1"),
+        _rec("rear_a", background=True),
+        _rec("rear_b", background=True),
+        _rec("a_front", near=True),
+    ]
+    assert negative_pool(records) == 2
+    assert negative_pool([]) == 0

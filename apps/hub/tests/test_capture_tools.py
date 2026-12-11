@@ -208,7 +208,10 @@ def test_only_the_dashboard_may_check_in_bulk(world: World) -> None:
 
 
 def _tally(world: World) -> Any:
-    return call(world, "GET", "/api/edge/training-tally").body
+    body = dict(call(world, "GET", "/api/edge/training-tally").body)
+    for pool in ("front_negatives", "front_negatives_needed", "exam_images"):
+        body.pop(pool)  # the pool counts are tested below
+    return body
 
 
 def test_the_tally_counts_checks_added_today_and_those_waiting_for_the_next_run(
@@ -296,3 +299,15 @@ def test_a_kind_with_the_right_action_is_refused(world: World) -> None:
     _send(world, token, "a")
     body = {"ids": ["a"], "action": "right", "not_front_kind": "rear"}
     assert call(world, "POST", "/api/edge/review-bulk", body).status == 422
+
+
+def test_the_tally_says_how_many_not_front_pictures_are_ready_and_how_many_are_needed(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    for n in range(3):
+        _send(world, token, f"r{n}", at=f"2026-12-04T19:5{n}:00Z", digits=None, detections=[])
+    _bulk(world, ["r0", "r1", "r2"], "not_front")
+    body = call(world, "GET", "/api/edge/training-tally").body
+    assert (body["front_negatives"], body["front_negatives_needed"]) == (3, 75)
+    assert body["exam_images"] == 0

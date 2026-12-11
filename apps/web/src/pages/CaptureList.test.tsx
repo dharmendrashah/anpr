@@ -250,6 +250,8 @@ describe("checking many at once", () => {
     const tally = await screen.findByTestId("training-tally");
     expect(tally).toHaveTextContent("Checked today: 4");
     expect(tally).toHaveTextContent("Waiting for the next training run: 9");
+    expect(tally).toHaveTextContent("Not-front pictures ready for the front finder: 40 of 75");
+    expect(tally).toHaveTextContent("Set aside for the exam: 25");
   });
 });
 

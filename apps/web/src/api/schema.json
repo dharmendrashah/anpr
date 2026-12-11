@@ -3861,12 +3861,27 @@
         "added_today": {
           "type": "integer"
         },
+        "exam_images": {
+          "default": 0,
+          "type": "integer"
+        },
+        "front_negatives": {
+          "default": 0,
+          "type": "integer"
+        },
+        "front_negatives_needed": {
+          "default": 75,
+          "type": "integer"
+        },
         "waiting": {
           "type": "integer"
         }
       },
       "required": [
         "added_today",
+        "exam_images",
+        "front_negatives",
+        "front_negatives_needed",
         "waiting"
       ],
       "type": "object"
