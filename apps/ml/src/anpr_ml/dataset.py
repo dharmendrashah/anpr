@@ -35,6 +35,16 @@ class DatasetManifest(BaseModel):
     image_ids: dict[str, list[str]]
     negative_copies: int = 0  # extra training copies of not-front pictures
 
+    @property
+    def training_size(self) -> int:
+        """How many pictures one training epoch sees: the train split plus the negative copies."""
+        return self.counts["train"] + self.negative_copies
+
+    @property
+    def negative_share(self) -> float:
+        """The share of one epoch that is repeated not-front copies (the plan aims at 10 to 15%)."""
+        return self.negative_copies / self.training_size if self.training_size else 0.0
+
 
 def export_dataset(
     records: Sequence[ImageRecord],

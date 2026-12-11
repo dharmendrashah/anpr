@@ -2,17 +2,23 @@
 
 An image is part of the exam when `ImageRecord.exam` is set. Anything that would let a model see
 the same truck is held back too: the other images of its group (one truck on one day) and the
-other images of a plate number that was typed or backend-confirmed for an exam image.
+other images of a plate number that was typed or backend-confirmed for an exam image, and any
+image taken at the same gate within ten minutes of an exam image (the same truck, seen again).
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from datetime import datetime, timedelta, timezone
 
+from anpr_core.edge import parse_time
+from anpr_core.oman import OMAN
 from anpr_core.records import ImageRecord
 
 _LEADING_DIGITS = re.compile(r"[0-9]+")
+SAME_TRUCK_WINDOW = timedelta(minutes=10)
+_EDGE_FOLDER = "/images/edge/"  # the edge names its pictures in UTC; device imports use local time
 
 
 def _digits(record: ImageRecord) -> str | None:
@@ -22,20 +28,52 @@ def _digits(record: ImageRecord) -> str | None:
     return match.group(0) if match else record.backend_digits
 
 
+def _gate(record: ImageRecord) -> str:
+    """The gate label, the same for an edge picture (`gate-wb1-left`) and an import (`wb1-left`)."""
+    return record.device.removeprefix("gate-")
+
+
+def taken_at(record: ImageRecord) -> datetime | None:
+    """When the picture was taken: the stored capture time, else the time in its file name."""
+    if record.captured_at:
+        return parse_time(record.captured_at)
+    tokens = record.uri.rsplit("/", 1)[-1].rsplit(".", 1)[0].split("_")
+    if len(tokens) < 3 or not (tokens[0].isdigit() and tokens[1].isdigit()):
+        return None
+    try:
+        naive = datetime.strptime(f"{tokens[0]}{tokens[1]}", "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+    return naive.replace(tzinfo=timezone.utc if _EDGE_FOLDER in record.uri else OMAN)
+
+
 class ExamKeys:
-    """The groups and plate digits of the exam images, built once for a list of records."""
+    """The groups, plate digits and capture times of the exam images, built once for a list."""
 
     def __init__(self, records: Iterable[ImageRecord]) -> None:
         exam = [r for r in records if r.exam]
         self.groups = frozenset(r.group for r in exam)
         self.digits = frozenset(d for d in map(_digits, exam) if d)
+        self.times: dict[str, list[datetime]] = {}
+        for r in exam:
+            when = taken_at(r)
+            if when is not None:
+                self.times.setdefault(_gate(r), []).append(when)
+
+    def _near_in_time(self, record: ImageRecord) -> bool:
+        when = taken_at(record)
+        if when is None:
+            return False
+        return any(abs(when - t) <= SAME_TRUCK_WINDOW for t in self.times.get(_gate(record), ()))
 
     def touches(self, record: ImageRecord) -> bool:
         """True when this record is in the exam or could show a model an exam truck or plate."""
         if record.exam or record.group in self.groups:
             return True
         digits = _digits(record)
-        return digits is not None and digits in self.digits
+        if digits is not None and digits in self.digits:
+            return True
+        return self._near_in_time(record)
 
 
 NEGATIVE_POOL_FLOOR = 75  # fewer "not a front" pictures than this and the retrain is skipped

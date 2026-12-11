@@ -236,3 +236,16 @@ def test_no_copies_are_made_by_default_or_for_the_plate_finder(tmp_path: Path) -
     assert (plain.negative_copies, plate.negative_copies) == (0, 0)
     assert not list((tmp_path / "a").rglob("*__r*"))
     assert not list((tmp_path / "b").rglob("*__r*"))
+
+
+def test_the_manifest_reports_the_epoch_size_and_the_share_that_is_repeated_negatives(
+    tmp_path: Path,
+) -> None:
+    records, store = _with_rears()
+    manifest = export_dataset(
+        records, store, tmp_path / "ds", TRUCK_FRONT, golden_ids=[], negative_repeat=2
+    )
+    assert manifest.training_size == manifest.counts["train"] + manifest.negative_copies
+    assert manifest.negative_share == manifest.negative_copies / manifest.training_size > 0
+    empty = export_dataset(records, store, tmp_path / "e", TRUCK_FRONT, golden_ids=[])
+    assert empty.negative_share == 0

@@ -126,6 +126,10 @@ def test_a_training_job_passes_its_seed_on_and_reports_the_negative_copies(
     assert finished.status is JobStatus.SUCCEEDED
     assert FakeModel.train_options["seed"] == 7
     assert (finished.result["seed"], finished.result["negative_copies"]) == (7, 0)
+    assert finished.result["negative_share"] == 0
+    counts = finished.result["counts"]
+    assert isinstance(counts, dict)
+    assert finished.result["training_size"] == counts["train"]
 
 
 def test_training_with_a_golden_set_measures_both_models_and_previews_the_gate(

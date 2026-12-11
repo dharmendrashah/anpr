@@ -235,6 +235,12 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         )
         services.jobs.save(job.model_copy(update={"progress": progress}))
 
+    logger.info(
+        "training on %d pictures per epoch, %d of them repeated not-front copies (%.0f%%)",
+        manifest.training_size,
+        manifest.negative_copies,
+        100 * manifest.negative_share,
+    )
     best = train_model(
         services.load_model(base_weights),
         dataset_dir / "data.yaml",
@@ -281,6 +287,8 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         "golden_version": manifest.golden_version,
         "counts": dict(manifest.counts),
         "negative_copies": manifest.negative_copies,
+        "training_size": manifest.training_size,
+        "negative_share": round(manifest.negative_share, 3),
         "seed": params.seed,
         "map50_95": candidate_metrics.map50_95 if candidate_metrics else None,
         "gate": gate,

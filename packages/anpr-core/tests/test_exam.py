@@ -148,3 +148,40 @@ def test_the_negative_pool_counts_not_fronts_that_do_not_touch_the_exam() -> Non
     ]
     assert negative_pool(records) == 2
     assert negative_pool([]) == 0
+
+
+def _at(
+    name: str, uri: str, device: str, captured_at: str | None = None, *, exam: bool = False
+) -> ImageRecord:
+    record = _rec(name, exam=exam)
+    return record.model_copy(update={"uri": uri, "device": device, "captured_at": captured_at})
+
+
+_EXAM_URI = "gs://b/images/sohar/wb1-left/2026-12-01/20261201_120000_000000_1871_vehicle.jpg"
+
+
+def test_a_picture_from_the_same_gate_within_ten_minutes_of_the_exam_is_kept_away() -> None:
+    exam = _at("exam", _EXAM_URI, "wb1-left", exam=True)
+    near = _at("near", _EXAM_URI.replace("120000", "120900"), "wb1-left")
+    far = _at("far", _EXAM_URI.replace("120000", "121100"), "wb1-left")
+    other_gate = _at("other", _EXAM_URI.replace("wb1-left", "wb2-left"), "wb2-left")
+    keys = ExamKeys([exam, near, far, other_gate])
+    assert [keys.touches(r) for r in (near, far, other_gate)] == [True, False, False]
+
+
+def test_device_import_names_are_local_and_edge_names_are_utc() -> None:
+    exam = _at("exam", _EXAM_URI, "wb1-left", exam=True)  # 12:00 local is 08:00 UTC
+    edge_uri = "gs://b/images/edge/gate-wb1-left/2026-12-01/20261201_080300_000000_x_vehicle.jpg"
+    edge_same_time = _at("e1", edge_uri, "gate-wb1-left")
+    edge_wrong_zone = _at("e2", edge_uri.replace("080300", "120300"), "gate-wb1-left")
+    keys = ExamKeys([exam, edge_same_time, edge_wrong_zone])
+    assert (keys.touches(edge_same_time), keys.touches(edge_wrong_zone)) == (True, False)
+
+
+def test_a_stored_capture_time_wins_over_the_file_name_and_a_bad_name_is_not_a_leak() -> None:
+    exam = _at("exam", _EXAM_URI, "wb1-left", "2026-12-01T08:00:00Z", exam=True)
+    stored = _at("s", "gs://b/x/odd.jpg", "wb1-left", "2026-12-01T08:05:00Z")
+    nameless = _at("n", "gs://b/x/odd.jpg", "wb1-left")
+    impossible = _at("i", "gs://b/x/20269999_999999_0_1_v.jpg", "wb1-left")
+    keys = ExamKeys([exam, stored, nameless, impossible])
+    assert [keys.touches(r) for r in (stored, nameless, impossible)] == [True, False, False]
