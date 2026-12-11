@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from anpr_core.registry import champion_of
-    from anpr_core.tasks import HUB_CLASSES, TRUCK_FRONT
+    from anpr_core.tasks import TRUCK_FRONT
     from anpr_gcp.clients import create_object_store, create_repositories
     from anpr_ml.engine import UltralyticsDetector, load_yolo
     from anpr_ml.front_scorer import (
@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     everything = records.list()
     uri = f"gs://{config.bucket}/exam/front-{args.exam}.json"
     ids, created = load_or_freeze_exam(everything, store, uri)
-    class_ids = {0: HUB_CLASSES.id_of(TRUCK_FRONT.class_name)}
+    class_ids = TRUCK_FRONT.model_classes
 
     with tempfile.TemporaryDirectory() as tmp:
 

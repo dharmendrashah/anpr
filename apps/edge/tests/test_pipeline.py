@@ -1,5 +1,5 @@
 import pytest
-from anpr_core.front_rules import PLATE, TRUCK_FRONT
+from anpr_core.front_rules import PLATE, REAR_SIDE, TRUCK_FRONT
 from anpr_core.labels import Annotation
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.types import Frame, PlateRead, StageTimes
@@ -51,6 +51,21 @@ def test_only_the_vehicle_nearest_the_camera_counts() -> None:
     assert observation is not None
     assert [d for d in observation.detections if d.class_id == TRUCK_FRONT] == [NEAR_TRUCK]
     assert observation.other_vehicles == 1
+
+
+def test_the_back_of_a_vehicle_vetoes_the_pass_and_nothing_else_runs() -> None:
+    rear = box(REAR_SIDE, 0.55, 0.46, 0.5, 0.5, 0.6)  # lies on the box the "front" finder drew
+    plates, reader = FakeDetector(ITS_PLATE), FakeReader(PlateRead("1871", 0.93))
+    pipeline = FramePipeline(FakeDetector(NEAR_TRUCK, rear), plates, reader, timer=FakeTimer())
+    assert pipeline.observe(frame()) is None
+    assert (plates.calls, reader.calls) == (0, 0)
+
+
+def test_the_back_of_another_vehicle_does_not_veto_the_front_at_the_gate() -> None:
+    other = box(REAR_SIDE, 0.12, 0.2, 0.1, 0.15, 0.9)
+    observation = _pipeline([NEAR_TRUCK, other], [ITS_PLATE]).observe(frame())
+    assert observation is not None
+    assert observation.read == PlateRead("1871", 0.93)
 
 
 def test_a_vehicle_too_far_away_is_not_a_vehicle_at_the_gate() -> None:

@@ -27,6 +27,16 @@ export function hasOneTruckFront(boxes: readonly EditableBox[]): boolean {
   return truckFrontCount(boxes) === 1;
 }
 
+/** A rear or side marked and no front: a vehicle the gate must ignore. It has no plate to type. */
+export function isRearOnly(boxes: readonly EditableBox[]): boolean {
+  return boxes.some((box) => box.classId === REAR_SIDE) && truckFrontCount(boxes) === 0;
+}
+
+/** True when this decision can be saved as accepted: one front and a plate answer, or a rear only. */
+export function canAccept(boxes: readonly EditableBox[], plate: PlateEntry): boolean {
+  return isRearOnly(boxes) || (hasOneTruckFront(boxes) && plateIsDecided(plate));
+}
+
 const area = (box: EditableBox): number => (box.rect.x2 - box.rect.x1) * (box.rect.y2 - box.rect.y1);
 
 /** Below this the AI is more often wrong than right, so the box is flagged. */
@@ -34,6 +44,7 @@ export const DOUBTFUL_CONFIDENCE = 0.5;
 
 const PLATE = HUB_CLASSES.indexOf("plate");
 const TRUCK_FRONT = HUB_CLASSES.indexOf("truck_front");
+const REAR_SIDE = HUB_CLASSES.indexOf("rear_side");
 
 /**
  * An untouched AI box that is probably a mistake: not confident, or a plate that is not on the
@@ -79,16 +90,19 @@ export function plateToShow(boxes: readonly EditableBox[], selected: number | nu
   return plates.reduce((best, box) => ((box.confidence ?? 1) > (best.confidence ?? 1) ? box : best));
 }
 
+function wireBox(box: EditableBox) {
+  const rect = normalizeRect(box.rect);
+  return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
+}
+
 export function toReviewBody(
   boxes: readonly EditableBox[],
   unusable: boolean,
   plate: PlateEntry = { text: "", unreadable: true },
 ): ReviewBody {
   if (unusable) return { annotations: [], unusable: true };
-  const annotations = boxes.flatMap((box) => {
-    const rect = normalizeRect(box.rect);
-    return rect ? [{ class_id: box.classId, box: boxFromRect(rect) }] : [];
-  });
+  if (isRearOnly(boxes)) return { annotations: boxes.flatMap(wireBox) };
+  const annotations = boxes.flatMap(wireBox);
   return plate.unreadable
     ? { annotations, plate_unreadable: true }
     : { annotations, plate_text: tidyPlate(plate.text) };

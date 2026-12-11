@@ -179,6 +179,48 @@ def test_an_image_without_a_truck_front_cannot_be_accepted(world: World) -> None
     )
 
 
+REAR_BOX = {"class_id": 2, "box": {"cx": 0.5, "cy": 0.4, "w": 0.6, "h": 0.6}}
+
+
+def test_an_image_showing_only_a_rear_is_accepted_as_a_vehicle_to_ignore(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    response = world.call("PUT", "/api/images/a/review", {"annotations": [REAR_BOX]})
+    assert response.status == 200
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.status, saved.background) == (ReviewStatus.REVIEWED, True)
+    assert [a.class_id for a in saved.annotations] == [2]
+    assert (saved.plate_text, saved.plate_unreadable) == (None, False)
+
+
+def test_a_rear_has_no_plate_to_type(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    body = {"annotations": [REAR_BOX], "plate_text": "1871"}
+    assert world.call("PUT", "/api/images/a/review", body).status == 422
+
+
+def test_a_rear_box_on_the_front_is_refused_and_changes_nothing(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    body = {"annotations": [TRUCK_BOX, REAR_BOX, PLATE_BOX], "plate_text": "1871"}
+    response = world.call("PUT", "/api/images/a/review", body)
+    assert response.status == 422
+    assert "one or the other" in response.body["error"]  # type: ignore[index]
+    saved = world.records.get("a")
+    assert saved is not None
+    assert (saved.status, saved.annotations) == (ReviewStatus.PROPOSED, [])
+
+
+def test_a_rear_of_another_vehicle_may_sit_beside_the_front(world: World) -> None:
+    world.records.save(_image("a", ReviewStatus.PROPOSED))
+    beside = {"class_id": 2, "box": {"cx": 0.9, "cy": 0.2, "w": 0.1, "h": 0.2}}
+    small_front = {"class_id": 1, "box": {"cx": 0.3, "cy": 0.4, "w": 0.4, "h": 0.6}}
+    body = {"annotations": [small_front, beside, PLATE_BOX], "plate_text": "1871"}
+    assert world.call("PUT", "/api/images/a/review", body).status == 200
+    saved = world.records.get("a")
+    assert saved is not None
+    assert saved.background is False
+
+
 def test_only_the_vehicle_nearest_the_camera_may_be_marked(world: World) -> None:
     world.records.save(_image("a", ReviewStatus.PROPOSED))
     second = {"class_id": 1, "box": {"cx": 0.2, "cy": 0.3, "w": 0.1, "h": 0.1}}

@@ -287,7 +287,7 @@
           "$ref": "#/$defs/Box"
         },
         "class_id": {
-          "exclusiveMaximum": 2,
+          "exclusiveMaximum": 3,
           "minimum": 0,
           "type": "integer"
         }
@@ -329,7 +329,7 @@
           "$ref": "#/$defs/Box"
         },
         "class_id": {
-          "exclusiveMaximum": 2,
+          "exclusiveMaximum": 3,
           "minimum": 0,
           "type": "integer"
         }
@@ -4535,7 +4535,8 @@
   "type": "object",
   "x-hub-classes": [
     "plate",
-    "truck_front"
+    "truck_front",
+    "rear_side"
   ],
   "x-min-front-area": 0.03,
   "x-plate-pattern": "[0-9]{1,7}[A-Z]{0,3}"

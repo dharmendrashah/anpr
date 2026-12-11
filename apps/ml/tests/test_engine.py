@@ -143,6 +143,27 @@ def test_metrics_use_the_class_names_and_the_golden_version() -> None:
     assert metrics.golden_version == "g1"
 
 
+def test_a_model_with_fewer_classes_than_the_task_is_scored_on_the_ones_it_has() -> None:
+    metrics = metrics_from_box(
+        FakeBoxMetrics(), {0: "truck_front", 1: "rear_side"}, golden_version="g1", images=120
+    )
+    assert metrics.per_class_map50_95 == {"truck_front": 0.62}  # the old single-class champion
+
+
+def test_the_two_classes_of_the_front_finder_come_out_with_their_hub_ids() -> None:
+    from anpr_core.tasks import TRUCK_FRONT
+
+    result = result_to_annotations(
+        [[0, 0, 10, 10], [20, 20, 40, 40]],
+        [0.9, 0.8],
+        [0.0, 1.0],
+        width=100,
+        height=100,
+        class_ids=TRUCK_FRONT.model_classes,
+    )
+    assert [a.class_id for a in result] == [1, 2]  # truck_front, rear_side
+
+
 def test_evaluation_validates_on_the_golden_yaml(tmp_path: Path) -> None:
     model = FakeValModel()
     metrics = evaluate_model(

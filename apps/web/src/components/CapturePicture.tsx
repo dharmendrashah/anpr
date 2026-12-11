@@ -2,7 +2,7 @@ import { HUB_CLASSES } from "../api/classes.gen";
 import type { Annotation } from "../api/types.gen";
 import { cn } from "@/lib/utils";
 
-const BOX_COLOUR = ["border-sky-400", "border-emerald-400"]; // plate, truck_front: by class id
+const BOX_COLOUR = ["border-sky-400", "border-emerald-400", "border-rose-400"]; // plate, truck_front, rear_side: by class id
 
 export function CapturePicture({ url, detections, alt }: { url: string | null; detections: Annotation[]; alt: string }) {
   if (!url) {

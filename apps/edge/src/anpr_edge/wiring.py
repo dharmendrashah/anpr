@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from anpr_core.accept_policy import AcceptRule
-from anpr_core.tasks import HUB_CLASSES, PLATE, TRUCK_FRONT
+from anpr_core.tasks import PLATE, TRUCK_FRONT, Task
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from PIL import Image
 
@@ -65,10 +65,12 @@ class DigitReader:
 
 
 def _detector(
-    task_class: str, weights: Path, imgsz: int, conf: float, device: str
+    task: Task, weights: Path, imgsz: int, conf: float, device: str
 ) -> UltralyticsDetector:
-    class_ids = {0: HUB_CLASSES.id_of(task_class)}
-    return UltralyticsDetector(load_yolo(weights), class_ids, imgsz=imgsz, conf=conf, device=device)
+    # A model with fewer classes than the task (the single-class champion) never emits the rest.
+    return UltralyticsDetector(
+        load_yolo(weights), task.model_classes, imgsz=imgsz, conf=conf, device=device
+    )
 
 
 def build_pipeline(
@@ -81,13 +83,13 @@ def build_pipeline(
     """Load the three models and try each once, so a broken file fails here and not on a vehicle."""
     pipeline = FramePipeline(
         _detector(
-            TRUCK_FRONT.class_name,
+            TRUCK_FRONT,
             files["truck_front"],
             config.vehicle_imgsz,
             config.vehicle_conf,
             device,
         ),
-        _detector(PLATE.class_name, files["plate"], config.plate_imgsz, config.plate_conf, device),
+        _detector(PLATE, files["plate"], config.plate_imgsz, config.plate_conf, device),
         DigitReader(files["plate_digits"], device),
         models=models,
         release_version=release_version,

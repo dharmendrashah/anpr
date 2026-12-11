@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
+import { canAccept, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -87,6 +87,34 @@ describe("toReviewBody", () => {
       annotations: [],
       plate_text: "1871",
     });
+  });
+});
+
+describe("a rear or side", () => {
+  const rect = { x1: 0.1, y1: 0.1, x2: 0.6, y2: 0.7 };
+  const rear = { classId: 2, rect, origin: "human" as const, confidence: null };
+  const front = { classId: 1, rect, origin: "human" as const, confidence: null };
+  const noPlate = { text: "", unreadable: false };
+
+  it("with no front is a vehicle to ignore and needs no plate", () => {
+    expect(isRearOnly([rear])).toBe(true);
+    expect(canAccept([rear], noPlate)).toBe(true);
+  });
+
+  it("is sent without a plate answer", () => {
+    expect(toReviewBody([rear], false, { text: "1871", unreadable: false })).toEqual({
+      annotations: [{ class_id: 2, box: expect.objectContaining({ w: 0.5 }) }],
+    });
+  });
+
+  it("beside a front does not make the image a rear-only one", () => {
+    expect(isRearOnly([rear, front])).toBe(false);
+    expect(canAccept([rear, front], noPlate)).toBe(false);
+    expect(canAccept([rear, front], { text: "1871", unreadable: false })).toBe(true);
+  });
+
+  it("nothing marked still cannot be accepted", () => {
+    expect(canAccept([], { text: "1871", unreadable: false })).toBe(false);
   });
 });
 

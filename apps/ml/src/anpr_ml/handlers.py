@@ -253,7 +253,7 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
     gate: dict[str, JsonValue] = {"promote": False, "reasons": ["no golden set yet"]}
     if manifest.golden_version is not None:
         golden_yaml = dataset_dir / "golden.yaml"
-        names = {0: task.class_name}
+        names = dict(enumerate(task.class_names))
         measure = _measurer(
             golden_yaml,
             names,

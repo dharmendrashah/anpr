@@ -2,7 +2,9 @@ from anpr_core.boxes import Box
 from anpr_core.front_rules import (
     MIN_FRONT_AREA,
     PLATE,
+    REAR_SIDE,
     TRUCK_FRONT,
+    accept_front,
     centre_inside,
     has_truck_front,
     is_complete_front,
@@ -118,3 +120,30 @@ def test_the_whole_chain_on_the_weighbridge_frame() -> None:
     far_plate = _ann(PLATE, 0.29, 0.5, 0.02, 0.012, 0.6)
     kept = plates_on_trucks(keep_nearest_vehicle([FAR, NEAR, near_plate, far_plate]))
     assert kept == [NEAR, near_plate]
+
+
+def test_a_rear_box_on_the_kept_front_vetoes_the_pass_whatever_the_scores() -> None:
+    rear = _ann(REAR_SIDE, 0.48, 0.24, 0.34, 0.42, conf=0.55)
+    sure_front = _ann(TRUCK_FRONT, 0.48, 0.22, 0.34, 0.42, conf=0.99)
+    assert accept_front([sure_front, rear], threshold=0.0) is None
+    assert accept_front([sure_front], threshold=0.0) is sure_front
+
+
+def test_a_rear_box_that_barely_touches_the_front_does_not_veto() -> None:
+    elsewhere = _ann(REAR_SIDE, 0.85, 0.22, 0.2, 0.3)  # another vehicle, to the side
+    assert accept_front([TRUCK, elsewhere], threshold=0.0) is TRUCK
+
+
+def test_a_rear_box_below_the_threshold_does_not_count() -> None:
+    weak_rear = _ann(REAR_SIDE, 0.48, 0.22, 0.34, 0.42, conf=0.3)
+    assert accept_front([TRUCK, weak_rear], threshold=0.5) is TRUCK
+    assert accept_front([TRUCK, weak_rear], threshold=0.0) is None
+
+
+def test_a_rear_alone_is_no_front() -> None:
+    assert accept_front([_ann(REAR_SIDE, 0.5, 0.5, 0.4, 0.4)], threshold=0.0) is None
+
+
+def test_a_rear_on_a_far_vehicle_does_not_veto_the_near_front() -> None:
+    far_rear = _ann(REAR_SIDE, 0.9, 0.1, 0.1, 0.1)
+    assert accept_front([TRUCK, far_rear], threshold=0.0) is TRUCK

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from anpr_core.ports import Detector
-from anpr_core.tasks import HUB_CLASSES, Task
+from anpr_core.tasks import Task
 from anpr_gcp.clients import create_object_store, create_repositories
 from anpr_gcp.compute import VmLauncher
 from anpr_gcp.launch import Launcher
@@ -34,8 +34,7 @@ def utc_now_iso() -> str:
 
 
 def _make_detector(task: Task, weights: Path, imgsz: int, device: str) -> Detector:
-    class_ids = {0: HUB_CLASSES.id_of(task.class_name)}
-    return UltralyticsDetector(load_yolo(weights), class_ids, imgsz=imgsz, device=device)
+    return UltralyticsDetector(load_yolo(weights), task.model_classes, imgsz=imgsz, device=device)
 
 
 def _local_credentials() -> object | None:

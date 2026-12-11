@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from anpr_core.boxes import Box
-from anpr_core.front_rules import TRUCK_FRONT
+from anpr_core.front_rules import REAR_SIDE, TRUCK_FRONT, rear_on_front
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -33,7 +33,7 @@ from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_core.triage import review_priority
 from anpr_gcp.compute import LaunchError
 from anpr_hub.camera_api import CameraService
-from anpr_hub.edge_api import EdgeService
+from anpr_hub.edge_api import REAR_ON_FRONT, EdgeService
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.video_api import VideoService
@@ -69,6 +69,11 @@ class AnnotationIn(BaseModel):
     box: Box
 
 
+def _shows_only_a_rear(annotations: list[AnnotationIn]) -> bool:
+    classes = {a.class_id for a in annotations}
+    return REAR_SIDE in classes and TRUCK_FRONT not in classes
+
+
 class ReviewBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -81,6 +86,10 @@ class ReviewBody(BaseModel):
     @model_validator(mode="after")
     def _plate_text_or_unreadable(self) -> ReviewBody:
         if self.unusable:
+            return self
+        if _shows_only_a_rear(self.annotations):  # a vehicle to ignore: there is no plate to type
+            if self.plate_text is not None or self.plate_unreadable:
+                raise ValueError("a rear or side has no plate to type")
             return self
         if self.plate_text is not None:
             self.plate_text = normalize_plate(self.plate_text)
@@ -357,18 +366,24 @@ class Hub:
         body = ReviewBody.model_validate(request.body)
         record = self._record_or_404(image_id)
         fronts = sum(a.class_id == TRUCK_FRONT for a in body.annotations)
-        if not body.unusable and fronts == 0:
+        rear_only = _shows_only_a_rear(body.annotations)
+        boxes = [
+            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
+        ]
+        if rear_on_front(boxes):
+            raise HttpError(422, REAR_ON_FRONT)
+        if not body.unusable and fronts == 0 and not rear_only:
             raise HttpError(
                 422,
-                "an accepted image needs its truck front box; reject it if the front is not seen",
+                "an accepted image needs its truck front box, or a rear or side box when it shows "
+                "no front; reject it if neither is seen",
             )
         if not body.unusable and fronts > 1:
             raise HttpError(
                 422, "mark only the vehicle nearest the camera, one truck front per image"
             )
-        record.annotations = [
-            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
-        ]
+        record.annotations = boxes
+        record.background = rear_only  # a vehicle to ignore, whatever an earlier review said
         record.status = ReviewStatus.UNUSABLE if body.unusable else ReviewStatus.REVIEWED
         record.reviewed_at = self._deps.clock()
         record.audit_pending = False

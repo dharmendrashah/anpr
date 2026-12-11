@@ -151,7 +151,13 @@ def metrics_from_box(
         images=images,
         map50=float(box.map50),
         map50_95=float(box.map),
-        per_class_map50_95={name: float(per_class[index]) for index, name in class_names.items()},
+        # a model with fewer classes than the task (the old single-class champion) has no score for
+        # the rest, and the promotion gate then says the two do not cover the same classes
+        per_class_map50_95={
+            name: float(per_class[index])
+            for index, name in class_names.items()
+            if index < len(per_class)
+        },
     )
 
 

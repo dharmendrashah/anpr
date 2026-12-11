@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     from anpr_core.front_rules import accept_front
-    from anpr_core.tasks import HUB_CLASSES, TRUCK_FRONT
+    from anpr_core.tasks import TRUCK_FRONT
     from anpr_edge.config import CameraConfig, EdgeConfig
     from anpr_edge.replay import replay
     from anpr_edge.wiring import build_pipeline
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         pipeline = build_pipeline(found, {}, "replay", config, args.device)
         scorer_front = UltralyticsDetector(
             load_yolo(found["truck_front"]),
-            {0: HUB_CLASSES.id_of(TRUCK_FRONT.class_name)},
+            TRUCK_FRONT.model_classes,
             imgsz=VEHICLE_IMGSZ,
             conf=VEHICLE_CONF,
             device=args.device,

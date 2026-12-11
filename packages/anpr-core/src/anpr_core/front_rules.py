@@ -14,6 +14,7 @@ from anpr_core.tasks import HUB_CLASSES
 
 PLATE = HUB_CLASSES.id_of("plate")
 TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
+REAR_SIDE = HUB_CLASSES.id_of("rear_side")
 
 
 # What the gate asks of the front detector: its confidence floor and the image size it looks at.
@@ -25,6 +26,9 @@ VEHICLE_IMGSZ = 960
 # The vehicle we want fills 4% to 26% of the frame (median 16%, measured on 2,500 real frames).
 # Trucks far behind it cover 0.4% to 2%, even when the detector is 95% sure of them.
 MIN_FRONT_AREA = 0.03
+
+# A rear or side box this much on top of the kept front says the front is not one.
+REAR_VETO_IOU = 0.5
 
 
 def box_area(box: Box) -> float:
@@ -70,10 +74,37 @@ def accept_front(
     A box counts when its score is at least `threshold`; then only the largest is kept, and only
     when it fills at least `min_area` of the frame. The edge detector applies its confidence floor
     itself, so the edge passes `threshold=0`.
+
+    The veto decides, whatever the scores: if a rear or side box overlaps the kept front by
+    `REAR_VETO_IOU` or more, the "front" is the back of a vehicle and nothing is kept. A rear box
+    elsewhere in the frame (another vehicle) does not veto.
     """
     confident = [box for box in vehicles if _confidence(box) >= threshold]
     kept = keep_nearest_vehicle(confident, min_area=min_area)
-    return next((box for box in kept if box.class_id == TRUCK_FRONT), None)
+    front = next((box for box in kept if box.class_id == TRUCK_FRONT), None)
+    if front is not None and any(
+        box.class_id == REAR_SIDE and box.box.iou(front.box) >= REAR_VETO_IOU for box in confident
+    ):
+        return None
+    return front
+
+
+def rear_on_front(boxes: Sequence[Annotation]) -> bool:
+    """True when a rear or side box lies on a truck front: the labels contradict each other.
+
+    The same veto the gate applies, so a person's boxes cannot teach what the gate would reject.
+    """
+    return any(
+        rear.class_id == REAR_SIDE and rear.box.iou(front.box) >= REAR_VETO_IOU
+        for rear in boxes
+        for front in boxes
+        if front.class_id == TRUCK_FRONT
+    )
+
+
+def is_rear_only(boxes: Sequence[Annotation]) -> bool:
+    """True when the boxes show a rear or side and no front: a vehicle the gate must ignore."""
+    return any(b.class_id == REAR_SIDE for b in boxes) and not has_truck_front(boxes)
 
 
 def plates_on_trucks(

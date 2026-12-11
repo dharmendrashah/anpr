@@ -184,6 +184,17 @@ def test_the_rear_of_a_truck_becomes_a_background_example_with_no_boxes(world: W
     assert record.training_labels() == []  # trusted, and empty: nothing to find in this picture
 
 
+def test_a_rear_box_on_the_front_is_refused_and_the_capture_stays_unchecked(
+    world: World,
+) -> None:
+    _capture(world)
+    on_front = {"class_id": 2, "box": DEVICE_BOXES[0]["box"]}
+    response = _review(world, annotations=[*SAME, on_front], plate_text="56880")
+    assert response.status == 422
+    assert "one or the other" in response.body["error"]
+    assert _stored(world).review is None
+
+
 def test_a_background_example_ignores_any_boxes_or_plate_that_came_with_it(world: World) -> None:
     image_id = _capture(world)
     call(

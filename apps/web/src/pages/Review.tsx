@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
-import { hasOneTruckFront, plateIsDecided, plateToShow, truckFrontCount, type PlateEntry } from "../lib/review";
+import { canAccept, isRearOnly, plateIsDecided, plateToShow, truckFrontCount, type PlateEntry } from "../lib/review";
 import { PlateZoom } from "../components/PlateZoom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -100,7 +100,7 @@ export function Review() {
   const finish = useCallback(
     async (unusable: boolean) => {
       if (!current || busy) return;
-      if (!unusable && (!hasOneTruckFront(boxes) || !plateIsDecided(plate))) return; // the screen says why
+      if (!unusable && !canAccept(boxes, plate)) return; // the screen says why
       setBusy(true);
       setError(null);
       try {
@@ -154,7 +154,8 @@ export function Review() {
   }, [boxes, current, selected]);
 
   const fronts = truckFrontCount(boxes);
-  const frontMissing = fronts === 0;
+  const rearOnly = isRearOnly(boxes);
+  const frontMissing = fronts === 0 && !rearOnly;
   const tooManyFronts = fronts > 1;
   const doubtful = boxes.filter((box) => isDoubtful(box, boxes)).length;
   const removeDoubtful = useCallback(() => {
@@ -323,7 +324,12 @@ export function Review() {
                     <span className="block text-muted-foreground">Too blurred, dirty or hidden to read.</span>
                   </span>
                 </label>
-                {!plateDecided && (
+                {rearOnly && (
+                  <p className="text-xs text-muted-foreground">
+                    Only a rear or side is marked, so there is no plate to type. It is saved as a vehicle to ignore.
+                  </p>
+                )}
+                {!rearOnly && !plateDecided && (
                   <p className="text-xs text-amber-800">
                     Type the plate number, or tick "Cannot be read", before accepting.
                   </p>
@@ -438,7 +444,7 @@ export function Review() {
       {current && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 p-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
           <div className="mx-auto flex max-w-screen-2xl gap-2">
-            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || fronts !== 1 || !plateDecided} onClick={() => void finish(false)}>
+            <Button type="button" size="lg" className="h-12 flex-1 text-base lg:h-10 lg:flex-none lg:px-8" disabled={busy || !canAccept(boxes, plate)} onClick={() => void finish(false)}>
               <Check /> {queue === "unusable" ? "Restore" : "Accept"} <span className="hidden lg:inline">↵</span>
             </Button>
             {history.length > 0 && (

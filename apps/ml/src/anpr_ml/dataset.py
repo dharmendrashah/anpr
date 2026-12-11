@@ -13,7 +13,7 @@ from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord
 from anpr_core.splits import Split, assign_splits
-from anpr_core.tasks import HUB_CLASSES, TRUCK_FRONT, Task
+from anpr_core.tasks import TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
 
 
@@ -84,7 +84,7 @@ def export_dataset(
     ):
         raise DatasetError("need at least one train image and one validation image")
 
-    class_id = HUB_CLASSES.id_of(task.class_name)
+    hub_to_model = {hub: index for index, hub in task.model_classes.items()}
     ids_by_split: dict[str, list[str]] = {"train": [], "val": [], "golden": []}
     fingerprint = hashlib.sha1(
         f"{task.name}|{seed}|{negative_repeat}".encode(), usedforsecurity=False
@@ -94,7 +94,7 @@ def export_dataset(
 
     for record in sorted(used, key=lambda r: r.id):
         split = splits[record.id]
-        labels = _labels_for_task(record, class_id)
+        labels = _labels_for_task(record, hub_to_model)
         _write_image_and_labels(store, out_dir, record, split, labels)
         ids_by_split[split].append(record.id)
         if split == "train" and record.background and not skip_not_fronts:  # front task
@@ -121,14 +121,16 @@ def export_dataset(
     return manifest
 
 
-def _labels_for_task(record: ImageRecord, class_id: int) -> str:
+def _labels_for_task(record: ImageRecord, hub_to_model: dict[int, int]) -> str:
     trusted = record.training_labels()
     if trusted is None:  # cannot happen for non-excluded images; guards a future change
         raise DatasetError(f"image {record.id} has no trusted labels")
     own = [
-        Annotation(class_id=0, box=a.box, confidence=a.confidence, origin=a.origin)
+        Annotation(
+            class_id=hub_to_model[a.class_id], box=a.box, confidence=a.confidence, origin=a.origin
+        )
         for a in trusted
-        if a.class_id == class_id
+        if a.class_id in hub_to_model
     ]
     return format_yolo(own)
 
@@ -151,7 +153,11 @@ def _write_image_and_labels(
 
 
 def _write_yaml_files(out_dir: Path, task: Task, *, has_golden: bool) -> None:
-    base = {"path": str(out_dir.resolve()), "train": "images/train", "names": {0: task.class_name}}
+    base = {
+        "path": str(out_dir.resolve()),
+        "train": "images/train",
+        "names": dict(enumerate(task.class_names)),
+    }
     (out_dir / "data.yaml").write_text(
         yaml.safe_dump({**base, "val": "images/val"}, sort_keys=False), encoding="utf-8"
     )

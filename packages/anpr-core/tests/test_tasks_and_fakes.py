@@ -33,6 +33,17 @@ def test_every_task_detects_a_class_the_hub_knows() -> None:
         assert task.class_name in HUB_CLASSES.names
 
 
+def test_new_classes_are_appended_so_stored_ids_keep_their_meaning() -> None:
+    assert HUB_CLASSES.names[:2] == ("plate", "truck_front")
+    assert HUB_CLASSES.id_of("rear_side") == 2
+
+
+def test_the_front_finder_also_learns_rear_side_and_the_plate_finder_only_plates() -> None:
+    assert TRUCK_FRONT.class_names == ("truck_front", "rear_side")
+    assert TRUCK_FRONT.model_classes == {0: 1, 1: 2}  # model id -> hub id
+    assert PLATE.model_classes == {0: 0}
+
+
 def test_tasks_use_the_input_sizes_of_the_production_models() -> None:
     assert (PLATE.imgsz, TRUCK_FRONT.imgsz) == (640, 960)
 

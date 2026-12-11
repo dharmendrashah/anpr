@@ -39,6 +39,7 @@ from anpr_core.edge import (
 )
 from anpr_core.errors import TooManyEvents
 from anpr_core.exam import NEGATIVE_POOL_FLOOR, negative_pool
+from anpr_core.front_rules import rear_on_front
 from anpr_core.image_trace import trace_event
 from anpr_core.jobs import JobKind
 from anpr_core.jpeg import jpeg_size
@@ -319,6 +320,7 @@ class EdgeStats(BaseModel):
 
 
 _TRUCK_FRONT = HUB_CLASSES.id_of("truck_front")
+REAR_ON_FRONT = "a box marked rear or side lies on the front: it is one or the other"
 _PLATE = HUB_CLASSES.id_of("plate")
 MAX_BOXES = 12
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
@@ -823,6 +825,11 @@ class EdgeService:
                 422,
                 "mark the vehicle front nearest the camera, one box, or say this is not a front",
             )
+        boxes = [
+            Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
+        ]
+        if body.front and rear_on_front(boxes):
+            raise HttpError(422, REAR_ON_FRONT)
         if not event.image_uploaded or event.image_uri is None:
             raise HttpError(409, "the picture has not arrived yet")
         record = self._image_for(event, records)
@@ -835,9 +842,7 @@ class EdgeService:
         record.audit_pending = False
         record.background = not body.front
         if body.front:
-            record.annotations = [
-                Annotation(class_id=a.class_id, box=a.box, origin="human") for a in body.annotations
-            ]
+            record.annotations = boxes
             record.plate_text = None if body.plate_unreadable else body.plate_text
             record.plate_unreadable = body.plate_unreadable
         else:

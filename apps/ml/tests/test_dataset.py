@@ -9,7 +9,7 @@ from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.tasks import PLATE, TRUCK_FRONT
 from anpr_ml.dataset import DatasetError, export_dataset, read_manifest
 
-PLATE_ID, FRONT_ID = 0, 1  # hub class ids
+PLATE_ID, FRONT_ID, REAR_ID = 0, 1, 2  # hub class ids
 
 
 def _ann(class_id: int, cx: float = 0.5) -> Annotation:
@@ -69,6 +69,28 @@ def test_a_task_keeps_only_its_own_class_renumbered_to_zero(tmp_path: Path) -> N
     assert (tmp_path / "ds" / "labels" / split / "a.txt").read_text() == (
         "0 0.700000 0.500000 0.200000 0.100000\n"
     )
+
+
+def test_the_front_task_also_exports_rear_side_as_class_one_and_the_plate_task_does_not(
+    tmp_path: Path,
+) -> None:
+    rear = _rec("a", annotations=[_ann(REAR_ID, 0.2), _ann(PLATE_ID, 0.4)])
+    rear.background = True
+    records = [rear] + [_rec(f"i{k}") for k in range(40)]
+    store = MemoryObjectStore({r.uri: b"x" for r in records})
+    front = export_dataset(records, store, tmp_path / "front", TRUCK_FRONT)
+    split = next(s for s, ids in front.image_ids.items() if "a" in ids)
+    assert (tmp_path / "front" / "labels" / split / "a.txt").read_text() == (
+        "1 0.200000 0.500000 0.200000 0.100000\n"
+    )
+    assert yaml.safe_load((tmp_path / "front" / "data.yaml").read_text())["names"] == {
+        0: "truck_front",
+        1: "rear_side",
+    }
+    plate = export_dataset(records, store, tmp_path / "plate", PLATE)
+    assert all(
+        "a" not in ids for ids in plate.image_ids.values()
+    )  # a rear is no "no plate" example
 
 
 def test_reviewed_images_without_the_class_become_background(tmp_path: Path) -> None:
