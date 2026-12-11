@@ -252,8 +252,10 @@ class BulkReviewResult(BaseModel):
 
 
 class TrainingTally(BaseModel):
-    added_today: int  # captures checked today
-    waiting: int  # checked since the last training run started
+    added_today: int  # checks of gate captures today
+    waiting: int  # pictures checked since the last training run started, not golden or exam
+    corrected: int = 0  # of the reads the gate accepted and a person checked: wrong or not a front
+    checked_read: int = 0  # reads the gate accepted that a person checked since the last run
     front_negatives: int = 0  # "not a front" pictures the front finder could train on
     front_negatives_needed: int = NEGATIVE_POOL_FLOOR
     exam_images: int = 0  # pictures set aside for the exam
@@ -905,9 +907,26 @@ class EdgeService:
         last_run = (last.started_at or last.created_at) if last else ""
         today = self.clock()[:10]
         everything = self.records.list() if self.records else []
+        checked_reads = [
+            e.review.outcome
+            for e in events
+            if e.review is not None
+            and e.decision is EdgeDecision.READ
+            and e.review.checked_at > last_run
+            and e.review.outcome is not CaptureOutcome.UNREADABLE
+        ]
         tally = TrainingTally(
             added_today=sum(c[:10] == today for c in checks),
-            waiting=sum(c > last_run for c in checks),
+            waiting=sum(
+                r.status is ReviewStatus.REVIEWED
+                and not (r.golden or r.exam)
+                and (r.reviewed_at or "") > last_run
+                for r in everything
+            ),
+            corrected=sum(
+                o in (CaptureOutcome.CORRECTED, CaptureOutcome.NOT_FRONT) for o in checked_reads
+            ),
+            checked_read=len(checked_reads),
             front_negatives=negative_pool(everything),
             exam_images=sum(r.exam for r in everything),
         )

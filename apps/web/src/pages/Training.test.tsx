@@ -2,12 +2,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
-import type { ModelRecord } from "../api/types.gen";
+import type { ModelView } from "../api/types.gen";
 import { ApiContext } from "../ApiContext";
 import { renderAt } from "../test-utils";
 import { buildJob } from "./Training";
 
-const candidate: ModelRecord = {
+const candidate: ModelView = {
   id: "plate-abc",
   task: "plate",
   parent_id: null,
@@ -19,6 +19,7 @@ const candidate: ModelRecord = {
   ocr: null,
   front_exam: null,
   front_exam_ref: null,
+  promotion: null,
 };
 
 function fakeApi(): Api {
@@ -26,6 +27,7 @@ function fakeApi(): Api {
     jobs: vi.fn(async () => ({ items: [] })),
     models: vi.fn(async () => ({ items: [candidate] })),
     createJob: vi.fn(async () => ({ job: { id: "j1" }, worker: "g2-standard-4 in asia-south1-b" })),
+    trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9, front_negatives: 40, front_negatives_needed: 75, exam_images: 25 })),
     promote: vi.fn(async () => ({ promoted: false, reasons: ["no golden metrics"] })),
   } as unknown as Api;
 }
@@ -161,6 +163,29 @@ describe("Training", () => {
     const kind = await screen.findByLabelText("Kind");
     const advanced = within(kind).getByRole("group", { name: "Advanced" });
     expect(within(advanced).getAllByRole("option")).toHaveLength(4);
+  });
+
+  it("warns beside Start that a run takes the waiting checks out of the pool", async () => {
+    show(fakeApi());
+    expect(await screen.findByTestId("pool-warning")).toHaveTextContent(
+      "Up to 9 checked pictures are waiting. Starting a run takes them out of the pool for new golden and exam top-ups.",
+    );
+  });
+
+  it("shows before the click why a candidate cannot be promoted yet", async () => {
+    const api = fakeApi();
+    vi.mocked(api.models).mockResolvedValue({
+      items: [{ ...candidate, promotion: { promoted: false, reasons: ["mAP50-95 gain +0.0004 is below the required +0.0050"] } }],
+    });
+    show(api);
+    expect(await screen.findByText(/Not yet: mAP50-95 gain \+0.0004 is below the required \+0.0050/)).toBeInTheDocument();
+  });
+
+  it("says a candidate that passes the gate can be promoted", async () => {
+    const api = fakeApi();
+    vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, promotion: { promoted: true, reasons: [] } }] });
+    show(api);
+    expect(await screen.findByText("Ready to promote")).toBeInTheDocument();
   });
 
   it("only candidates can be promoted", async () => {

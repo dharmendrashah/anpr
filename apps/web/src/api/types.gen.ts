@@ -97,6 +97,7 @@ export interface ApiContract {
   JobPage: JobPage;
   ModelPage: ModelPage;
   ModelRecord: ModelRecord;
+  ModelView: ModelView;
   PrelabelParams: PrelabelParams;
   Promotion: Promotion;
   ProposalBatchBody: ProposalBatchBody;
@@ -1397,13 +1398,15 @@ export interface JobPage {
  * via the `definition` "ModelPage".
  */
 export interface ModelPage {
-  items: ModelRecord[];
+  items: ModelView[];
 }
 /**
+ * A model with, for a candidate, whether it may be promoted now and why not.
+ *
  * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "ModelRecord".
+ * via the `definition` "ModelView".
  */
-export interface ModelRecord {
+export interface ModelView {
   created_at: string;
   dataset_version: string | null;
   front_exam: FrontExamResult | null;
@@ -1412,6 +1415,7 @@ export interface ModelRecord {
   metrics: Metrics | null;
   ocr: OcrMetrics | null;
   parent_id: string | null;
+  promotion: Promotion | null;
   status: "candidate" | "champion" | "retired";
   task: string;
   weights_uri: string;
@@ -1482,6 +1486,31 @@ export interface OcrBucket {
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Promotion".
+ */
+export interface Promotion {
+  promoted: boolean;
+  reasons: string[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ModelRecord".
+ */
+export interface ModelRecord {
+  created_at: string;
+  dataset_version: string | null;
+  front_exam: FrontExamResult | null;
+  front_exam_ref: string | null;
+  id: string;
+  metrics: Metrics | null;
+  ocr: OcrMetrics | null;
+  parent_id: string | null;
+  status: "candidate" | "champion" | "retired";
+  task: string;
+  weights_uri: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "PrelabelParams".
  */
 export interface PrelabelParams {
@@ -1492,14 +1521,6 @@ export interface PrelabelParams {
   limit?: number | null;
   plate_imgsz?: number;
   redo_proposed?: boolean;
-}
-/**
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Promotion".
- */
-export interface Promotion {
-  promoted: boolean;
-  reasons: string[];
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -1722,6 +1743,8 @@ export interface TrainOcrParams {
  */
 export interface TrainingTally {
   added_today: number;
+  checked_read: number;
+  corrected: number;
   exam_images: number;
   front_negatives: number;
   front_negatives_needed: number;

@@ -32,11 +32,11 @@ from anpr_core.job_params import (
 )
 from anpr_core.jobs import TRAIN_KINDS, JobKind, JobRecord, JobStatus, newest_training_job
 from anpr_core.labels import Annotation
-from anpr_core.models import ModelRecord
+from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import ImageRecord, ReviewStatus, normalize_plate, suggest_plate
-from anpr_core.registry import champion_of, promote_if_better
+from anpr_core.registry import champion_of, check_promotion, promote_if_better
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_gcp.compute import LaunchError
@@ -197,8 +197,19 @@ class JobPage(BaseModel):
     items: list[JobRecord]
 
 
+class Promotion(BaseModel):
+    promoted: bool
+    reasons: list[str]
+
+
+class ModelView(ModelRecord):
+    """A model with, for a candidate, whether it may be promoted now and why not."""
+
+    promotion: Promotion | None = None
+
+
 class ModelPage(BaseModel):
-    items: list[ModelRecord]
+    items: list[ModelView]
 
 
 class JobCreated(BaseModel):
@@ -209,11 +220,6 @@ class JobCreated(BaseModel):
 class JobFailedToStart(BaseModel):
     error: str
     job: JobRecord
-
-
-class Promotion(BaseModel):
-    promoted: bool
-    reasons: list[str]
 
 
 class ImageCounts(BaseModel):
@@ -662,7 +668,19 @@ class Hub:
 
     def _list_models(self, request: Request) -> Response:
         models = self._deps.models.list(request.query.get("task"))
-        return Response(200, ModelPage(items=models).model_dump(mode="json"))
+        views = [self._model_view(model) for model in models]
+        return Response(200, ModelPage(items=views).model_dump(mode="json"))
+
+    def _model_view(self, model: ModelRecord) -> ModelView:
+        view = ModelView(**model.model_dump())
+        if model.status is not ModelStatus.CANDIDATE:
+            return view
+        decision = check_promotion(model, champion_of(self._deps.models, model.task))
+        return view.model_copy(
+            update={
+                "promotion": Promotion(promoted=decision.promote, reasons=list(decision.reasons))
+            }
+        )
 
     def _promote(self, request: Request, model_id: str) -> Response:
         try:

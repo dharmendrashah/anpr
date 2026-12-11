@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { JobBody, JobRecord, ModelRecord } from "../api/types.gen";
+import type { JobBody, JobRecord, ModelView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +38,8 @@ export function buildJob(kind: Kind, form: { task: string; epochs: number; confi
 export function Training() {
   const api = useApi();
   const [jobs, setJobs] = useState<JobRecord[]>([]);
-  const [models, setModels] = useState<ModelRecord[]>([]);
+  const [models, setModels] = useState<ModelView[]>([]);
+  const [waiting, setWaiting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useQueryState(TRAINING_DEFAULTS);
@@ -59,6 +60,7 @@ export function Training() {
       const [j, m] = await Promise.all([api.jobs(), api.models()]);
       setJobs(j.items);
       setModels(m.items);
+      api.trainingTally().then((t) => setWaiting(t.waiting), () => setWaiting(null));
     } catch (e) {
       setError(message(e));
     }
@@ -195,6 +197,11 @@ export function Training() {
             <Button type="submit">
               <Play /> Start
             </Button>
+            {(kind === "train" || kind === "train_ocr") && waiting !== null && waiting > 0 && (
+              <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="pool-warning">
+                Up to {waiting} checked picture{waiting === 1 ? " is" : "s are"} waiting. Starting a run takes them out of the pool for new golden and exam top-ups.
+              </p>
+            )}
             {(kind === "train" || kind === "train_ocr") && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
                 <Clock className="size-4" />
@@ -281,9 +288,16 @@ export function Training() {
                   <TableCell className="hidden sm:table-cell">{modelScore(model)}</TableCell>
                   <TableCell className="text-right">
                     {model.status === "candidate" && (
-                      <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
-                        Promote
-                      </Button>
+                      <div className="flex flex-col items-end gap-1">
+                        <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
+                          Promote
+                        </Button>
+                        {model.promotion && (
+                          <span className="max-w-xs text-left text-xs text-muted-foreground">
+                            {model.promotion.promoted ? "Ready to promote" : `Not yet: ${model.promotion.reasons.join("; ")}`}
+                          </span>
+                        )}
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>

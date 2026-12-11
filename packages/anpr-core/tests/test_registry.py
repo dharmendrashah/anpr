@@ -2,7 +2,14 @@ import pytest
 from anpr_core.fakes import MemoryModelRepository, MemoryObjectStore
 from anpr_core.gate import Metrics
 from anpr_core.models import ModelRecord, ModelStatus
-from anpr_core.registry import champion_of, model_id_for, promote_if_better, register_model
+from anpr_core.ocr import OcrMetrics
+from anpr_core.registry import (
+    champion_of,
+    check_promotion,
+    model_id_for,
+    promote_if_better,
+    register_model,
+)
 from anpr_core.tasks import PLATE, TRUCK_FRONT, Task
 
 PREFIX = "gs://hub/models/"
@@ -124,3 +131,66 @@ def test_only_candidates_can_be_promoted_and_they_must_exist() -> None:
         promote_if_better(models, champion.id)
     with pytest.raises(KeyError):
         promote_if_better(models, "missing")
+
+
+def _record(task: str, status: ModelStatus, **changes: object) -> ModelRecord:
+    base = ModelRecord(
+        id=f"{task}-{status.value}",
+        task=task,
+        parent_id=None,
+        dataset_version=None,
+        weights_uri="gs://hub/w.pt",
+        created_at=NOW,
+        status=status,
+    )
+    return base.model_copy(update=changes)
+
+
+def test_check_promotion_for_a_detector_matches_what_promote_would_do() -> None:
+    champion = _record("plate", ModelStatus.CHAMPION, metrics=_metrics(0.70))
+    better = _record("plate", ModelStatus.CANDIDATE, metrics=_metrics(0.76))
+    worse = _record("plate", ModelStatus.CANDIDATE, metrics=_metrics(0.65))
+    assert check_promotion(better, champion).promote
+    refused = check_promotion(worse, champion)
+    assert not refused.promote
+    assert "gain" in refused.reasons[0]
+
+
+def test_check_promotion_says_when_there_is_no_champion_or_no_metrics() -> None:
+    candidate = _record("plate", ModelStatus.CANDIDATE, metrics=_metrics(0.7))
+    assert check_promotion(candidate, None).reasons == ("there is no champion to compare against",)
+    champion = _record("plate", ModelStatus.CHAMPION, metrics=_metrics(0.7))
+    bare = _record("plate", ModelStatus.CANDIDATE)
+    assert check_promotion(bare, champion).reasons == ("both models need golden-set metrics",)
+
+
+def _ocr(exact: float, images: int = 80) -> OcrMetrics:
+    return OcrMetrics(
+        golden_version="g1",
+        images=images,
+        exact=exact,
+        digits_exact=exact,
+        letters_exact=exact,
+        char_accuracy=exact,
+        by_blur={},
+        sure_reads=0,
+        sure_exact=0.0,
+    )
+
+
+def test_check_promotion_for_the_first_reader_needs_enough_plates_and_a_fair_score() -> None:
+    first = _record("plate_ocr", ModelStatus.CANDIDATE, ocr=_ocr(0.65))
+    assert check_promotion(first, None).promote
+    small = _record("plate_ocr", ModelStatus.CANDIDATE, ocr=_ocr(0.65, images=10))
+    assert "at least 50" in check_promotion(small, None).reasons[0]
+    assert (
+        "metrics" in check_promotion(_record("plate_ocr", ModelStatus.CANDIDATE), None).reasons[0]
+    )
+
+
+def test_check_promotion_changes_nothing() -> None:
+    models, store = MemoryModelRepository(), MemoryObjectStore()
+    _register(models, store, b"old", status=ModelStatus.CHAMPION, metrics=_metrics(0.70))
+    candidate = _register(models, store, b"new", metrics=_metrics(0.76))
+    check_promotion(candidate, champion_of(models, "plate"))
+    assert models.get(candidate.id) == candidate

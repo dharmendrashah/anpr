@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from anpr_core.boxes import Box
 from anpr_core.fakes import (
@@ -761,6 +763,23 @@ def _model(model_id: str, status: ModelStatus, quality: float | None) -> ModelRe
         status=status,
         metrics=metrics,
     )
+
+
+def _listed(world: World) -> dict[str, Any]:
+    body: Any = world.call("GET", "/api/models").body
+    return {item["id"]: item for item in body["items"]}
+
+
+def test_the_models_list_gives_each_candidate_the_answer_promote_would_give(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    world.models.save(_model("good", ModelStatus.CANDIDATE, 0.70))
+    world.models.save(_model("weak", ModelStatus.CANDIDATE, 0.55))
+    listed = _listed(world)
+    assert listed["old"]["promotion"] is None
+    assert listed["good"]["promotion"] == {"promoted": True, "reasons": []}
+    refused: Any = world.call("POST", "/api/models/weak/promote").body
+    assert listed["weak"]["promotion"] == {"promoted": False, "reasons": refused["reasons"]}
+    assert _listed(world)["weak"]["status"] == "candidate"
 
 
 def test_a_better_candidate_is_promoted_through_the_gate(world: World) -> None:

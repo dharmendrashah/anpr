@@ -131,6 +131,28 @@ def champion_of(models: ModelRepository, task_name: str) -> ModelRecord | None:
     return champions[0] if champions else None
 
 
+def check_promotion(
+    candidate: ModelRecord, champion: ModelRecord | None, config: GateConfig | None = None
+) -> Decision:
+    """May this candidate replace the champion? Changes nothing; `promote_if_better` acts on it."""
+    if candidate.task in READER_TASKS:
+        return _check_reader(candidate, champion)
+    if champion is None:
+        return Decision(promote=False, reasons=("there is no champion to compare against",))
+    if candidate.metrics is None or champion.metrics is None:
+        return Decision(promote=False, reasons=("both models need golden-set metrics",))
+    return decide(candidate.metrics, champion.metrics, config)
+
+
+def _check_reader(candidate: ModelRecord, champion: ModelRecord | None) -> Decision:
+    """The plate reader has no previous model to beat: the first only needs a big enough test."""
+    if candidate.ocr is None:
+        return Decision(promote=False, reasons=("the reader needs golden-set metrics",))
+    if champion is not None and champion.ocr is None:
+        return Decision(promote=False, reasons=("the current reader has no golden-set metrics",))
+    return decide_ocr(candidate.ocr, champion.ocr if champion is not None else None)
+
+
 def promote_if_better(
     models: ModelRepository, candidate_id: str, config: GateConfig | None = None
 ) -> Decision:
@@ -142,29 +164,7 @@ def promote_if_better(
         raise ValueError(f"model {candidate_id!r} is {candidate.status.value}, not a candidate")
 
     champion = champion_of(models, candidate.task)
-    if candidate.task in READER_TASKS:
-        return _promote_ocr(models, candidate, champion)
-    if champion is None:
-        return Decision(promote=False, reasons=("there is no champion to compare against",))
-    if candidate.metrics is None or champion.metrics is None:
-        return Decision(promote=False, reasons=("both models need golden-set metrics",))
-
-    decision = decide(candidate.metrics, champion.metrics, config)
-    if decision.promote:
-        models.save(champion.model_copy(update={"status": ModelStatus.RETIRED}))
-        models.save(candidate.model_copy(update={"status": ModelStatus.CHAMPION}))
-    return decision
-
-
-def _promote_ocr(
-    models: ModelRepository, candidate: ModelRecord, champion: ModelRecord | None
-) -> Decision:
-    """The plate reader has no previous model to beat: the first only needs a big enough test."""
-    if candidate.ocr is None:
-        return Decision(promote=False, reasons=("the reader needs golden-set metrics",))
-    if champion is not None and champion.ocr is None:
-        return Decision(promote=False, reasons=("the current reader has no golden-set metrics",))
-    decision = decide_ocr(candidate.ocr, champion.ocr if champion is not None else None)
+    decision = check_promotion(candidate, champion, config)
     if decision.promote:
         if champion is not None:
             models.save(champion.model_copy(update={"status": ModelStatus.RETIRED}))

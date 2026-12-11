@@ -211,6 +211,8 @@ def _tally(world: World) -> Any:
     body = dict(call(world, "GET", "/api/edge/training-tally").body)
     for pool in ("front_negatives", "front_negatives_needed", "exam_images"):
         body.pop(pool)  # the pool counts are tested below
+    body.pop("corrected")
+    body.pop("checked_read")  # tested in their own test
     return body
 
 
@@ -223,6 +225,19 @@ def test_the_tally_counts_checks_added_today_and_those_waiting_for_the_next_run(
     _send(world, token, "b", at="2026-12-04T19:51:00Z")
     _bulk(world, ["a", "b"])
     assert _tally(world) == {"added_today": 2, "waiting": 2}
+
+
+def test_the_tally_counts_checked_reads_and_those_that_were_wrong_or_not_a_front(
+    world: World,
+) -> None:
+    token = _gate(world, "gate-r")
+    for n, event_id in enumerate(("a", "b", "c")):
+        _send(world, token, event_id, at=f"2026-12-04T19:5{n}:00Z", digits=f"1{n}")
+    _bulk(world, ["a"])
+    call(world, "PUT", "/api/edge/events/b/review", {"front": False})
+    call(world, "PUT", "/api/edge/events/c/review", {"plate_unreadable": True})
+    tally = call(world, "GET", "/api/edge/training-tally").body
+    assert (tally["checked_read"], tally["corrected"]) == (2, 1)
 
 
 def _run(job_id: str, *, started: str | None, status: JobStatus = JobStatus.RUNNING) -> JobRecord:

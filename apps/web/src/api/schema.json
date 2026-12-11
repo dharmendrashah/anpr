@@ -4026,7 +4026,7 @@
       "properties": {
         "items": {
           "items": {
-            "$ref": "#/$defs/ModelRecord"
+            "$ref": "#/$defs/ModelView"
           },
           "type": "array"
         }
@@ -4141,6 +4141,117 @@
         "retired"
       ],
       "type": "string"
+    },
+    "ModelView": {
+      "description": "A model with, for a candidate, whether it may be promoted now and why not.",
+      "properties": {
+        "created_at": {
+          "type": "string"
+        },
+        "dataset_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "front_exam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FrontExamResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "front_exam_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "type": "string"
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ocr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OcrMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "promotion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Promotion"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "$ref": "#/$defs/ModelStatus",
+          "default": "candidate"
+        },
+        "task": {
+          "type": "string"
+        },
+        "weights_uri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "created_at",
+        "dataset_version",
+        "front_exam",
+        "front_exam_ref",
+        "id",
+        "metrics",
+        "ocr",
+        "parent_id",
+        "promotion",
+        "status",
+        "task",
+        "weights_uri"
+      ],
+      "type": "object"
     },
     "NetworkInterface": {
       "properties": {
@@ -5231,6 +5342,14 @@
         "added_today": {
           "type": "integer"
         },
+        "checked_read": {
+          "default": 0,
+          "type": "integer"
+        },
+        "corrected": {
+          "default": 0,
+          "type": "integer"
+        },
         "exam_images": {
           "default": 0,
           "type": "integer"
@@ -5249,6 +5368,8 @@
       },
       "required": [
         "added_today",
+        "checked_read",
+        "corrected",
         "exam_images",
         "front_negatives",
         "front_negatives_needed",
@@ -5711,6 +5832,9 @@
     "ModelRecord": {
       "$ref": "#/$defs/ModelRecord"
     },
+    "ModelView": {
+      "$ref": "#/$defs/ModelView"
+    },
     "PrelabelParams": {
       "$ref": "#/$defs/PrelabelParams"
     },
@@ -5792,6 +5916,7 @@
     "JobFailedToStart",
     "ModelRecord",
     "ModelPage",
+    "ModelView",
     "Promotion",
     "Stats",
     "IngestParams",

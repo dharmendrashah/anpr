@@ -243,7 +243,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
 
       {tally && (
         <p className="text-sm text-muted-foreground" data-testid="training-tally">
-          Checked today: <span className="tabular-nums text-foreground">{tally.added_today}</span>. Waiting for the next training run: <span className="tabular-nums text-foreground">{tally.waiting}</span>.
+          Checks of gate captures today: <span className="tabular-nums text-foreground">{tally.added_today}</span>. Waiting for the next training run: <span className="tabular-nums text-foreground">{tally.waiting}</span>.
           {" "}
           Not-front pictures ready for the front finder: <span className="tabular-nums text-foreground">{tally.front_negatives}</span> of {tally.front_negatives_needed}. Set aside for the exam: <span className="tabular-nums text-foreground">{tally.exam_images}</span>.
         </p>
