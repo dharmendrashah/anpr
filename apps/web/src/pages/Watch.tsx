@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { plateOf } from "../lib/captures";
+import { checkLink } from "../lib/check";
 import { clock } from "../lib/time";
 import { useQueryState } from "../lib/urlState";
 
@@ -99,7 +100,7 @@ export function CaptureVideo() {
   }, [api, event?.device_id, reload]);
 
   const { plan, error: planError } = usePlan(event?.device_id ?? "", event?.camera_id ?? "", event?.captured_at ?? "", values.nudge);
-  const back = `/captures?open=${encodeURIComponent(eventId)}`;
+  const back = checkLink("gate", { open: eventId });
 
   if (event === undefined) return <Skeleton className="h-96 w-full" />;
   if (event === null) {

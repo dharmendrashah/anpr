@@ -1,19 +1,19 @@
 import type { ReactNode } from "react";
-import { Camera, ClipboardCheck, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, RefreshCw, type LucideIcon } from "lucide-react";
+import { Camera, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, RefreshCw, type LucideIcon } from "lucide-react";
 import { Navigate, matchPath, useLocation, useNavigate, useParams } from "react-router";
 import { CameraPage } from "./pages/CameraPage";
 import { Cameras } from "./pages/Cameras";
 import { CaptureAnalytics } from "./pages/CaptureAnalytics";
-import { CaptureList } from "./pages/CaptureList";
+import { Check } from "./pages/Check";
 import { Fleet } from "./pages/Fleet";
 import { GateDetail } from "./pages/GateDetail";
 import { NewGate } from "./pages/NewGate";
 import { Overview } from "./pages/Overview";
 import { Releases } from "./pages/Releases";
-import { Review } from "./pages/Review";
 import { Software } from "./pages/Software";
 import { Training } from "./pages/Training";
 import { CaptureVideo, Watch } from "./pages/Watch";
+import { checkLink, type Side } from "./lib/check";
 
 /**
  * Every page of the dashboard, in one place.
@@ -32,23 +32,25 @@ export interface AppRoute {
 
 function OverviewPage() {
   const navigate = useNavigate();
-  return <Overview onGoToReview={() => navigate("/review")} />;
+  return <Overview onGoToReview={() => navigate(checkLink("pictures", { queue: "needs_plate" }))} />;
 }
 
-/** Old links to one capture open the popup over the list. */
-function CaptureLink() {
-  const { eventId = "" } = useParams();
+/** An old address of a list or a capture: the same parameters, on the Check page. */
+function ToCheck({ side }: { side: Side }) {
+  const { eventId } = useParams();
   const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  params.set("open", eventId);
-  return <Navigate to={`/captures?${params}`} replace />;
+  const params = new URLSearchParams({ side });
+  for (const [key, value] of new URLSearchParams(search)) if (key !== "side") params.set(key, value);
+  if (eventId !== undefined) params.set("open", eventId);
+  return <Navigate to={`/check?${params}`} replace />;
 }
 
 export const ROUTES: AppRoute[] = [
   { path: "/overview", title: "Overview", element: <OverviewPage />, nav: { label: "Overview", to: "/overview", icon: LayoutDashboard, group: "Work" } },
-  { path: "/captures", title: "Captures", element: <CaptureList />, nav: { label: "Captures", to: "/captures", icon: Images, group: "Work" } },
+  { path: "/check", title: "Check", element: <Check />, nav: { label: "Check", to: "/check", icon: Images, group: "Work" } },
+  { path: "/captures", title: "Check", element: <ToCheck side="gate" /> },
   { path: "/captures/analytics", title: "Capture analytics", element: <CaptureAnalytics /> },
-  { path: "/captures/:eventId", title: "Capture", element: <CaptureLink /> },
+  { path: "/captures/:eventId", title: "Check", element: <ToCheck side="gate" /> },
   { path: "/captures/:eventId/video", title: "Capture video", element: <CaptureVideo /> },
   { path: "/watch/:gate/:camera", title: "Watch video", element: <Watch /> },
   { path: "/gates", title: "Gates", element: <Fleet />, nav: { label: "Gates", to: "/gates", icon: RadioTower, group: "Work" } },
@@ -57,7 +59,7 @@ export const ROUTES: AppRoute[] = [
   { path: "/software", title: "Software", element: <Software />, nav: { label: "Software", to: "/software", icon: RefreshCw, group: "Work" } },
   { path: "/cameras", title: "Cameras", element: <Cameras />, nav: { label: "Cameras", to: "/cameras", icon: Camera, group: "Work" } },
   { path: "/cameras/:gateId/:cameraId", title: "Camera", element: <CameraPage /> },
-  { path: "/review", title: "Review", element: <Review />, nav: { label: "Review", to: "/review", icon: ClipboardCheck, group: "Models" } },
+  { path: "/review", title: "Check", element: <ToCheck side="pictures" /> },
   { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
   { path: "/releases/:version?", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
 ];
@@ -66,6 +68,10 @@ export function titleFor(pathname: string): string {
   return ROUTES.find((route) => matchPath({ path: route.path, end: true }, pathname))?.title ?? "Not found";
 }
 
+// pages below another one's sidebar item that live at their own address
+const ALSO_UNDER: Record<string, string> = { "/captures": "/check" };
+
 export function isActive(to: string, pathname: string): boolean {
-  return pathname === to || pathname.startsWith(`${to}/`);
+  const own = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  return own(to) || Object.entries(ALSO_UNDER).some(([base, item]) => item === to && own(base));
 }

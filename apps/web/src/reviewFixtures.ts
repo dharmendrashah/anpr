@@ -43,6 +43,8 @@ export function reviewApi(items: ImageView[], over: Partial<Api> = {}, total = i
   return {
     images: vi.fn(async () => ({ total, items })),
     imageCounts: vi.fn(async () => counts),
+    edgeEvents: vi.fn(async () => ({ items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })),
+    trainingTally: vi.fn(async () => ({ added_today: 0, waiting: 0, corrected: 0, checked_read: 0, front_negatives: 0, front_negatives_needed: 75, exam_images: 0 })),
     image: vi.fn(async (id: string) => {
       const found = items.find((item) => item.id === id);
       if (!found) throw new ApiError(404, `unknown image ${id}`);

@@ -33,7 +33,7 @@ describe("App", () => {
   describe("signed in", () => {
     const at = (url: string) => {
       sessionStorage.setItem("anpr-hub-token", "abc");
-      const empty = { items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 }, devices: [], by_decision: {}, events: 0, hours: 24 };
+      const empty = { items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 }, devices: [], queues: {}, by_decision: {}, events: 0, hours: 24 };
       vi.stubGlobal("fetch", vi.fn(async (url: string) => (/\/api\/edge\/events\/[^?]+/.test(url) ? new Response(JSON.stringify({ error: "unknown capture 'evt-1'" }), { status: 404 }) : new Response(JSON.stringify(empty)))));
       return render(
         <MemoryRouter initialEntries={[url]}>
@@ -44,7 +44,7 @@ describe("App", () => {
 
     it("builds the sidebar from the route table, with every page linked", () => {
       at("/overview");
-      for (const [name, href] of [["Overview", "/overview"], ["Captures", "/captures"], ["Gates", "/gates"], ["Review", "/review"], ["Training", "/training"], ["Releases", "/releases"]] as const) {
+      for (const [name, href] of [["Overview", "/overview"], ["Check", "/check"], ["Gates", "/gates"], ["Training", "/training"], ["Releases", "/releases"]] as const) {
         expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
       }
     });
@@ -53,7 +53,7 @@ describe("App", () => {
       at("/gates/gate-01/settings");
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Gate");
       expect(screen.getByRole("link", { name: "Gates" })).toHaveAttribute("aria-current", "page");
-      expect(screen.getByRole("link", { name: "Captures" })).not.toHaveAttribute("aria-current");
+      expect(screen.getByRole("link", { name: "Check" })).not.toHaveAttribute("aria-current");
     });
 
     it("sends the bare address to the overview", () => {
@@ -69,13 +69,13 @@ describe("App", () => {
 
     it("opens a link to a capture as a popup over the list, keeping its filters", async () => {
       at("/captures?open=evt-1&view=all");
-      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Captures");
+      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Check");
       expect(await screen.findByText("unknown capture 'evt-1'")).toBeInTheDocument();
     });
 
     it("sends an old capture link to the popup", async () => {
       at("/captures/evt-1?view=all");
-      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Captures");
+      expect(screen.getByRole("heading", { level: 1, hidden: true })).toHaveTextContent("Check");
       expect(await screen.findByText("unknown capture 'evt-1'")).toBeInTheDocument();
     });
   });

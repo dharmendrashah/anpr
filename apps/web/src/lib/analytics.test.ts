@@ -87,12 +87,12 @@ describe("links to the capture list", () => {
   const link = (changes: Partial<typeof base> = {}, slice = {}) => captureLink(parsed(changes), { from: "2026-12-04", to: "2026-12-04", ...slice });
 
   it("show every capture of the day, with the first camera only, like the chart", () => {
-    expect(link()).toBe("/captures?view=all&from=2026-12-04&to=2026-12-04&twins=hide");
+    expect(link()).toBe("/check?side=gate&view=all&from=2026-12-04&to=2026-12-04&twins=hide");
   });
 
   it("carry the filters and drop the twin rule when twins are included", () => {
     expect(link({ gate: "g1", camera: "c1", version: "2", release: "1.3.0", twins: "show" })).toBe(
-      "/captures?view=all&from=2026-12-04&to=2026-12-04&gate=g1&camera=c1&version=2&release=1.3.0",
+      "/check?side=gate&view=all&from=2026-12-04&to=2026-12-04&gate=g1&camera=c1&version=2&release=1.3.0",
     );
   });
 
@@ -129,7 +129,7 @@ describe("groups", () => {
   it("open the captures of the group over the range, with only the filters the hub names", () => {
     const base = { gate: "", camera: "", backend: "", version: "", release: "", twins: "", split: "", range: "7d", from: "", to: "", sort: "day" };
     const group = { filter: { gate: "g1", camera: "c1", version: "2" } };
-    expect(captureLink(base, groupSlice(group, "2026-12-01", "2026-12-05"))).toBe("/captures?view=all&from=2026-12-01&to=2026-12-05&gate=g1&camera=c1&version=2&twins=hide");
+    expect(captureLink(base, groupSlice(group, "2026-12-01", "2026-12-05"))).toBe("/check?side=gate&view=all&from=2026-12-01&to=2026-12-05&gate=g1&camera=c1&version=2&twins=hide");
     expect(captureLink(base, groupSlice({ filter: { release: "none" } }, "2026-12-01", "2026-12-05"))).toContain("release=none");
   });
 });

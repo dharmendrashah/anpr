@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { byAttention, fleetRows, summarise, type FleetRow } from "../lib/fleet";
 import { percent } from "../lib/captures";
+import { checkLink } from "../lib/check";
 import { ago } from "../lib/time";
 
 const REFRESH_MS = 15000;
@@ -63,7 +64,7 @@ export function Fleet() {
         <div className="flex gap-2">
           {summary.needsLook > 0 && (
             <Button asChild size="sm">
-              <Link to="/captures">Open the queue</Link>
+              <Link to={checkLink("gate", { view: "needs-look" })}>Open the queue</Link>
             </Button>
           )}
           <Button asChild size="sm" variant="outline">

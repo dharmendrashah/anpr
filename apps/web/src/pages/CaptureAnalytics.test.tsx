@@ -41,8 +41,8 @@ describe("capture analytics page", () => {
   it("opens the captures behind each number, with the same days and the first camera only", async () => {
     renderAt("/captures/analytics?gate=gate-01");
     await screen.findByTestId("big-read");
-    expect(within(screen.getByTestId("big-read")).getByRole("link")).toHaveAttribute("href", "/captures?view=all&from=2026-12-03&to=2026-12-05&gate=gate-01&decision=read&twins=hide");
-    expect(within(screen.getByTestId("big-confirmed")).getByRole("link")).toHaveAttribute("href", "/captures?view=all&from=2026-12-03&to=2026-12-05&gate=gate-01&backend=found&decision=read&twins=hide");
+    expect(within(screen.getByTestId("big-read")).getByRole("link")).toHaveAttribute("href", "/check?side=gate&view=all&from=2026-12-03&to=2026-12-05&gate=gate-01&decision=read&twins=hide");
+    expect(within(screen.getByTestId("big-confirmed")).getByRole("link")).toHaveAttribute("href", "/check?side=gate&view=all&from=2026-12-03&to=2026-12-05&gate=gate-01&backend=found&decision=read&twins=hide");
     const list = screen.getByRole("list", { name: "What the parts of a bar mean" });
     expect(within(list).getByRole("link", { name: "2" })).toHaveAttribute("href", expect.stringContaining("decision=not_read"));
   });
@@ -51,7 +51,7 @@ describe("capture analytics page", () => {
     renderAt("/captures/analytics");
     await screen.findByTestId("big-read");
     const table = screen.getAllByRole("table").find((t) => within(t).queryByText("Not known"))!;
-    expect(within(table).getByRole("link", { name: "4 Dec" })).toHaveAttribute("href", "/captures?view=all&from=2026-12-04&to=2026-12-04&twins=hide");
+    expect(within(table).getByRole("link", { name: "4 Dec" })).toHaveAttribute("href", "/check?side=gate&view=all&from=2026-12-04&to=2026-12-04&twins=hide");
   });
 
   it("sorts the table from the address", async () => {
@@ -85,7 +85,7 @@ describe("capture analytics page", () => {
   });
 
   it("is linked from the capture list and from a gate's captures, with the gate kept", async () => {
-    renderAt("/captures?gate=gate-01");
+    renderAt("/check?gate=gate-01");
     expect(await screen.findByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/captures/analytics?gate=gate-01");
   });
 });
@@ -108,7 +108,7 @@ describe("capture analytics by week", () => {
     expect(screen.getByText(/Weeks start on Monday/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Week by week" })).toBeInTheDocument();
     const table = screen.getAllByRole("table").find((t) => within(t).queryByText("Not known"))!;
-    expect(within(table).getByRole("link", { name: "5 Oct to 11 Oct" })).toHaveAttribute("href", "/captures?view=all&from=2026-10-05&to=2026-10-11&twins=hide");
+    expect(within(table).getByRole("link", { name: "5 Oct to 11 Oct" })).toHaveAttribute("href", "/check?side=gate&view=all&from=2026-10-05&to=2026-10-11&twins=hide");
     expect(within(table).getByRole("link", { name: "3 Oct to 4 Oct" })).toBeInTheDocument();
     expect(within(table).getByText("so far")).toBeInTheDocument(); // the week with today in it
   });
@@ -136,7 +136,7 @@ describe("capture analytics split", () => {
     const { api } = renderAt("/captures/analytics?split=gate", fakeApi({ edgeAnalytics: vi.fn(async () => analytics({ groups: groups(2) })) }));
     expect(await screen.findByRole("heading", { name: "By gate" })).toBeInTheDocument();
     expect(lastQuery(api)).toEqual({ range: "7d", split: "gate" });
-    expect(screen.getByRole("link", { name: "Gate 0" })).toHaveAttribute("href", "/captures?view=all&from=2026-12-03&to=2026-12-05&gate=gate-0&twins=hide");
+    expect(screen.getByRole("link", { name: "Gate 0" })).toHaveAttribute("href", "/check?side=gate&view=all&from=2026-12-03&to=2026-12-05&gate=gate-0&twins=hide");
     expect(screen.getByRole("link", { name: /10 of 20 read were confirmed \(50%\)/ })).toHaveAttribute("href", expect.stringContaining("backend=found&decision=read"));
   });
 

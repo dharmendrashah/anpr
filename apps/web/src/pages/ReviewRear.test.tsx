@@ -9,7 +9,7 @@ import { renderAt } from "../test-utils";
 const FRONT = { class_id: 1, box: { cx: 0.4, cy: 0.4, w: 0.5, h: 0.6 }, confidence: 0.9, origin: "ai" } as const;
 const PLATE = { class_id: 0, box: { cx: 0.4, cy: 0.5, w: 0.2, h: 0.1 }, confidence: 0.9, origin: "ai" } as const;
 const REAR = { class_id: 2, box: { cx: 0.4, cy: 0.4, w: 0.5, h: 0.6 }, confidence: 0.8, origin: "ai" } as const;
-const OPEN = "/review?open=a";
+const OPEN = "/check?side=pictures&open=a";
 
 const proposed = (over = {}) =>
   reviewImage("a", { status: "proposed", plate_text: null, suggested_plate: null, proposals: [FRONT, PLATE], ...over });

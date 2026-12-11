@@ -8,8 +8,10 @@ describe("route table", () => {
   });
 
   it("finds the title of a page, with or without path parameters", () => {
-    expect(titleFor("/captures")).toBe("Captures");
-    expect(titleFor("/captures/abc123")).toBe("Capture");
+    expect(titleFor("/check")).toBe("Check");
+    expect(titleFor("/captures")).toBe("Check");
+    expect(titleFor("/captures/abc123")).toBe("Check");
+    expect(titleFor("/captures/abc123/video")).toBe("Capture video");
     expect(titleFor("/gates/new")).toBe("Add a gate");
     expect(titleFor("/gates/gate-01")).toBe("Gate");
     expect(titleFor("/gates/gate-01/settings")).toBe("Gate");
@@ -21,7 +23,15 @@ describe("route table", () => {
     expect(isActive("/gates", "/gates")).toBe(true);
     expect(isActive("/gates", "/gates/gate-01/captures")).toBe(true);
     expect(isActive("/gates", "/gatesway")).toBe(false);
-    expect(isActive("/captures", "/gates")).toBe(false);
+    expect(isActive("/check", "/gates")).toBe(false);
+  });
+
+  it("lights Check on the pages that sit under the old captures address", () => {
+    expect(isActive("/check", "/check")).toBe(true);
+    expect(isActive("/check", "/captures/analytics")).toBe(true);
+    expect(isActive("/check", "/captures/evt-1/video")).toBe(true);
+    expect(isActive("/gates", "/captures/analytics")).toBe(false);
+    expect(isActive("/check", "/capturesque")).toBe(false);
   });
 
   it("puts every sidebar item on a page that exists", () => {

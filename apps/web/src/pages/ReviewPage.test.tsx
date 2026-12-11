@@ -14,7 +14,7 @@ describe("Review page: the list", () => {
 
   it("shows a table with the plate, the status, the boxes and the boxes drawn on the picture", async () => {
     const api = reviewApi([reviewImage("a", { status: "reviewed", plate_text: "1871", annotations: reviewImage("a").proposals })]);
-    renderAt("/review", api);
+    renderAt("/check?side=pictures", api);
     const row = await screen.findByTestId("image-row");
     expect(row).toHaveTextContent("1871");
     expect(row).toHaveTextContent("reviewed");
@@ -28,7 +28,7 @@ describe("Review page: the list", () => {
       reviewImage("p", { audit_pending: true, status: "auto_accepted", plate_text: "2222" }),
       reviewImage("n", { status: "reviewed", plate_text: "3333" }),
     ]);
-    renderAt("/review", api);
+    renderAt("/check?side=pictures", api);
     await screen.findAllByTestId("image-row");
     expect(screen.queryByText("1111")).not.toBeInTheDocument();
     expect(screen.queryByText("2222")).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ describe("Review page: the list", () => {
 
   it("asks the hub for what the address says", async () => {
     const api = reviewApi([reviewImage("a")]);
-    renderAt("/review?queue=reviewed&device=wb2&rear=true&q=18&page=2", api);
+    renderAt("/check?side=pictures&queue=reviewed&device=wb2&rear=true&q=18&page=2", api);
     await screen.findByTestId("image-row");
     expect(api.images).toHaveBeenCalledWith({ status: "reviewed", device: "wb2", rear: "true", q: "18", limit: 25, offset: 25 });
     expect(api.imageCounts).toHaveBeenCalledWith({ device: "wb2", rear: "true", q: "18" });
@@ -46,13 +46,13 @@ describe("Review page: the list", () => {
 
   it("falls back to the defaults for a bad value in a pasted link", async () => {
     const api = reviewApi([reviewImage("a")]);
-    renderAt("/review?queue=nonsense&page=abc&rear=yes", api);
+    renderAt("/check?side=pictures&queue=nonsense&page=abc&rear=yes", api);
     await screen.findByTestId("image-row");
     expect(api.images).toHaveBeenCalledWith({ status: "proposed", limit: 25, offset: 0 });
   });
 
   it("shows how many images each queue holds", async () => {
-    renderAt("/review", reviewApi([reviewImage("a")]));
+    renderAt("/check?side=pictures", reviewApi([reviewImage("a")]));
     await screen.findByTestId("image-row");
     await waitFor(() => expect(screen.getByRole("tab", { name: /Reviewed/ })).toHaveTextContent("3"));
     expect(screen.getByRole("tab", { name: /To review/ })).toHaveAttribute("aria-selected", "true");
@@ -60,10 +60,10 @@ describe("Review page: the list", () => {
 
   it("filters by gate, by rear box and by search, each in the address, and goes back to page 1", async () => {
     const api = reviewApi([reviewImage("a")]);
-    renderAt("/review?page=3", api);
+    renderAt("/check?side=pictures&page=3", api);
     await screen.findByTestId("image-row");
     await userEvent.selectOptions(screen.getByLabelText("Gate"), "wb2");
-    expect(screen.getByTestId("where")).toHaveTextContent("/review?device=wb2");
+    expect(screen.getByTestId("where")).toHaveTextContent("/check?side=pictures&device=wb2");
     expect(screen.getByTestId("where")).not.toHaveTextContent("page=");
     await userEvent.selectOptions(screen.getByLabelText("Rear or side box"), "true");
     expect(screen.getByTestId("where")).toHaveTextContent("rear=true");
@@ -76,7 +76,7 @@ describe("Review page: the list", () => {
 
   it("pages through the list", async () => {
     const api = reviewApi([reviewImage("a")], {}, 60);
-    renderAt("/review", api);
+    renderAt("/check?side=pictures", api);
     await screen.findByTestId("image-row");
     expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -86,19 +86,19 @@ describe("Review page: the list", () => {
   });
 
   it("says so when the list is empty and has nothing to start", async () => {
-    renderAt("/review", reviewApi([]));
+    renderAt("/check?side=pictures", reviewApi([]));
     expect(await screen.findByText("Nothing in this list.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start reviewing" })).toBeDisabled();
   });
 
   it("shows the hub's message when the list cannot be loaded", async () => {
     const api = reviewApi([], { images: vi.fn(async () => Promise.reject(new Error("hub is down"))) });
-    renderAt("/review", api);
+    renderAt("/check?side=pictures", api);
     expect(await screen.findByRole("alert")).toHaveTextContent("hub is down");
   });
 
   it("a row opens the image, from a click or from Enter on the focused row", async () => {
-    renderAt("/review", reviewApi([reviewImage("a"), reviewImage("b")]));
+    renderAt("/check?side=pictures", reviewApi([reviewImage("a"), reviewImage("b")]));
     const rows = await screen.findAllByTestId("image-row");
     expect(rows[0]).toHaveAttribute("tabindex", "0");
     fireEvent.keyDown(rows[1]!, { key: "Enter" });
@@ -107,7 +107,7 @@ describe("Review page: the list", () => {
   });
 
   it("Start reviewing opens the first row", async () => {
-    renderAt("/review", reviewApi([reviewImage("a"), reviewImage("b")]));
+    renderAt("/check?side=pictures", reviewApi([reviewImage("a"), reviewImage("b")]));
     await screen.findAllByTestId("image-row");
     await userEvent.click(screen.getByRole("button", { name: "Start reviewing" }));
     expect(await screen.findByAltText("vehicle frame")).toHaveAttribute("src", "https://x/a.jpg");
@@ -115,7 +115,7 @@ describe("Review page: the list", () => {
 
   it("Refresh asks the hub again, and a quiet revisit does not", async () => {
     const api = reviewApi([reviewImage("a")]);
-    renderAt("/review", api);
+    renderAt("/check?side=pictures", api);
     await screen.findByTestId("image-row");
     expect(api.images).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -124,7 +124,7 @@ describe("Review page: the list", () => {
 
   it("asks once more after a 429", async () => {
     const images = vi.fn().mockRejectedValueOnce(new ApiError(429, "slow down")).mockResolvedValue({ total: 1, items: [reviewImage("a")] });
-    renderAt("/review", reviewApi([], { images }));
+    renderAt("/check?side=pictures", reviewApi([], { images }));
     expect(await screen.findByTestId("image-row", undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(images).toHaveBeenCalledTimes(2);
   });

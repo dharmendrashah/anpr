@@ -19,7 +19,7 @@ describe("Gates table", () => {
   it("summarises the fleet in one sentence and offers the queue when something needs a look", async () => {
     renderAt("/gates");
     expect(await screen.findByText("1 gate, 1 online. 3 captures need a look.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the queue" })).toHaveAttribute("href", "/captures");
+    expect(screen.getByRole("link", { name: "Open the queue" })).toHaveAttribute("href", "/check?side=gate&view=needs-look");
   });
 
   it("says when nothing needs a look and leaves the queue button out", async () => {

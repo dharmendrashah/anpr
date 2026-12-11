@@ -163,7 +163,8 @@ export interface Slice {
 export function captureLink(values: AnalyticsValues, slice: Slice): string {
   const backend = slice.backend ?? values.backend;
   const decision = slice.decision ?? (backend ? "read" : "");
-  return `/captures${toQueryString({
+  return `/check${toQueryString({
+    side: "gate",
     view: "all",
     from: slice.from,
     to: slice.to,

@@ -19,7 +19,7 @@ const noPlate = (id: string, over = {}) =>
     ...over,
   });
 
-const OPEN = "/review?queue=needs_plate&open=a";
+const OPEN = "/check?side=pictures&queue=needs_plate&open=a";
 const where = () => screen.getByTestId("where");
 const field = () => screen.getByLabelText("Plate number");
 
@@ -80,7 +80,7 @@ describe("plate-only layout and the plate field", () => {
   });
 
   it("other queues open the full editor", async () => {
-    renderAt("/review?open=a", reviewApi([noPlate("a", { status: "proposed", proposals: [FRONT, PLATE] })]));
+    renderAt("/check?side=pictures&open=a", reviewApi([noPlate("a", { status: "proposed", proposals: [FRONT, PLATE] })]));
     expect(await screen.findByTestId("box-surface")).toBeInTheDocument();
   });
 
@@ -187,7 +187,7 @@ describe("plate-only layout and the plate field", () => {
   });
 
   it("a saved plate is shown and never blanked", async () => {
-    renderAt("/review?open=a", reviewApi([reviewImage("a", { plate_text: "283KH", suggested_plate: "1568MH" })]));
+    renderAt("/check?side=pictures&open=a", reviewApi([reviewImage("a", { plate_text: "283KH", suggested_plate: "1568MH" })]));
     await screen.findByAltText("vehicle frame");
     expect(field()).toHaveValue("283KH");
   });
@@ -228,7 +228,7 @@ describe("plate-only layout and the plate field", () => {
 
   it("an exam image is read-only: no field, no Accept, Reject or golden, and its keys do nothing", async () => {
     const api = reviewApi([reviewImage("a", { exam: true, status: "reviewed", plate_text: "9999" }), reviewImage("b")]);
-    renderAt("/review?open=a", api);
+    renderAt("/check?side=pictures&open=a", api);
     await screen.findByAltText("vehicle frame");
     expect(screen.getByText(/Exam image: typed on the exam screens/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Plate number")).not.toBeInTheDocument();
@@ -244,7 +244,7 @@ describe("plate-only layout and the plate field", () => {
   });
 
   it("an exam image's boxes cannot be drawn on", async () => {
-    renderAt("/review?open=a", reviewApi([reviewImage("a", { exam: true, status: "reviewed", annotations: [FRONT, PLATE] })]));
+    renderAt("/check?side=pictures&open=a", reviewApi([reviewImage("a", { exam: true, status: "reviewed", annotations: [FRONT, PLATE] })]));
     const surface = await screen.findByTestId("box-surface");
     surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect;
     const before = screen.getAllByTestId("box").length;
@@ -317,7 +317,7 @@ describe("plate-only layout and the plate field", () => {
 
   it("accepting a saved plate without typing keeps it", async () => {
     const api = reviewApi([reviewImage("a", { status: "reviewed", plate_text: "283KH", annotations: [FRONT, PLATE] }), reviewImage("b")]);
-    renderAt("/review?queue=reviewed&open=a", api);
+    renderAt("/check?side=pictures&queue=reviewed&open=a", api);
     await screen.findByAltText("vehicle frame");
     await userEvent.click(screen.getByRole("button", { name: /Accept/ }));
     await waitFor(() => expect(api.review).toHaveBeenCalledWith("a", expect.objectContaining({ plate_text: "283KH" })));
@@ -381,7 +381,7 @@ describe("plate-only layout and the plate field", () => {
 
   it("an audit-queue image is blind even after a save cleared its audit flag", async () => {
     renderAt(
-      "/review?queue=audit&open=a",
+      "/check?side=pictures&queue=audit&open=a",
       reviewApi([reviewImage("a", { status: "reviewed", audit_pending: false, plate_text: "9999", suggested_plate: "1568MH" })]),
     );
     await screen.findByAltText("vehicle frame");
@@ -391,7 +391,7 @@ describe("plate-only layout and the plate field", () => {
 
   it("an audit image shows no device read and no saved plate", async () => {
     renderAt(
-      "/review?queue=audit&open=a",
+      "/check?side=pictures&queue=audit&open=a",
       reviewApi([reviewImage("a", { audit_pending: true, status: "auto_accepted", plate_text: "9999", suggested_plate: "1568MH" })]),
     );
     await screen.findByAltText("vehicle frame");

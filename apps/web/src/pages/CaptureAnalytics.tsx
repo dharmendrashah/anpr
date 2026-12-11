@@ -39,6 +39,7 @@ import {
   type Slice,
   type SortKey,
 } from "../lib/analytics";
+import { checkLink } from "../lib/check";
 import { ago } from "../lib/time";
 import { useQueryState } from "../lib/urlState";
 
@@ -143,7 +144,7 @@ export function CaptureAnalytics() {
 
   const link = (slice: Slice) => captureLink(values, slice);
   const dayLink = (day: string, extra: Partial<Slice> = {}) => link({ from: day, to: day, ...extra });
-  const rangeLink = (extra: Partial<Slice> = {}) => (data ? link({ from: data.first_day, to: data.last_day, ...extra }) : "/captures");
+  const rangeLink = (extra: Partial<Slice> = {}) => (data ? link({ from: data.first_day, to: data.last_day, ...extra }) : checkLink("gate"));
 
   const grain = data?.grain ?? "day";
   const spanLink = (start: string, end: string, extra: Partial<Slice> = {}) => link({ from: start, to: end, ...extra });
@@ -184,7 +185,7 @@ export function CaptureAnalytics() {
     <div className={`space-y-6 transition-opacity ${loading && data ? "opacity-60" : ""}`} aria-busy={loading}>
       <PatternDefs />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to="/captures" className="text-sm underline underline-offset-2 focus-visible:outline-2">
+        <Link to={checkLink("gate")} className="text-sm underline underline-offset-2 focus-visible:outline-2">
           Back to captures
         </Link>
         <p className="text-sm text-muted-foreground">Days are Oman time{data ? ` (${data.zone})` : ""}.</p>
