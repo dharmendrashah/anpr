@@ -119,3 +119,20 @@ def test_an_agent_without_an_updater_reports_no_update_state() -> None:
     hub = FakeHub(Ack(30))
     Agent(_collector(FakeDocker(RUNNING), FakeClock()), hub, lambda _: None).step()
     assert hub.sent[0]["update_state"] is None
+
+
+def test_the_order_and_each_change_of_update_state_are_logged_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = World()
+    hub = FakeHub(world.ack("1.7.0"))
+    agent = Agent(
+        _collector(FakeDocker(RUNNING), FakeClock()), hub, lambda _: None, world.updater()
+    )
+    with caplog.at_level("INFO", logger="anpr_agent"):
+        agent.step()
+        agent.step()
+        agent.step()
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("update:")]
+    assert lines[0].startswith("update: hub asks for 1.7.0; state")
+    assert len(lines) == len(set(lines))  # the same line is never repeated back to back

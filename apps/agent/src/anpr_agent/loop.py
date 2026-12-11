@@ -28,6 +28,7 @@ class Agent:
         self._sleep = sleep
         self._updater = updater
         self._failures = 0
+        self._told: tuple[str | None, tuple[str, str]] | None = None
 
     def step(self) -> float:
         """Send one report; return how many seconds to wait before the next."""
@@ -50,8 +51,19 @@ class Agent:
         if self._updater is None:
             return wait
         self._updater.advance(ack)
+        self._tell(ack.update.target if ack.update else None)
         hint = self._updater.wait_hint()
         return wait if hint is None else min(wait, hint)
+
+    def _tell(self, ordered: str | None) -> None:
+        """Log the hub's order and the update state, each time either changes."""
+        assert self._updater is not None
+        now = (ordered, self._updater.status())
+        if now == self._told:
+            return
+        self._told = now
+        state, note = now[1]
+        log.info("update: hub asks for %s; state %s %s", ordered or "no change", state, note)
 
     def _report(self) -> Report:
         report = self._collector.collect()
