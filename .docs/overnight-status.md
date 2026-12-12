@@ -331,3 +331,9 @@ Not verified:
 ## Rule from the owner (12 Dec): model quality only
 
 No new hub features. Work only on what blocks or improves model quality: labelling, reviewing, deployment, training. Anything else waits.
+
+## Front finder plan, 12 Dec (doc 28)
+
+- Edge 1.8.0 (10% front size rule, digit reader moved) is tagged and published; on no gate. Not verified on a Jetson.
+- Numbers corrected from all 877 captures (the first version used 259): 270 of 682 checked captures are "not a front" (104 rear, 65 side, 101 no kind); 250 have a picture, none has a box. 10% keeps 69 of 270 not-fronts and would ignore 53 of 340 backend-confirmed captures (16%).
+- Open for the owner: trial 1.8.0 on `gate-wb1-right` only (recommended); judge the front finder by the front exam; build the box tool (step 1). Plan: `.docs/28-ignore-rear-and-side-plan.md`.
