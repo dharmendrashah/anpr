@@ -53,7 +53,7 @@ MODEL_TYPES: tuple[ModelType, ...] = (
         kind="reader",
         train_job="train_digits",
         in_bundle=True,
-        auto_train=False,
+        auto_train=True,
         auto_promote=False,
         score_label="Digits read exactly",
     ),

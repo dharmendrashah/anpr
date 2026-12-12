@@ -14,7 +14,7 @@ from anpr_core.model_types import MODEL_TYPES
 from anpr_core.rear_proposals import is_rear_proposal
 from anpr_core.records import ImageRecord, ReviewStatus
 
-AUTO_TRAIN_TASKS = tuple(t.task for t in MODEL_TYPES if t.auto_train)  # the finders
+AUTO_TRAIN_TASKS = tuple(t.task for t in MODEL_TYPES if t.auto_train)
 
 
 @dataclass(frozen=True)

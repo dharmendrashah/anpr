@@ -691,9 +691,14 @@ class Hub:
 
     def _start_training(self, task: str) -> bool:
         """The automatic start of one model's run. False when one is going or could not start."""
-        params = self._train_params(TrainJobParams(task=task))
+        if model_type(task).train_job == "train_digits":
+            kind = JobKind.TRAIN_DIGITS
+            params = TrainDigitsParams().model_dump(mode="json")
+        else:
+            kind = JobKind.TRAIN
+            params = self._train_params(TrainJobParams(task=task))
         try:
-            response = self._start_job(JobKind.TRAIN, params, AUTO_TRAIN_NOTE)
+            response = self._start_job(kind, params, AUTO_TRAIN_NOTE)
         except HttpError:
             return False
         return response.status == 201

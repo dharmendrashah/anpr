@@ -28,8 +28,8 @@ def test_the_readers_match_the_reader_tasks() -> None:
     assert {t.task for t in MODEL_TYPES if t.kind == "reader"} == set(READER_TASKS)
 
 
-def test_only_the_finders_start_a_run_by_themselves() -> None:
-    assert AUTO_TRAIN_TASKS == ("truck_front", "plate")
+def test_the_finders_and_the_digit_reader_start_a_run_by_themselves() -> None:
+    assert AUTO_TRAIN_TASKS == ("truck_front", "plate", "plate_digits")
 
 
 def test_each_trained_model_names_the_job_that_trains_it() -> None:

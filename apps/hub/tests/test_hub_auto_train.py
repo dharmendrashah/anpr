@@ -64,7 +64,36 @@ def test_the_review_that_reaches_the_threshold_starts_both_finders(world: World)
     tasks = sorted(str(j.params["task"]) for j in _train_jobs(world))
     assert tasks == ["plate", "truck_front"]
     assert all("by itself" in j.message for j in _train_jobs(world))
-    assert len(world.launched) == 2
+    assert len(world.launched) == 3  # the two finders and the digit reader
+
+
+def test_the_digit_reader_starts_with_the_finders_and_never_chooses_itself() -> None:
+    hub = build_hub(auto_train=RULE, auto_promote=True)
+    _start_both(hub)
+    digits = [j for j in hub.jobs.list() if j.kind is JobKind.TRAIN_DIGITS]
+    assert len(digits) == 1
+    assert "by itself" in digits[0].message
+    assert "auto_promote" not in digits[0].params
+
+
+def test_a_running_digit_reader_run_is_not_started_twice(world: World) -> None:
+    world.jobs.save(
+        JobRecord(
+            id="digits",
+            kind=JobKind.TRAIN_DIGITS,
+            status=JobStatus.RUNNING,
+            created_at=world.now,
+            started_at=world.now,
+        )
+    )
+    _seed(world, 3)
+    for name in ("p0", "p1", "p2"):
+        assert _review(world, name) == 200
+        world.mono += 1000
+    assert [j for j in world.jobs.list() if j.kind is JobKind.TRAIN_DIGITS] == [
+        world.jobs.get("digits")
+    ]
+    assert len(_train_jobs(world)) == 2
 
 
 def test_a_second_start_waits_for_the_cooldown(world: World) -> None:

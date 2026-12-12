@@ -99,7 +99,7 @@ def cut_plate_from_image(frame: Image.Image, box: Box) -> Image.Image:
 
 
 VERIFIED = "verified"  # digits the backend confirmed: clean, but digits only and not typed
-MAX_VERIFIED_PER_PLATE = 3  # one truck passes many times; it should not dominate
+MAX_VERIFIED_PER_PLATE = 8  # one truck passes many times; it should not dominate
 WEAK = "weak"  # plates labelled only with the digits the old reader saw: noisy, for pretraining
 
 

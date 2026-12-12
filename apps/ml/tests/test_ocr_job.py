@@ -193,7 +193,7 @@ def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_golden_or_t
     records = [
         *_typed(30),
         golden,
-        *[_backend_read(f"same{k}", "3344") for k in range(5)],  # one truck passing again
+        *[_backend_read(f"same{k:02d}", "3344") for k in range(11)],  # one truck passing again
         _backend_read("other", "5566"),
         _backend_read("like-golden", "1871"),
         _backend_read("blurred", "7788", plate_unreadable=True),
@@ -202,8 +202,8 @@ def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_golden_or_t
     _add(services, jpeg, records)
     manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
     kept = {item.id: item.text for item in manifest.of_split("verified")}
-    assert kept == {"same0": "3344", "same1": "3344", "same2": "3344", "other": "5566"}
-    assert manifest.counts["verified"] == 4
+    assert kept == {**{f"same{k:02d}": "3344" for k in range(8)}, "other": "5566"}
+    assert manifest.counts["verified"] == 9
     assert all((tmp_path / "ocr" / item.file).is_file() for item in manifest.of_split("verified"))
 
 
