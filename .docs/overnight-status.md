@@ -357,3 +357,8 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Deviations from plan v5: no `item=` in the address (a reload resumes from the hub list); no "Ask the AI" button in the plate step (the gate read is offered, AI suggestion left to the full editor); audit (blind) captures are left out of the new queue; R4 (runner as the default for `/check`) is held until the owner has used R2 and R3.
 - Not verified: any save against the live hub by writing (the browser pass used a read-only proxy, so only reads and layout were seen at 1280 and 360 px); undo of `near_enough` on the live hub (the hub code accepts null).
 - Ask the owner to try `/check/run` and `/check/run?run=new`, answer the fronts list, and report how it feels.
+
+## 12 Dec, evening: front finder run started
+- Owner labelled many close or far pictures (near yes 259, no 197 in image records). Train job `57465719d832` (task `truck_front`, 50 epochs, spot GPU on `g2-standard-4`, asia-south1-b) started 17:26 UTC. A job cannot promote the model by itself; `truck_front` auto_promote is off.
+- Exam count now (sim2): near fronts 127 of 160 the chosen model keeps (61 more not yet run through it), false fronts 14 of 25, rejected 22 of 30. The exam is not frozen yet. This run is judged by the golden "not worse" check only and cannot pass the front gate until the exam is frozen and passed.
+- Not verified: how a two-class finder trains from the one-class chosen weights.
