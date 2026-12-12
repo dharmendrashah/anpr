@@ -6,9 +6,10 @@ import { CAPTURE_DEFAULTS, parseCaptureQuery, toEventQuery } from "../lib/captur
 import { SIDES, checkLink, parseSide, type Side } from "../lib/check";
 import { CaptureList } from "./CaptureList";
 import { CheckAll } from "./CheckAll";
+import { CheckPassed } from "./CheckPassed";
 import { Review } from "./Review";
 
-const SIDE_LABEL: Record<Side, string> = { all: "All", gate: "From the gate", pictures: "Older pictures" };
+const SIDE_LABEL: Record<Side, string> = { all: "All", gate: "From the gate", pictures: "Older pictures", passed: "Passed by backend" };
 const REFRESH_MS = 30000;
 const NO_DISTANCE_HOURS = 720;
 
@@ -126,7 +127,7 @@ export function Check() {
           <Link to="/check/run?run=new">Check one by one</Link>
         </Button>
       </div>
-      {side === "all" ? <CheckAll /> : side === "gate" ? <CaptureList /> : <Review />}
+      {side === "all" ? <CheckAll /> : side === "gate" ? <CaptureList /> : side === "passed" ? <CheckPassed /> : <Review />}
     </div>
   );
 }

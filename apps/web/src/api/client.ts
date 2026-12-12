@@ -41,6 +41,7 @@ import type {
   JobCreated,
   JobPage,
   ModelPage,
+  PassedSummary,
   ModelTypePage,
   Verdict,
   Promotion,
@@ -109,6 +110,15 @@ export interface CheckQuery extends EventQuery {
   rear?: "true";
 }
 
+/** The filters that choose the captures the "Passed by backend" totals are counted over. */
+export interface PassedQuery {
+  device?: string;
+  q?: string;
+  hours?: number;
+  from?: string;
+  to?: string;
+}
+
 /** What the analytics page asks for: a named range or Oman dates, and the filters that narrow it. */
 export interface AnalyticsQuery {
   range?: string;
@@ -161,6 +171,8 @@ export interface Api {
   trainingTally(): Promise<TrainingTally>;
   edgeStats(hours?: number): Promise<EdgeStats>;
   edgeAnalytics(query?: AnalyticsQuery): Promise<AnalyticsView>;
+  /** Counts and step times of what the backend passed, over every capture in the period. */
+  edgePassed(query?: PassedQuery): Promise<PassedSummary>;
   cameras(): Promise<CameraPage>;
   camera(device: string, camera: string): Promise<CameraDetail>;
   saveCamera(device: string, camera: string, body: CameraSave): Promise<CameraDetail>;
@@ -223,7 +235,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     return payload as T;
   }
 
-  const queryString = (query: ImageQuery | EventQuery | VideoQuery | AnalyticsQuery): string => {
+  const queryString = (query: ImageQuery | EventQuery | VideoQuery | AnalyticsQuery | PassedQuery): string => {
     const parts = Object.entries(query)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
@@ -294,6 +306,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     publishRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/release`),
     withdrawRelease: (version) => call("POST", `/api/releases/${encodeURIComponent(version)}/withdraw`),
     edgeAnalytics: (query = {}) => call("GET", `/api/edge/analytics${queryString(query)}`),
+    edgePassed: (query = {}) => call("GET", `/api/edge/passed${queryString(query)}`),
     edgeStats: (hours) => call("GET", `/api/edge/stats${hours ? `?hours=${hours}` : ""}`),
   };
 }

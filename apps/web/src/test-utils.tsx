@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { expect, vi } from "vitest";
 import type { Api } from "./api/client";
-import type { AgentDetail, AnalyticsView, CheckItem, DeviceStats, DeviceView, EventDetail, EventView, SoftwareView, VehicleCounts } from "./api/types.gen";
+import type { AgentDetail, AnalyticsView, CheckItem, DeviceStats, DeviceView, EventDetail, EventView, PassedSummary, SoftwareView, StepTimes, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
 import { ROUTES } from "./routes";
 
@@ -52,6 +52,31 @@ export const checkItem = (over: Partial<CheckItem> = {}): CheckItem => ({
   kind: "gate", id: "evt-1", at: "2026-12-09T09:59:30Z", device: "gate-01", state: "needs_look", reasons: ["held"], plate: "56880", blind: false,
   golden: false, exam: false, image_id: null, image_url: "https://signed.example/x.jpg", queue: null, backend_confirmed: false, event: capture(), ...over,
 });
+
+const steps = (n: number, median_ms: number | null, p95_ms: number | null): StepTimes => ({ n, median_ms, p95_ms });
+
+/** What the backend passed: 12 exact and 2 partial matches, one plate finder and one digit reader. */
+export const passedSummary = (over: Partial<PassedSummary> = {}): PassedSummary => ({
+  captures: 20, answered: 16, exact: 12, partial: 2, no_answer: 4, checked: 5, checked_not_front: 1,
+  models: [
+    { task: "plate", model_id: "plate-6d51d47e50", answered: 16, exact: 12, times: steps(14, 64, 109) },
+    { task: "plate_digits", model_id: "plate_digits-d5b45bfa1f", answered: 16, exact: 12, times: steps(14, 78, 136) },
+  ],
+  steps: { vehicle: steps(14, 91, 125), plate: steps(14, 64, 109), digits: steps(14, 78, 136), backend: steps(14, 851, 1743), whole: steps(14, 1072, 2043) },
+  ...over,
+});
+
+/** A gate capture the backend passed, with every step timed. */
+export const passedItem = (id = "evt-1", over: Partial<CheckItem> = {}): CheckItem =>
+  checkItem({
+    id, state: "checked", reasons: [], backend_confirmed: true,
+    event: capture(id, {
+      decision: "read", digits: "56880",
+      timings: { vehicle_ms: 80, plate_ms: 60, ocr_ms: 70, backend_ms: 900, total_ms: 1100 },
+      verification: { status: "verified", queried: "56880", match_type: "ALL_DIGITS", matched_value: "56880", next_action: null, http_status: 200, message: "found" },
+    }),
+    ...over,
+  });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({
   ...capture(id), previous_id: null, next_id: "evt-2", position: 1, of: 3, ...over,
@@ -106,6 +131,8 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     modelTypes: vi.fn(async () => ({ items: [] })),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeAnalytics: vi.fn(async () => analytics()),
+    edgePassed: vi.fn(async () => passedSummary()),
+    models: vi.fn(async () => ({ items: [{ id: "plate-6d51d47e50", version: 7 }, { id: "plate_digits-d5b45bfa1f", version: 2 }] })) as never,
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
     edgeEvent: vi.fn(async () => detail()),
     check: vi.fn(async () => ({ items: [checkItem()], total: 1, counts: { all: 5, needs_look: 3, checked: 1, wrong: 1, audit: 0 } })),

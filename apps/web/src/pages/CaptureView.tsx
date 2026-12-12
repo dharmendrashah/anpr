@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import type { EventQuery } from "../api/client";
 import type { EventDetail } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { CaptureCheck } from "../components/CaptureCheck";
@@ -26,23 +27,36 @@ const TONE_TEXT: Record<Tone, string> = {
 };
 
 /** The popup over the capture list. Its address is `?open=<capture id>` plus the list's filters. */
-export function CaptureDialog({ openId, nav, onOpen, onClose }: { openId: string; nav?: PopupNav; onOpen: (id: string) => void; onClose: () => void }) {
+export function CaptureDialog({
+  openId,
+  nav,
+  light = false,
+  onOpen,
+  onClose,
+}: {
+  openId: string;
+  nav?: PopupNav;
+  /** The page walks its own rows, so the hub need not scan for neighbours that the address's filters do not describe. */
+  light?: boolean;
+  onOpen: (id: string) => void;
+  onClose: () => void;
+}) {
   return (
     <Dialog open={openId !== ""} onOpenChange={(now) => !now && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl" aria-describedby={undefined}>
         <DialogTitle className="sr-only">Capture</DialogTitle>
         <DialogDescription className="sr-only">The picture, what the gate found, and the check.</DialogDescription>
-        {openId !== "" && <CaptureDetail eventId={openId} nav={nav} onOpen={onOpen} onClose={onClose} />}
+        {openId !== "" && <CaptureDetail eventId={openId} nav={nav} light={light} onOpen={onOpen} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function CaptureDetail({ eventId, nav, onOpen, onClose }: { eventId: string; nav?: PopupNav; onOpen: (id: string) => void; onClose: () => void }) {
+function CaptureDetail({ eventId, nav, light, onOpen, onClose }: { eventId: string; nav?: PopupNav; light: boolean; onOpen: (id: string) => void; onClose: () => void }) {
   const api = useApi();
   const [raw] = useQueryState(CAPTURE_DEFAULTS);
   const parsed = parseCaptureQuery(raw);
-  const query = toEventQuery(parsed);
+  const query: EventQuery = { ...toEventQuery(parsed), ...(light ? { neighbours: "0" as const } : {}) };
   const key = (id: string) => `${id}|${JSON.stringify(query)}`;
   const fetchOne = useCallback(
     async (id: string): Promise<EventDetail> => {
