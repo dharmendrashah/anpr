@@ -1,0 +1,85 @@
+# Data quality plan: two leaks in the training data (12 Dec)
+
+Rule from the owner: no new hub features. Only work that makes the models better. Each step below fixes the data, or measures it, so a score means what it says.
+
+## Problem A: the model learns from its own labels
+
+1,482 of 4,051 pictures were accepted by the auto-accept rule (every box at 0.7 confidence or more, a front with a plate). No person looked at them. `ImageRecord.training_labels()` returns their boxes as trusted, so they go into train **and validation**.
+
+Why it hurts:
+- A model trained on its own confident boxes learns to repeat them. Its mistakes become labels.
+- They are the easy pictures. The hard ones (dirty plates, night, odd angles) go to a person, so the model sees too few of them.
+- Validation made of the model's own answers rewards agreeing with itself. The score goes up without the model getting better.
+
+Golden and exam are already human-only. So the final scores are honest, but what the model learns and what the validation set says are not.
+
+### Steps
+
+**A1. Measure how wrong auto-accepted boxes are (no code, a script).**
+- Plate text: the 10% audit sample is typed blind by a person. Compare with the device read.
+- Boxes: when a person opens an auto-accepted picture and saves it, the original boxes are still in `proposals`. Compare them with the saved boxes (overlap). Report: share changed, share moved more than a small amount, by gate and by day or night.
+- If fewer than about 100 pictures have been looked at, a person checks a random 150 auto-accepted pictures first.
+
+**A2. Validation uses human-reviewed pictures only (small code change, do it now).**
+In `assign_splits`, an auto-accepted picture can go to `train` but never to `val`. The score on validation then never rewards agreeing with the model. Test: no auto-accepted id is ever in `val`.
+
+**A3. Test whether auto-accepted pictures help (one training pair).**
+Train the plate finder twice on the same seed: human-only, and human plus auto-accepted. Compare on golden and on the exam. Keep the setting that scores higher. If human plus auto-accepted is not better by 0.01, switch them off for training: add a `train_on_auto_accepted` flag to the export, default decided by this result.
+
+**A4. Lower what auto-accept lets through (only if A1 shows errors).**
+If A1 finds more than 3% wrong boxes, raise the bar (0.7 to 0.85) or add a rule (box sizes inside normal limits). Then run `tidy`: pictures that no longer qualify go back to the review queue.
+
+## Problem B: the same vehicle sits on both sides of the split
+
+A picture's `group` is `gate/day/plate digits` taken from the file name. A truck that passes on two days, or at two gates, has two groups and can land in train, validation and golden. Three cases:
+
+1. Same truck, a different day, one in train and one in golden. Exam already blocks this with the plate digits and a ten minute window (`ExamKeys`). **Golden does not**: `assign_splits` only excludes the golden group itself.
+2. Same truck in train and validation. Validation is optimistic.
+3. Same plate digits in the digit reader's training and golden. The digit export already blocks it, which is why the golden has 66 of 150 shared digits only for the older chosen reader.
+
+The finder's score on golden is the number that picks models and releases, so case 1 matters most.
+
+### Steps
+
+**B1. Count it (script, read only).** Over all records: pictures in train or val that touch a golden picture (same digits, or same gate within ten minutes); pictures in val whose digits also appear in train. This tells how much each score was inflated.
+
+**B2. Golden uses the exam rule (small code change).**
+`assign_splits` excludes any picture that touches a golden picture, using `ExamKeys` with `member = golden`. Tests: a same-plate picture on another day is excluded; a same-gate picture five minutes later is excluded; an unrelated picture is kept. The golden set itself does not change.
+
+**B3. One group per vehicle (code change plus a new seed).**
+Join groups that share plate digits or sit within ten minutes at the same gate (union of groups). The split then keeps one truck on one side. Pictures without digits keep their old group. The split seed moves from `v1` to `v2` because pictures change sides. Scores from before and after are **not comparable**, so models are measured again after it (step C).
+
+**B4. Say how many pictures were lost.** The export prints the number excluded by each rule. If more than about 15% of reviewed pictures leave, stop and read the list before training.
+
+## Order and what each step costs
+
+| Step | Needs | Done when |
+|---|---|---|
+| A1, B1 | data download (running), a script | numbers in `overnight-status.md` |
+| A2, B2 | small code change plus tests | CI green |
+| B3, B4 | code change plus tests, new seed | CI green, counts recorded |
+| C. Re-measure every model on the golden set | the existing score job (step 9 of doc 26) | every model on the same golden set |
+| A3 | two GPU runs of the plate finder | the better setting chosen by golden and exam, not by validation |
+| A4 | only if A1 says so | |
+
+Do not train a model for release before B2 and C. A new golden set (the person's labelled captures) goes in after B2, so it is checked by the same rule.
+
+## What is not decided here
+
+- The value of A3 and A4 depends on A1.
+- Which captures from the person's labelled data become golden. They must be reviewed, never auto-accepted, and must not touch training pictures (B2 checks this).
+
+## Measured on 12 Dec (4,054 records, read only; script not kept)
+
+A1, auto-accepted pictures
+- 1,482 are auto-accepted. All are old imported pictures from `wb1-right` (1,156) and `wb2-right` (326). No live gate capture is auto-accepted. None has typed or backend digits. The audit sample was already reviewed, so none is left to audit.
+- Human-reviewed pictures that had a proposal (the model's box at the start): the plate box moved by more than 20% overlap in 53 of 772 (7%) and by more than half in 38 (5%). The truck front changed in 11 of 1,141 (1%). These are pictures a person looked at, mostly because the model was not confident, so the real error of auto-accepted boxes is probably lower. It is not measured. A person must check a random 150 to know.
+- In the splits: 1,252 auto-accepted pictures train and 220 are in validation (1,185 human-reviewed pictures train). Auto-accepted pictures are 51% of train and 34% of validation.
+
+B1, leaks
+- 370 pictures in train or validation touch a golden picture (same digits or same gate within ten minutes): 318 in train, 52 in validation. That is 13% of the 2,873 trained and validated pictures.
+- 76 of 436 validation pictures (17%) have plate digits that also appear in train.
+
+New finding, golden
+- All 201 golden pictures are old imports from `wb1-right` (102) and `wb2-right` (99). None is from `gate-wb1-left`, `gate-wb2-left` or a live edge capture, and no golden picture is a night, left-gate or recent capture. The golden score says how a model reads the old imports, not the live gates. Reviewed pictures from the live edge: `gate-wb1-right` 273, `gate-wb1-left` 199, `gate-wb2-left` 108, `gate-wb2-right` 94.
+- So the new golden set must be drawn from live gate captures, spread over all four gates and day and night, by the person's labels and by the rule in B2.
