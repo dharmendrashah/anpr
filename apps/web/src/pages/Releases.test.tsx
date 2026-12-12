@@ -8,7 +8,7 @@ import { expectPlainWords, renderAt } from "../test-utils";
 const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelView => ({
   id, task, status, version: 1, released_in: [], promotion: null, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null, promoted_at: null, promoted_by: null,
   metrics: task === "plate_digits" ? null : { golden_version: "g", images: 100, map50: 0.9, map50_95: 0.5, per_class_map50_95: {} },
-  ocr: task === "plate_digits" ? { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0 } : null,
+  ocr: task === "plate_digits" ? { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0, live_version: null, live_images: 0, live_exact: null } : null,
 });
 const pilotCapable = (over: Partial<ModelRecord> = {}): ModelView => ({ ...model("truck_front", "truck_front-2", "candidate"), ...over });
 const champions = [model("truck_front", "truck_front-1"), model("plate", "plate-1"), model("plate_digits", "plate_digits-1")];

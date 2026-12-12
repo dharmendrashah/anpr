@@ -41,12 +41,14 @@ class OcrItem(BaseModel):
 
 
 class OcrManifest(BaseModel):
-    """What went into a reading data set. `golden_version` identifies the test plates and texts."""
+    """What went into a reading data set. `golden_version` identifies the test plates and texts;
+    `live_version` the newest passes kept for the second test."""
 
     model_config = ConfigDict(frozen=True)
 
     version: str
     golden_version: str | None
+    live_version: str | None = None
     counts: dict[str, int]
     items: list[OcrItem]
 
@@ -134,29 +136,50 @@ def weak_samples(
     return chosen
 
 
+LIVE = "live"  # the newest backend-confirmed passes: a second test, never trained on
+LIVE_SHARE = 0.2  # of the passes, the newest ones, so training keeps most of them
+LIVE_MAX = 60
+
+
+def _confirmed_untyped(records: Sequence[ImageRecord], typed_ids: set[str]) -> list[ImageRecord]:
+    exam = ExamKeys(records)
+    return [
+        r
+        for r in records
+        if r.backend_digits is not None
+        and r.backend_plate is not None
+        and r.id not in typed_ids
+        and r.plate_text is None
+        and not (r.golden or r.plate_unreadable or exam.touches(r))
+    ]
+
+
+def live_samples(records: Sequence[ImageRecord], typed_ids: set[str]) -> list[str]:
+    """Ids of the newest passes the backend confirmed and nobody typed. They are the live test.
+
+    A plate may repeat here and in training: live traffic repeats too.
+    """
+    passes = sorted(
+        _confirmed_untyped(records, typed_ids), key=lambda r: (r.captured_at or "", r.id)
+    )
+    size = min(LIVE_MAX, int(len(passes) * LIVE_SHARE))
+    return [r.id for r in passes[len(passes) - size :]]
+
+
 def verified_samples(
-    records: Sequence[ImageRecord], typed_ids: set[str], held_out_digits: set[str]
+    records: Sequence[ImageRecord], typed_ids: set[str], live_ids: set[str]
 ) -> list[str]:
     """Ids of photos the backend confirmed and nobody typed, at most a few per plate number.
 
-    Plates that look like a golden or validation plate are left out: they must stay unseen.
+    The live test passes are left out. A plate that looks like a golden or validation plate is
+    allowed: the owner chose to let the reader learn the trucks that really pass.
     """
-    exam = ExamKeys(records)
     taken: dict[str, int] = {}
     chosen = []
-    for record in sorted(records, key=lambda r: r.id):
+    for record in sorted(_confirmed_untyped(records, typed_ids), key=lambda r: r.id):
+        assert record.backend_digits is not None
         digits = record.backend_digits
-        if (
-            digits is None
-            or exam.touches(record)
-            or record.backend_plate is None
-            or record.id in typed_ids
-            or record.golden
-            or record.plate_text is not None
-            or record.plate_unreadable
-            or digits in held_out_digits
-            or taken.get(digits, 0) >= MAX_VERIFIED_PER_PLATE
-        ):
+        if record.id in live_ids or taken.get(digits, 0) >= MAX_VERIFIED_PER_PLATE:
             continue
         taken[digits] = taken.get(digits, 0) + 1
         chosen.append(record.id)
@@ -199,30 +222,34 @@ def export_ocr_dataset(
     typed_ids = set(splits)
     golden_digits = {split_plate(i.text)[0] for i in items if i.split == "golden"}
     all_records = {r.id: r for r in records}
-    held_out = {split_plate(i.text)[0] for i in items if i.split in ("golden", "val")}
-    for record_id in verified_samples(records, typed_ids, held_out):
-        record = all_records[record_id]
-        assert record.backend_plate is not None
-        assert record.backend_digits is not None
-        try:
-            plate = cut_plate_from_image(
-                Image.open(io.BytesIO(store.read_bytes(record.uri))).convert("RGB"),
-                record.backend_plate,
+    live_ids = live_samples(records, typed_ids)
+    for kind, ids in (
+        (LIVE, live_ids),
+        (VERIFIED, verified_samples(records, typed_ids, set(live_ids))),
+    ):
+        for record_id in ids:
+            record = all_records[record_id]
+            assert record.backend_plate is not None
+            assert record.backend_digits is not None
+            try:
+                plate = cut_plate_from_image(
+                    Image.open(io.BytesIO(store.read_bytes(record.uri))).convert("RGB"),
+                    record.backend_plate,
+                )
+            except (DatasetError, FileNotFoundError):
+                continue  # a missing picture or a box too small to cut is not worth stopping for
+            relative = f"{kind}/{record_id}.png"
+            (out_dir / kind).mkdir(parents=True, exist_ok=True)
+            plate.save(out_dir / relative)
+            items.append(
+                OcrItem(
+                    id=record_id,
+                    split=kind,
+                    text=record.backend_digits,
+                    file=relative,
+                    edge_strength=edge_strength(plate),
+                )
             )
-        except (DatasetError, FileNotFoundError):
-            continue  # a missing picture or a box too small to cut is not worth stopping for
-        relative = f"{VERIFIED}/{record_id}.png"
-        (out_dir / VERIFIED).mkdir(parents=True, exist_ok=True)
-        plate.save(out_dir / relative)
-        items.append(
-            OcrItem(
-                id=record_id,
-                split=VERIFIED,
-                text=record.backend_digits,
-                file=relative,
-                edge_strength=edge_strength(plate),
-            )
-        )
     for record_id in weak_samples(records, typed_ids, golden_digits):
         record = all_records[record_id]
         suggestion = suggest_plate(record.uri) or ""
@@ -244,7 +271,7 @@ def export_ocr_dataset(
         )
     counts = {
         name: sum(i.split == name for i in items)
-        for name in ("train", "val", "golden", VERIFIED, WEAK)
+        for name in ("train", "val", "golden", LIVE, VERIFIED, WEAK)
     }
     if counts["train"] == 0:
         raise DatasetError(
@@ -259,10 +286,20 @@ def export_ocr_dataset(
         if golden
         else None
     )
+    live = sorted((i.id, i.text) for i in items if i.split == LIVE)
+    live_version = (
+        hashlib.sha1(json.dumps(live).encode(), usedforsecurity=False).hexdigest()[:12]
+        if live
+        else None
+    )
     everything = sorted((i.id, i.split, i.text) for i in items)
     version = hashlib.sha1(json.dumps(everything).encode(), usedforsecurity=False).hexdigest()[:12]
     manifest = OcrManifest(
-        version=version, golden_version=golden_version, counts=counts, items=items
+        version=version,
+        golden_version=golden_version,
+        live_version=live_version,
+        counts=counts,
+        items=items,
     )
     (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2))
     return manifest

@@ -106,6 +106,11 @@ class OcrMetrics(BaseModel):
     # low the confidence cannot be trusted to hold back wrong plates.
     sure_reads: int = Field(ge=0)
     sure_exact: float = Field(ge=0.0, le=1.0)
+    # The digits read exactly on the newest passes the backend confirmed (the live set). Those
+    # passes were all read right by the reader in use, so this only catches a reader that got worse.
+    live_version: str | None = None
+    live_images: int = Field(default=0, ge=0)
+    live_exact: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 SURE_CONFIDENCE = 0.9
@@ -186,6 +191,28 @@ class OcrGateConfig(BaseModel):
     min_gain: float = 0.01  # whole-plate exact match must improve by at least this much
     min_exact: float = 0.5  # the first reader must already read at least this share of plates
     max_part_regression: float = 0.03  # digits or letters may not get worse by more than this
+    require_live: bool = False  # the digit reader must also hold up on the newest passes
+    min_live_images: int = 30
+
+
+def _live_problems(
+    candidate: OcrMetrics, champion: OcrMetrics | None, rules: OcrGateConfig
+) -> list[str]:
+    if candidate.live_exact is None or candidate.live_images < rules.min_live_images:
+        return [
+            f"only {candidate.live_images} recent passes to test on, "
+            f"the rule needs at least {rules.min_live_images}"
+        ]
+    if champion is None:
+        return []
+    if champion.live_exact is None or champion.live_version != candidate.live_version:
+        return ["the two readers were scored on different recent passes"]
+    if candidate.live_exact < champion.live_exact:
+        return [
+            f"it reads {candidate.live_exact:.0%} of the recent passes exactly, "
+            f"the chosen reader reads {champion.live_exact:.0%}"
+        ]
+    return []
 
 
 def decide_ocr(
@@ -215,4 +242,6 @@ def decide_ocr(
         drop = getattr(champion, part) - getattr(candidate, part)
         if drop > rules.max_part_regression:
             problems.append(f"{part.replace('_exact', '')} got worse by {drop:.3f}")
+    if rules.require_live:
+        problems.extend(_live_problems(candidate, champion, rules))
     return Decision(promote=not problems, reasons=tuple(problems))

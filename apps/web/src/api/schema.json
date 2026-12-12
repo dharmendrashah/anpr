@@ -4877,6 +4877,35 @@
           "minimum": 0.0,
           "type": "number"
         },
+        "live_exact": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "live_images": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "live_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "sure_exact": {
           "maximum": 1.0,
           "minimum": 0.0,
@@ -4895,6 +4924,9 @@
         "golden_version",
         "images",
         "letters_exact",
+        "live_exact",
+        "live_images",
+        "live_version",
         "sure_exact",
         "sure_reads"
       ],

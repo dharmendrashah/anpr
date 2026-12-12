@@ -19,7 +19,7 @@ const type = (task: string, label: string, over: Partial<ModelTypeSummary> = {})
 const modelTypes = (): ModelTypeSummary[] => [
   type("truck_front", "Vehicle front finder"),
   type("plate", "Plate finder", { chosen: chosen("plate-2", 2, { metrics: { golden_version: "g", images: 200, map50: 0.9, map50_95: 0.575, per_class_map50_95: {} } }), chosen_not_released: true }),
-  type("plate_digits", "Digit reader", { chosen: chosen("plate_digits-1", 1, { task: "plate_digits", ocr: { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0 } }) }),
+  type("plate_digits", "Digit reader", { chosen: chosen("plate_digits-1", 1, { task: "plate_digits", ocr: { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0, live_version: null, live_images: 0, live_exact: null } }) }),
   type("plate_ocr", "Digit and letter reader", { in_bundle: false }),
 ];
 

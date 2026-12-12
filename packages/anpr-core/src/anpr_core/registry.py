@@ -9,7 +9,14 @@ from typing import Literal
 
 from anpr_core.gate import Decision, GateConfig, Metrics, decide, decide_front
 from anpr_core.models import ModelRecord, ModelStatus
-from anpr_core.ocr import OCR_TASK, READER_TASKS, OcrMetrics, decide_ocr
+from anpr_core.ocr import (
+    DIGITS_TASK,
+    OCR_TASK,
+    READER_TASKS,
+    OcrGateConfig,
+    OcrMetrics,
+    decide_ocr,
+)
 from anpr_core.ports import ModelRepository, ObjectStore
 from anpr_core.tasks import TRUCK_FRONT, Task
 
@@ -169,7 +176,8 @@ def _check_reader(candidate: ModelRecord, champion: ModelRecord | None) -> Decis
         return Decision(promote=False, reasons=("the reader needs a golden-set score",))
     if champion is not None and champion.ocr is None:
         return Decision(promote=False, reasons=("the chosen reader has no golden-set score",))
-    return decide_ocr(candidate.ocr, champion.ocr if champion is not None else None)
+    rules = OcrGateConfig(require_live=candidate.task == DIGITS_TASK)
+    return decide_ocr(candidate.ocr, champion.ocr if champion is not None else None, rules)
 
 
 def promote_if_better(

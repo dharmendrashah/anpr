@@ -202,3 +202,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: a gate capture opened from `/check` took its neighbours from a second query (the capture page's filters), not from the rows on screen. It showed "1 of 1", and Save and next closed the popup. A picture and a capture in the same list could not reach each other.
 - Fix: the check page gives both popups the rows it shows, in order. Previous, Next, the arrow keys and Save and next walk those rows, whatever their kind. Both popups use one Previous/Next bar. The rows are kept as they were when the popup opened. A popup opened from a link whose row is not on the page falls back to its own neighbours.
 - Rule: neighbours come from the list the person is looking at.
+
+## L80: backend-confirmed passes are reads the gate already got right
+- What happened: we wanted more digit reader data from passed captures, and a second test from the newest passes. The chosen reader reads 71 of 71 of the untyped confirmed passes exactly (measured 13 Dec). The backend confirms a pass only when its digits equal the gate's read, so these passes cannot contain a read the reader got wrong.
+- Consequence: they add easy examples to training, and the live test can only catch a reader that got worse, never one that got better. Hard examples (blurred, misread plates) come only from people typing the captures the backend did not confirm.
+- Rule: before counting a data source as "more data", check what the current model already does on it.

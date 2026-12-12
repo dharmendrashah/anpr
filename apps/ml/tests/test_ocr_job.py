@@ -185,7 +185,7 @@ def _backend_read(name: str, digits: str, **changes: object) -> ImageRecord:
     )
 
 
-def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_golden_or_typed(
+def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_typed(
     tmp_path: Path, jpeg: Callable[[int, int], bytes]
 ) -> None:
     services = build_services(tmp_path)
@@ -202,8 +202,14 @@ def test_backend_confirmed_plates_are_kept_a_few_per_plate_and_never_golden_or_t
     _add(services, jpeg, records)
     manifest = export_ocr_dataset(services.records.list(), services.store, tmp_path / "ocr")
     kept = {item.id: item.text for item in manifest.of_split("verified")}
-    assert kept == {**{f"same{k:02d}": "3344" for k in range(8)}, "other": "5566"}
-    assert manifest.counts["verified"] == 9
+    live = {item.id for item in manifest.of_split("live")}
+    assert live == {"same09", "same10"}  # the newest fifth of 13 passes (here: the last ids)
+    assert kept == {
+        **{f"same{k:02d}": "3344" for k in range(8)},
+        "other": "5566",
+        "like-golden": "1871",  # a golden plate's digits no longer keep a pass out
+    }
+    assert manifest.live_version is not None
     assert all((tmp_path / "ocr" / item.file).is_file() for item in manifest.of_split("verified"))
 
 

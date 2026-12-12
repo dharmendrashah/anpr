@@ -186,6 +186,49 @@ def test_backend_confirmed_plates_join_the_extra_plates_and_a_zero_share_leaves_
     assert _fake(again).extra_on == []
 
 
+def test_both_readers_are_also_measured_on_the_newest_passes_and_a_small_set_blocks_promotion(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = _with_chosen_reader(tmp_path)
+    passes = [_backend_read(f"p{k:02d}", str(1000 + k)) for k in range(40)]
+    _add(services, jpeg, [*_typed(40, golden=8), *passes])
+    for record in [r for r in services.records.list() if r.golden]:
+        _fake(services).answers[record.id] = _digits(record)
+    newest = passes[-8:]  # a fifth of 40 passes, the newest by id
+    for record in newest:
+        _fake(services).answers[record.id] = str(record.backend_digits)
+    for record in newest[:4]:
+        _fake(services).chosen_answers[record.id] = str(record.backend_digits)
+
+    finished = run_job(_queue(services, {"epochs": 1, "device": "cpu"}), services)
+
+    assert finished.result["live_exact"] == 1.0
+    assert finished.result["chosen_live_exact"] == 0.5
+    counts = finished.result["counts"]
+    gate = finished.result["gate"]
+    assert isinstance(counts, dict)
+    assert isinstance(gate, dict)
+    assert counts["live_for_digits"] == 8
+    assert gate["promote"] is False
+    assert "only 8 recent passes" in str(gate["reasons"])
+    chosen = champion_of(services.models, DIGITS_TASK)
+    assert chosen is not None
+    assert chosen.ocr is not None
+    assert chosen.ocr.live_images == 8  # the chosen reader is scored on the same passes
+
+
+def test_the_newest_passes_are_never_trained_on(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = _with_chosen_reader(tmp_path)
+    passes = [_backend_read(f"p{k:02d}", str(1000 + k)) for k in range(40)]
+    _add(services, jpeg, [*_typed(30, golden=5), *passes])
+    run_job(_queue(services, {"epochs": 1, "device": "cpu"}), services)
+    extra = _fake(services).extra_on
+    assert not {f"p{k:02d}" for k in range(32, 40)} & set(extra)
+    assert {f"p{k:02d}" for k in range(32)} <= set(extra)
+
+
 def test_without_a_chosen_reader_the_job_fails_with_a_clear_message(
     tmp_path: Path, jpeg: Callable[[int, int], bytes]
 ) -> None:

@@ -127,7 +127,9 @@ def test_an_old_version_released_later_is_the_current_one() -> None:
 # --- the digit reader takes part in the same promotion gate as the plate reader ----------------
 
 
-def _reader(model_id: str, exact: float, status: ModelStatus) -> ModelRecord:
+def _reader(
+    model_id: str, exact: float, status: ModelStatus, live: float | None = 0.95
+) -> ModelRecord:
     metrics = OcrMetrics(
         golden_version="g1",
         images=150,
@@ -138,6 +140,9 @@ def _reader(model_id: str, exact: float, status: ModelStatus) -> ModelRecord:
         by_blur={},
         sure_reads=0,
         sure_exact=0.0,
+        live_version="l1" if live is not None else None,
+        live_images=60 if live is not None else 0,
+        live_exact=live,
     )
     return ModelRecord(
         id=model_id,
@@ -162,6 +167,29 @@ def test_a_better_digit_reader_replaces_the_champion_through_the_gate() -> None:
     retired = models.get("old")
     assert retired is not None
     assert retired.status is ModelStatus.RETIRED
+
+
+def test_a_digit_reader_that_reads_the_recent_passes_worse_is_not_promoted() -> None:
+    models = MemoryModelRepository()
+    models.save(_reader("old", 0.71, ModelStatus.CHAMPION, live=1.0))
+    models.save(_reader("tuned", 0.80, ModelStatus.CANDIDATE, live=0.9))
+    refused = promote_if_better(models, "tuned", now=NOW, by="person")
+    assert not refused.promote
+    assert "90% of the recent passes" in refused.reasons[0]
+
+
+def test_a_digit_reader_needs_enough_recent_passes_and_the_same_ones_as_the_chosen() -> None:
+    models = MemoryModelRepository()
+    models.save(_reader("old", 0.71, ModelStatus.CHAMPION, live=None))
+    models.save(_reader("tuned", 0.80, ModelStatus.CANDIDATE))
+    assert (
+        "different recent passes"
+        in promote_if_better(models, "tuned", now=NOW, by="person").reasons[0]
+    )
+    models.save(_reader("bare", 0.90, ModelStatus.CANDIDATE, live=None))
+    assert (
+        "only 0 recent passes" in promote_if_better(models, "bare", now=NOW, by="person").reasons[0]
+    )
 
 
 def test_a_digit_reader_that_is_not_better_is_not_promoted() -> None:

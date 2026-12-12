@@ -212,12 +212,35 @@ def _digit_metrics(
     return score_reads(reads, golden_version).model_copy(update={"letters_exact": 0.0})
 
 
+def _with_live(
+    services: Services,
+    weights: Path,
+    metrics: OcrMetrics,
+    live: Sequence[OcrItem],
+    live_version: str | None,
+    root: Path,
+    device: str,
+) -> OcrMetrics:
+    """Add the exact share on the newest backend-confirmed passes. Unchanged when there are none."""
+    if not live or live_version is None:
+        return metrics
+    predictions = services.digits.read(weights, [root / item.file for item in live], device)
+    right = sum(p.text == item.text for item, p in zip(live, predictions, strict=True))
+    return metrics.model_copy(
+        update={
+            "live_version": live_version,
+            "live_images": len(live),
+            "live_exact": right / len(live),
+        }
+    )
+
+
 def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
     """Fine-tune the chosen digit reader, then measure it and the chosen one on the golden plates.
 
     The extra plates are the ones with backend-confirmed digits, and device reads that the chosen
-    reader is sure of and agrees with. Golden, exam and validation plates are never among them (the
-    data set export keeps them out).
+    reader is sure of and agrees with. Golden, exam and validation pictures are never among them,
+    nor are the newest backend-confirmed passes: those are a second test (the live set).
     """
     params = TrainDigitsParams.model_validate(job.params)
     chosen = champion_of(services.models, DIGITS_TASK)
@@ -266,13 +289,34 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
     metrics: OcrMetrics | None = None
     golden = _digit_items(manifest.of_split("golden"))
     golden_version = f"{GOLDEN_FOR_DIGITS}{manifest.golden_version}"
+    live = _digit_items(manifest.of_split("live"))
     if golden and manifest.golden_version is not None:
-        metrics = _digit_metrics(services, weights, golden, root, golden_version, params.device)
-        if chosen.ocr is None or chosen.ocr.golden_version != golden_version:
+        metrics = _with_live(
+            services,
+            weights,
+            _digit_metrics(services, weights, golden, root, golden_version, params.device),
+            live,
+            manifest.live_version,
+            root,
+            params.device,
+        )
+        if (
+            chosen.ocr is None
+            or chosen.ocr.golden_version != golden_version
+            or chosen.ocr.live_version != metrics.live_version
+        ):
             chosen = chosen.model_copy(
                 update={
-                    "ocr": _digit_metrics(
-                        services, start, golden, root, golden_version, params.device
+                    "ocr": _with_live(
+                        services,
+                        start,
+                        _digit_metrics(
+                            services, start, golden, root, golden_version, params.device
+                        ),
+                        live,
+                        manifest.live_version,
+                        root,
+                        params.device,
                     )
                 }
             )
@@ -298,6 +342,7 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
             "typed_for_digits": len(typed),
             "extra_for_digits": len(extra) + len(agreed),
             "golden_for_digits": len(golden),
+            "live_for_digits": len(live),
         },
         "seed": params.seed,
         "gate": {"promote": decision.promote, "reasons": list(decision.reasons)},
@@ -310,6 +355,10 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
         )
         if chosen.ocr is not None:
             result["chosen_exact"] = chosen.ocr.exact
+        if metrics.live_exact is not None:
+            result["live_exact"] = metrics.live_exact
+            if chosen.ocr is not None and chosen.ocr.live_exact is not None:
+                result["chosen_live_exact"] = chosen.ocr.live_exact
     return result
 
 

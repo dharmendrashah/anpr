@@ -1573,6 +1573,9 @@ export interface OcrMetrics {
   golden_version: string;
   images: number;
   letters_exact: number;
+  live_exact: number | null;
+  live_images: number;
+  live_version: string | null;
   sure_exact: number;
   sure_reads: number;
 }
