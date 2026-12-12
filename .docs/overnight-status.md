@@ -366,3 +366,8 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 ## 12 Dec, night: backend-confirmed pictures
 - The "needs a look" view and its count leave out standalone pictures the backend confirmed and nobody checked (owner's yes). They show under "All" and in the Older pictures queues. Gate captures are unchanged on purpose: the new-captures runner (`/check/run?run=new`) needs them to collect close-or-far answers for the front exam.
 - Update (owner's next instruction): gate captures the backend confirmed also leave "needs a look" (`look_reasons` returns nothing for them), so the view, its count and the new-captures runner (`/check/run?run=new`) show only captures the backend did not verify. Effect to watch: the runner no longer offers verified captures, which are mostly close fronts, so close-or-far answers for the front exam now come from the "no close-or-far answer" runner (`/check/run`) and from older checked fronts. Not verified on the live hub after deploy.
+
+## 13 Dec: plan for "Passed by backend" on `/check`
+- Owner asked for a page on `/check` listing captures the backend passed, with timings per capture and totals per model. Plan v2 in `.docs/30-passed-by-backend-plan.md`, reviewed by six EGM reviewers (scores 5.5 to 7). Nothing built; waiting for the owner's choice of size.
+- This is an exception to the "no new hub functionality" rule, because the owner asked for it. No gate, training or release change; hub redeploy only.
+- Not verified: the page on the live hub; hub read time near the 200 000 event cap; that `backend=found` and the popup query parser agree; the split of exact matches by plate finder release.
