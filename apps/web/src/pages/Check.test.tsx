@@ -92,7 +92,30 @@ describe("the counts line", () => {
     expect(await screen.findByRole("link", { name: "113 pictures need a plate" })).toHaveAttribute("href", "/check?side=pictures&queue=needs_plate");
     const line = screen.getByTestId("counts-line");
     expect(line).toHaveTextContent("2 of 6 gate checks since the last training run were corrected or not a front");
-    expect(line.querySelectorAll("a")).toHaveLength(2);
+    expect(line.querySelectorAll("a")).toHaveLength(3);
+  });
+
+  it("links the fronts with no close-or-far answer to the list of them, asking for a 30 day window", async () => {
+    const api = fakeApi({ edgeEvents: vi.fn(async (query) => ({ items: [], total: query.near ? 132 : 3, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })) as never });
+    renderAt("/check", api);
+    const link = await screen.findByRole("link", { name: "Fronts with no close-or-far answer: 132" });
+    expect(link).toHaveAttribute("href", "/check?side=gate&view=all&near=unanswered&hours=720");
+    expect(api.edgeEvents).toHaveBeenCalledWith(expect.objectContaining({ view: "all", near: "unanswered", hours: 720, limit: 1 }));
+  });
+
+  it("leaves that link out when none are waiting or the count cannot be read", async () => {
+    renderAt("/check", fakeApi({ edgeEvents: vi.fn(async (query) => ({ items: [], total: 0, counts: { all: 1, needs_look: query.near ? 0 : 3, checked: 0, wrong: 0 } })) as never }));
+    await screen.findByRole("link", { name: "3 gate captures need a look" });
+    expect(screen.queryByText(/no close-or-far answer/)).toBeNull();
+  });
+
+  it("says nothing about that link when its call fails", async () => {
+    renderAt("/check", fakeApi({ edgeEvents: vi.fn(async (query) => {
+      if (query.near) throw new Error("HTTP 500");
+      return { items: [], total: 1, counts: { all: 1, needs_look: 3, checked: 0, wrong: 0 } };
+    }) as never }));
+    await screen.findByRole("link", { name: "3 gate captures need a look" });
+    expect(screen.queryByText(/no close-or-far answer/)).toBeNull();
   });
 
   it("leaves out a count it could not read, and says nothing when none could be read", async () => {

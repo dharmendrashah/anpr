@@ -122,6 +122,20 @@ describe("capture table", () => {
     expect(await screen.findByText("Corrected to 56300")).toBeInTheDocument();
   });
 
+  it("marks a checked front with no close-or-far answer, and no other", async () => {
+    const review = { checked_at: "t", plate: null, not_front_kind: null, image_id: null, via: null };
+    const items = [
+      capture("u", { digits: "111", review: { ...review, outcome: "right", near_enough: null }, reasons: [] }),
+      capture("y", { digits: "222", review: { ...review, outcome: "right", near_enough: true }, reasons: [] }),
+      capture("n", { digits: "333", review: { ...review, outcome: "right", near_enough: false }, reasons: [] }),
+      capture("x", { digits: "444", review: { ...review, outcome: "not_front", near_enough: null }, reasons: [] }),
+    ];
+    renderAt("/check?side=gate&view=checked", fakeApi({ edgeEvents: vi.fn(async () => ({ items, total: 4, counts: { all: 4, needs_look: 0, checked: 4, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) }));
+    await screen.findByText("111");
+    expect(screen.getAllByText("Close or far?")).toHaveLength(1);
+    expect(within(screen.getByText("111").closest("tr") as HTMLElement).getByText("Close or far?")).toBeInTheDocument();
+  });
+
   it("says it looks fine when nothing is wrong with a capture", async () => {
     renderAt("/check?side=gate&view=all", fakeApi({ edgeEvents: vi.fn(async () => ({ items: [capture("f", { reasons: [], decision: "read", ocr_confidence: 0.99 })], total: 1, counts: { all: 1, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 } })) }));
     expect(await screen.findByText("Looks fine")).toBeInTheDocument();
@@ -181,7 +195,7 @@ describe("checking many at once", () => {
   it("shows nothing to do with a selection until a row is ticked", async () => {
     renderAt("/check?side=gate", two());
     await screen.findByText("111");
-    expect(screen.queryByRole("button", { name: "Read is right" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Read is right (not close or far)" })).not.toBeInTheDocument();
   });
 
   it("sends the ticked captures with the chosen answer and says what was skipped and why", async () => {
@@ -191,7 +205,7 @@ describe("checking many at once", () => {
     await userEvent.click(screen.getByLabelText("Select 111"));
     await userEvent.click(screen.getByLabelText("Select 222"));
     expect(screen.getByText("2 selected")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Read is right" }));
+    await userEvent.click(screen.getByRole("button", { name: "Read is right (not close or far)" }));
     expect(api.bulkReview).toHaveBeenCalledWith({ ids: ["a", "b"], action: "right" });
     expect(await screen.findByText(/Checked 1, skipped 1/)).toBeInTheDocument();
     expect(screen.getByText(/the device read no digits/)).toBeInTheDocument();

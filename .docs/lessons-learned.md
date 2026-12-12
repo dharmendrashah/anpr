@@ -160,3 +160,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: `place_records` checked the exam first, so a golden picture whose truck was also in the exam was marked "touches exam" and left the golden set. Letting the front exam share trucks with golden (owner approved) would have silently shrunk golden.
 - Fix: a golden picture stays golden unless it is itself an exam picture. Both stay out of training. Regression tests in `test_splits.py`.
 - Rule: when one held-out set is allowed to overlap another, check what each placement rule does to the other set.
+
+## L73: the labels the exam needed were not being asked for, and nothing on the page pointed to them
+
+- What happened: the front exam needed about 32 more "close enough: yes" answers. The owner checked 32 captures in 76 minutes and the count did not move. The page saved them (27 were "not a front", 2 corrected, 3 close-or-far). The fronts that had no close-or-far answer (132 on 12 Dec) sat behind a filter nothing linked to, and the bulk "Read is right" button saves a front with no close-or-far answer.
+- Fix: the counts line links to those fronts, rows that lack the answer carry a "Close or far?" marker, and the bulk button says it does not set close or far. Tests in `Check.test.tsx` and `CaptureList.test.tsx`.
+- Rule: when a model needs one specific label, show how many are missing and link straight to them. Read the database before trusting "it is done" in either direction.

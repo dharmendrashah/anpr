@@ -10,10 +10,12 @@ import { Review } from "./Review";
 
 const SIDE_LABEL: Record<Side, string> = { all: "All", gate: "From the gate", pictures: "Older pictures" };
 const REFRESH_MS = 30000;
+const NO_DISTANCE_HOURS = 720;
 
 interface Counts {
   needLook: number | null;
   needPlate: number | null;
+  noDistance: number | null;
   corrected: number | null;
   checked: number | null;
 }
@@ -21,13 +23,17 @@ interface Counts {
 /** One line of what is waiting, each count a link to the list behind it. A count that cannot be read is left out. */
 function CountsLine() {
   const api = useApi();
-  const [counts, setCounts] = useState<Counts>({ needLook: null, needPlate: null, corrected: null, checked: null });
+  const [counts, setCounts] = useState<Counts>({ needLook: null, needPlate: null, noDistance: null, corrected: null, checked: null });
 
   useEffect(() => {
     let live = true;
     const read = () => {
       api.edgeEvents({ ...toEventQuery(parseCaptureQuery(CAPTURE_DEFAULTS)), limit: 1 }).then(
         (page) => live && setCounts((now) => ({ ...now, needLook: page.counts.needs_look })),
+        () => undefined,
+      );
+      api.edgeEvents({ view: "all", near: "unanswered", hours: NO_DISTANCE_HOURS, limit: 1 }).then(
+        (page) => live && setCounts((now) => ({ ...now, noDistance: page.total })),
         () => undefined,
       );
       api.imageCounts().then(
@@ -52,6 +58,17 @@ function CountsLine() {
     parts.push(
       <Link key="look" to={checkLink("gate", { view: "needs-look" })} className="underline underline-offset-2">
         {counts.needLook} gate captures need a look
+      </Link>,
+    );
+  if (counts.noDistance)
+    parts.push(
+      <Link
+        key="distance"
+        to={checkLink("gate", { view: "all", near: "unanswered", hours: String(NO_DISTANCE_HOURS) })}
+        title="Checked fronts where nobody said whether the vehicle is close enough for its plate to be read. Includes reference pictures, which cannot be changed."
+        className="underline underline-offset-2"
+      >
+        Fronts with no close-or-far answer: {counts.noDistance}
       </Link>,
     );
   if (counts.needPlate !== null)

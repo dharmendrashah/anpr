@@ -260,7 +260,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
         <div role="group" aria-label="Selected captures" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2 text-sm">
           <span className="tabular-nums">{picked.size} selected</span>
           <Button type="button" size="sm" disabled={busy} onClick={() => void bulk("right")}>
-            Read is right
+            Read is right (not close or far)
           </Button>
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void bulk("not_front")}>
             Not a front
@@ -400,7 +400,13 @@ function Row({ event, blind, onOpen, searchFor, picked, onToggle }: { event: Eve
 function Why({ event }: { event: EventView }) {
   if (event.review) {
     const typed = event.review.plate && event.review.outcome === "corrected" ? ` to ${event.review.plate}` : "";
-    return <Badge variant="secondary">{`${OUTCOME_LABEL[event.review.outcome] ?? event.review.outcome}${typed}`}</Badge>;
+    const unanswered = event.review.outcome !== "not_front" && event.review.near_enough === null;
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <Badge variant="secondary">{`${OUTCOME_LABEL[event.review.outcome] ?? event.review.outcome}${typed}`}</Badge>
+        {unanswered && <Badge variant="outline">Close or far?</Badge>}
+      </div>
+    );
   }
   if (event.reasons.length === 0) return <span className="text-sm text-muted-foreground">Looks fine</span>;
   return (
