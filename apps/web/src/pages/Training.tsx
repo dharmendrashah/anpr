@@ -40,6 +40,7 @@ export function Training() {
   const [jobs, setJobs] = useState<JobRecord[]>([]);
   const [models, setModels] = useState<ModelView[]>([]);
   const [waiting, setWaiting] = useState<number | null>(null);
+  const [autoMin, setAutoMin] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useQueryState(TRAINING_DEFAULTS);
@@ -60,7 +61,13 @@ export function Training() {
       const [j, m] = await Promise.all([api.jobs(), api.models()]);
       setJobs(j.items);
       setModels(m.items);
-      api.trainingTally().then((t) => setWaiting(t.waiting), () => setWaiting(null));
+      api.trainingTally().then(
+        (t) => {
+          setWaiting(t.waiting);
+          setAutoMin(t.auto_train_min ?? null);
+        },
+        () => setWaiting(null),
+      );
     } catch (e) {
       setError(message(e));
     }
@@ -200,6 +207,13 @@ export function Training() {
             {(kind === "train" || kind === "train_ocr") && waiting !== null && waiting > 0 && (
               <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="pool-warning">
                 Up to {waiting} checked picture{waiting === 1 ? " is" : "s are"} waiting. Starting a run takes them out of the pool for new golden and exam top-ups.
+              </p>
+            )}
+            {(kind === "train" || kind === "train_ocr") && (
+              <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="auto-train">
+                {autoMin === null
+                  ? "Training does not start by itself."
+                  : `Training starts by itself for the plate and the front finder when ${autoMin} checked pictures are waiting, at most once a day. Candidates are never put into use by it.`}
               </p>
             )}
             {(kind === "train" || kind === "train_ocr") && (

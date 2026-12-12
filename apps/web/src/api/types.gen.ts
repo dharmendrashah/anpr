@@ -1767,6 +1767,7 @@ export interface TrainOcrParams {
  */
 export interface TrainingTally {
   added_today: number;
+  auto_train_min: number | null;
   checked_read: number;
   corrected: number;
   exam_images: number;

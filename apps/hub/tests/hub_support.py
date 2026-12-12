@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from anpr_core.auto_train import AutoTrainRule
 from anpr_core.fakes import (
     FakePlateProposer,
     FakeUploadSigner,
@@ -48,6 +49,7 @@ class World:
     launched: list[str] = field(default_factory=list)
     launch_error: Exception | None = None
     now: str = NOW
+    mono: float = 0.0  # the hub's monotonic clock, in seconds
     devices: MemoryEdgeDeviceRepository = field(default_factory=MemoryEdgeDeviceRepository)
     events: MemoryEdgeEventRepository = field(default_factory=MemoryEdgeEventRepository)
     store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
@@ -83,6 +85,7 @@ def build_hub(
     signer: Signer | None = None,
     cache_ttl: float = 0,
     cache_clock: Callable[[], float] = time.monotonic,
+    auto_train: AutoTrainRule | None = None,
 ) -> World:
     raw = MemoryRecordRepository()
     records, fresh_records = wrap_records(raw, cache_ttl, cache_clock)
@@ -130,6 +133,7 @@ def build_hub(
         records=records,
         jobs=jobs,
         proposer=proposer if with_proposer else None,
+        auto_train_min=(auto_train.min_waiting or None) if auto_train else None,
     )
     release_service = ReleaseService(
         releases=releases,
@@ -151,6 +155,8 @@ def build_hub(
         new_id=new_id,
         token=token,
         edge=edge,
+        auto_train=auto_train,
+        monotonic=lambda: holder["w"].mono,
         releases=release_service,
         agent=AgentService(
             devices=devices,

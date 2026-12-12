@@ -1,0 +1,141 @@
+"""Training starts by itself once enough checked pictures wait, and never twice at once."""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from anpr_core.auto_train import AutoTrainRule
+from anpr_core.jobs import JobKind, JobRecord, JobStatus
+from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_gcp.compute import LaunchError
+from hub_support import World, build_hub
+from test_api import REVIEW_BODY as BODY
+
+RULE = AutoTrainRule(min_waiting=3, cooldown=timedelta(hours=24))
+
+
+def _checked(name: str, **changes: object) -> ImageRecord:
+    record = ImageRecord(
+        id=name,
+        uri=f"gs://hub/images/{name}.jpg",
+        width=100,
+        height=50,
+        device="d",
+        group=name,
+        status=ReviewStatus.PROPOSED,
+    )
+    return record.model_copy(update=changes)
+
+
+def _seed(world: World, count: int) -> None:
+    for number in range(count):
+        world.records.save(_checked(f"p{number}"))
+
+
+def _review(world: World, name: str) -> int:
+    return world.call("PUT", f"/api/images/{name}/review", BODY).status
+
+
+def world_body(hub: World) -> Any:
+    return hub.call("GET", "/api/edge/training-tally").body
+
+
+def _train_jobs(world: World) -> list[JobRecord]:
+    return [j for j in world.jobs.list() if j.kind is JobKind.TRAIN]
+
+
+@pytest.fixture
+def world() -> World:
+    return build_hub(auto_train=RULE)
+
+
+def test_nothing_starts_below_the_threshold(world: World) -> None:
+    _seed(world, 3)
+    assert _review(world, "p0") == 200
+    assert _review(world, "p1") == 200
+    assert _train_jobs(world) == []
+
+
+def test_the_review_that_reaches_the_threshold_starts_both_finders(world: World) -> None:
+    _seed(world, 3)
+    for name in ("p0", "p1", "p2"):
+        assert _review(world, name) == 200
+        world.mono += 1000
+    tasks = sorted(str(j.params["task"]) for j in _train_jobs(world))
+    assert tasks == ["plate", "truck_front"]
+    assert all("by itself" in j.message for j in _train_jobs(world))
+    assert len(world.launched) == 2
+
+
+def test_a_second_start_waits_for_the_cooldown(world: World) -> None:
+    _seed(world, 9)
+    for name in ("p0", "p1", "p2"):
+        _review(world, name)
+        world.mono += 1000
+    assert len(_train_jobs(world)) == 2
+    for job in world.jobs.list():
+        world.jobs.save(job.model_copy(update={"status": JobStatus.SUCCEEDED}))
+    world.now = "2026-12-04T21:00:00Z"
+    for name in ("p3", "p4", "p5"):
+        _review(world, name)
+        world.mono += 1000
+    assert len(_train_jobs(world)) == 2  # one hour on: inside the cooldown
+    world.now = "2026-12-05T21:00:00Z"
+    for name in ("p6", "p7", "p8"):
+        _review(world, name)
+        world.mono += 1000
+    assert len(_train_jobs(world)) == 4
+
+
+def test_it_is_checked_at_most_every_five_minutes(world: World) -> None:
+    _seed(world, 3)
+    _review(world, "p0")
+    _review(world, "p1")
+    _review(world, "p2")
+    assert _train_jobs(world) == []  # the third review came inside the window
+    world.mono += 301
+    world.call("PUT", "/api/images/p0/review", BODY)
+    assert len(_train_jobs(world)) == 2
+
+
+def test_golden_and_exam_pictures_do_not_count(world: World) -> None:
+    _seed(world, 2)
+    for name, kind in (("g", "golden"), ("e", "exam")):
+        world.records.save(
+            _checked(name, status=ReviewStatus.REVIEWED, reviewed_at=world.now, **{kind: True})
+        )
+    _review(world, "p0")
+    _review(world, "p1")
+    assert _train_jobs(world) == []
+
+
+def test_a_failed_review_never_starts_anything(world: World) -> None:
+    _seed(world, 3)
+    assert world.call("PUT", "/api/images/nope/review", BODY).status == 404
+    assert _train_jobs(world) == []
+
+
+def test_a_launch_failure_does_not_fail_the_review(world: World) -> None:
+    _seed(world, 3)
+    world.launch_error = LaunchError("no spot capacity")
+    for name in ("p0", "p1", "p2"):
+        assert _review(world, name) == 200
+        world.mono += 1000
+
+
+def test_without_a_rule_nothing_starts() -> None:
+    plain = build_hub()
+    _seed(plain, 5)
+    for number in range(5):
+        _review(plain, f"p{number}")
+        plain.mono += 1000
+    assert _train_jobs(plain) == []
+
+
+def test_the_tally_tells_the_dashboard_the_rule_in_use(world: World) -> None:
+    def shown(hub: World) -> object:
+        return world_body(hub)["auto_train_min"]
+
+    assert shown(world) == 3
+    assert shown(build_hub()) is None
+    assert shown(build_hub(auto_train=AutoTrainRule(0, timedelta(0)))) is None

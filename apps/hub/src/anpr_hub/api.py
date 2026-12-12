@@ -6,12 +6,14 @@ import hmac
 import json
 import logging
 import re
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
+from anpr_core.auto_train import AutoTrainRule
 from anpr_core.boxes import Box
 from anpr_core.edge import EdgeEvent
 from anpr_core.front_rules import REAR_SIDE, TRUCK_FRONT
@@ -50,6 +52,7 @@ from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
 from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
+from anpr_hub.auto_train import AutoTrain
 from anpr_hub.camera_api import CameraService
 from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService, check_review, guard_exam
@@ -68,6 +71,8 @@ DEFAULT_PAGE = 20
 MIN_TOKEN_CHARS = 16
 # A job whose worker died would otherwise block new jobs forever.
 STALE_JOB_AFTER = timedelta(hours=6)
+AUTO_TRAIN_NOTE = "started by itself: enough checked pictures were waiting"
+_REVIEW_SAVED = re.compile(r"/api/(images/[^/]+|edge/events/[^/]+)/review|/api/edge/review-bulk")
 MAX_ATTEMPTS = 3  # a job whose worker machine is lost is started again, up to this many times
 LOST_WORKER_GRACE = timedelta(minutes=4)  # a new machine needs a moment to appear
 _FINAL_STATES = {JobStatus.SUCCEEDED, JobStatus.FAILED}
@@ -280,6 +285,9 @@ class HubDeps:
     command_service: CommandService | None = None
     # Reads every record, never from a cache. The sampling routes count what is already there.
     fresh_records: RecordRepository | None = None
+    # None: training never starts by itself.
+    auto_train: AutoTrainRule | None = None
+    monotonic: Callable[[], float] = time.monotonic
 
 
 Handler = Callable[..., Response]
@@ -293,6 +301,18 @@ class Hub:
         if len(deps.token) < MIN_TOKEN_CHARS:
             raise ValueError(f"the API token must have at least {MIN_TOKEN_CHARS} characters")
         self._deps = deps
+        self._auto_train = (
+            None
+            if deps.auto_train is None
+            else AutoTrain(
+                deps.auto_train,
+                deps.records,
+                deps.jobs,
+                self._start_training,
+                deps.clock,
+                deps.monotonic,
+            )
+        )
         self._routes: list[tuple[str, re.Pattern[str], Handler, str]] = [
             ("GET", re.compile(r"/api/health"), self._health, "none"),
             ("GET", re.compile(r"/api/stats"), self._stats, "admin"),
@@ -339,12 +359,26 @@ class Hub:
 
     def handle(self, request: Request) -> Response:
         try:
-            return self._dispatch(request)
+            response = self._dispatch(request)
+            self._after_save(request, response)
+            return response
         except HttpError as error:
             return Response(error.status, {"error": error.message})
         except ValidationError as error:
             details = json.loads(error.json(include_url=False, include_context=False))
             return Response(422, {"error": "invalid request", "details": details})
+
+    def _after_save(self, request: Request, response: Response) -> None:
+        """A saved check may be the one that makes a training run worth starting."""
+        if (
+            self._auto_train is not None
+            and request.method in ("PUT", "POST")
+            and response.status == 200
+            and _REVIEW_SAVED.fullmatch(request.path)
+        ):
+            started = self._auto_train.tick()
+            if started:
+                logger.info("training started by itself for %s", started)
 
     def _dispatch(self, request: Request) -> Response:
         path_matched = False
@@ -657,6 +691,15 @@ class Hub:
         )
         self._deps.jobs.save(failed)
 
+    def _start_training(self, task: str) -> bool:
+        """The automatic start of one model's run. False when one is going or could not start."""
+        params = TrainJobParams(task=task).model_dump(mode="json")
+        try:
+            response = self._start_job(JobKind.TRAIN, params, AUTO_TRAIN_NOTE)
+        except HttpError:
+            return False
+        return response.status == 201
+
     def _blocking_job(self, kind: JobKind, params: dict[str, JsonValue]) -> JobRecord | None:
         self._reconcile_jobs()
         now = _parse_time(self._deps.clock())
@@ -672,16 +715,20 @@ class Hub:
     def _create_job(self, request: Request) -> Response:
         body = JobBody.model_validate(request.body)
         params = _PARAMS_FOR_KIND[body.kind].model_validate(body.params).model_dump(mode="json")
-        active = self._blocking_job(body.kind, params)
+        return self._start_job(body.kind, params)
+
+    def _start_job(self, kind: JobKind, params: dict[str, JsonValue], note: str = "") -> Response:
+        active = self._blocking_job(kind, params)
         if active is not None:
             raise HttpError(409, f"job {active.id} is still {active.status.value}")
 
         job = JobRecord(
             id=self._deps.new_id(),
-            kind=body.kind,
+            kind=kind,
             params=params,
             created_at=self._deps.clock(),
             launched_at=self._deps.clock(),
+            message=note,
         )
         self._deps.jobs.save(job)
         try:

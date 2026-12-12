@@ -165,6 +165,18 @@ describe("Training", () => {
     expect(within(advanced).getAllByRole("option")).toHaveLength(4);
   });
 
+  it("says when training starts by itself, or that it does not", async () => {
+    const api = fakeApi();
+    api.trainingTally = vi.fn(async () => ({ added_today: 0, waiting: 0, corrected: 0, checked_read: 0, front_negatives: 0, front_negatives_needed: 75, exam_images: 0, auto_train_min: 100 }));
+    show(api);
+    expect(await screen.findByTestId("auto-train")).toHaveTextContent("when 100 checked pictures are waiting, at most once a day");
+  });
+
+  it("says training does not start by itself when the rule is off", async () => {
+    show(fakeApi());
+    expect(await screen.findByTestId("auto-train")).toHaveTextContent("does not start by itself");
+  });
+
   it("warns beside Start that a run takes the waiting checks out of the pool", async () => {
     show(fakeApi());
     expect(await screen.findByTestId("pool-warning")).toHaveTextContent(

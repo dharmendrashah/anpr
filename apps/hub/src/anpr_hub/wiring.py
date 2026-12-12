@@ -8,9 +8,10 @@ import os
 import time
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from anpr_core.auto_train import AutoTrainRule
 from anpr_core.jobs import JobRecord
 from anpr_gcp.clients import (
     create_agent_record_repository,
@@ -44,6 +45,8 @@ from flask import Response as FlaskResponse
 
 _SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 RECORD_CACHE_SECONDS = 10  # lists and counts may be this far behind another writer
+AUTO_TRAIN_MIN = 100  # checked pictures that start a run by itself; 0 switches it off
+AUTO_TRAIN_COOLDOWN_HOURS = 24
 LINK_CACHE_SECONDS = 15 * 60  # image links last 30 minutes, so a reused one has 15 left
 
 
@@ -95,6 +98,12 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
     targets = create_update_target_repository(project, database)
     commands = create_command_repository(project, database)
     clock = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    auto_train = AutoTrainRule(
+        min_waiting=int(os.environ.get("ANPR_AUTO_TRAIN_MIN", AUTO_TRAIN_MIN)),
+        cooldown=timedelta(
+            hours=float(os.environ.get("ANPR_AUTO_TRAIN_COOLDOWN_HOURS", AUTO_TRAIN_COOLDOWN_HOURS))
+        ),
+    )
     edge = EdgeService(
         devices=devices,
         events=events,
@@ -107,6 +116,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         records=records,
         jobs=jobs,
         proposer=GeminiProposer(session, project, os.environ.get("ANPR_VLM_MODEL", DEFAULT_MODEL)),
+        auto_train_min=auto_train.min_waiting or None,
     )
     release_service = ReleaseService(
         releases=releases,
@@ -129,6 +139,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             new_id=lambda: uuid.uuid4().hex[:12],
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
+            auto_train=auto_train,
             releases=release_service,
             agent=AgentService(
                 devices=devices,

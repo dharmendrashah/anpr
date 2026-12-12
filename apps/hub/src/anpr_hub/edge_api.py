@@ -270,6 +270,7 @@ class TrainingTally(BaseModel):
     front_negatives: int = 0  # "not a front" pictures the front finder could train on
     front_negatives_needed: int = NEGATIVE_POOL_FLOOR
     exam_images: int = 0  # pictures set aside for the exam
+    auto_train_min: int | None = None  # waiting pictures that start a run by itself; None: never
 
 
 class EventPage(BaseModel):
@@ -495,6 +496,7 @@ class EdgeService:
     jobs: JobRepository | None = None  # when training last started
     records: RecordRepository | None = None  # where reviewed captures become training images
     proposer: PlateProposer | None = None  # a vision model that suggests what a plate says
+    auto_train_min: int | None = None  # shown to the dashboard; the hub does the starting
 
     # --- routes -------------------------------------------------------------------------
 
@@ -955,6 +957,7 @@ class EdgeService:
             checked_read=len(checked_reads),
             front_negatives=negative_pool(everything),
             exam_images=sum(r.exam for r in everything),
+            auto_train_min=self.auto_train_min,
         )
         return Response(200, tally.model_dump(mode="json"))
 

@@ -293,3 +293,11 @@ Not verified:
 - No before-and-after review time: the Tue 15 baseline was not taken, the owner chose to build first.
 - Nothing was tried on a real phone or on a real gate. The hub behaviour after the P1b to P4 deploys was checked by tests and the CI run, not by hand on the live site.
 - Suspected, not confirmed: on the gate popup, Enter pressed while the "Check this capture" toggle still has focus may also click the toggle. Existing tests pass, so a real browser should be tried once.
+
+## Golden on the gate popup and automatic training, 12 Dec
+
+- Gate popup: a checked capture has "Add to golden set" / "Remove from golden set" (`b2dc0a8`). It calls the same route as the pictures popup, so the same refusals apply (409 while a `plate_ocr` champion exists, not on an exam picture, a not-front has no button). Golden and exam pictures are never trained on.
+- Automatic training: after a saved check (`PUT /api/images/{id}/review`, `PUT /api/edge/events/{id}/review`, `POST /api/edge/review-bulk`) the hub counts checked, non-golden, non-exam pictures that no run has seen. At 100 or more, and at least 24 hours after the last training start (a failed start counts), it starts one `train` job each for `plate` and `truck_front`. It looks at most every 5 minutes, so there is no timer and no Cloud Scheduler job. The readers (`plate_ocr`, `plate_digits`) are not started automatically.
+- Defaults are mine; the owner gave no numbers. Change them with env vars `ANPR_AUTO_TRAIN_MIN` (0 switches it off) and `ANPR_AUTO_TRAIN_COOLDOWN_HOURS`. The Training page states the rule in use.
+- It never promotes. A candidate still has to pass the gates and a person presses release. Spot GPUs only. One run costs cents, at most two runs a day, so the USD 30 cap is not at risk; the ledger will show it.
+- Not verified: a live automatic start (needs 100 waiting checks and a deploy); the gate-popup path through the regex (only the pictures route is tested end to end through the hub).

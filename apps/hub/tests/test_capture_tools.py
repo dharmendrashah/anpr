@@ -216,6 +216,7 @@ def _tally(world: World) -> Any:
         body.pop(pool)  # the pool counts are tested below
     body.pop("corrected")
     body.pop("checked_read")  # tested in their own test
+    body.pop("auto_train_min")  # tested with the automatic start
     return body
 
 

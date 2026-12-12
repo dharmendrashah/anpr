@@ -1,0 +1,72 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from anpr_core.auto_train import AutoTrainRule, is_due, waiting_since
+from anpr_core.records import ImageRecord, ReviewStatus
+
+NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+RULE = AutoTrainRule(min_waiting=100, cooldown=timedelta(hours=24))
+
+
+def record(
+    name: str,
+    reviewed_at: str | None,
+    *,
+    golden: bool = False,
+    exam: bool = False,
+    status: ReviewStatus = ReviewStatus.REVIEWED,
+) -> ImageRecord:
+    return ImageRecord(
+        id=name,
+        uri=f"gs://b/{name}.jpg",
+        status=status,
+        reviewed_at=reviewed_at,
+        golden=golden,
+        exam=exam,
+        width=10,
+        height=10,
+        device="d",
+        group="g",
+    )
+
+
+def test_counts_only_checks_after_the_last_run() -> None:
+    records = [record("a", "2026-12-12T10:00:00Z"), record("b", "2026-12-12T08:00:00Z")]
+    assert waiting_since(records, "2026-12-12T09:00:00Z") == 1
+
+
+def test_golden_exam_and_unreviewed_pictures_do_not_count() -> None:
+    records = [
+        record("a", "2026-12-12T10:00:00Z", golden=True),
+        record("b", "2026-12-12T10:00:00Z", exam=True),
+        record("c", "2026-12-12T10:00:00Z", status=ReviewStatus.PROPOSED),
+        record("d", None),
+    ]
+    assert waiting_since(records, "") == 0
+
+
+def test_not_due_below_the_threshold() -> None:
+    assert not is_due(RULE, 99, None, NOW)
+
+
+def test_due_at_the_threshold_with_no_earlier_run() -> None:
+    assert is_due(RULE, 100, None, NOW)
+
+
+def test_not_due_inside_the_cooldown() -> None:
+    assert not is_due(RULE, 500, NOW - timedelta(hours=23), NOW)
+
+
+def test_due_once_the_cooldown_has_passed() -> None:
+    assert is_due(RULE, 100, NOW - timedelta(hours=24), NOW)
+
+
+def test_a_threshold_of_zero_switches_it_off() -> None:
+    assert not is_due(AutoTrainRule(0, timedelta(0)), 10_000, None, NOW)
+
+
+def test_a_negative_setting_is_refused() -> None:
+    with pytest.raises(ValueError, match="min_waiting"):
+        AutoTrainRule(-1, timedelta(0))
+    with pytest.raises(ValueError, match="cooldown"):
+        AutoTrainRule(1, timedelta(hours=-1))
