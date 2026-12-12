@@ -200,3 +200,19 @@ def test_the_audit_view_hides_the_read_of_an_unchecked_capture(world: World) -> 
 
 def test_it_needs_a_token(world: World) -> None:
     assert world.call("GET", "/api/edge/check", token=None).status == 401
+
+
+def test_a_gate_row_carries_the_capture_and_a_picture_row_its_queue(world: World) -> None:
+    seed(world)
+    reply: Any = world.call("GET", "/api/edge/check").body
+    by_id = {r["id"]: r for r in reply["items"]}
+    assert by_id["g-new"]["event"]["id"] == "g-new"
+    assert by_id["p-mid"]["event"] is None
+    assert by_id["p-mid"]["queue"] == "proposed"
+    assert by_id["g-new"]["queue"] is None
+
+
+def test_a_blind_gate_row_carries_no_capture(world: World) -> None:
+    gate(world, "g1", "2026-12-04T18:00:00Z", decision=EdgeDecision.READ)
+    reply: Any = world.call("GET", "/api/edge/check", query={"view": "audit"}).body
+    assert [r["event"] for r in reply["items"]] == [None]

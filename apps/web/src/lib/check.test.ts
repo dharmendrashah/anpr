@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { checkLink, parseSide } from "./check";
 
 describe("check links", () => {
-  it("takes a missing or unknown side to be the gate", () => {
-    expect(parseSide(null)).toBe("gate");
-    expect(parseSide("nonsense")).toBe("gate");
+  it("takes a missing or unknown side to be the joined list", () => {
+    expect(parseSide(null)).toBe("all");
+    expect(parseSide("nonsense")).toBe("all");
+    expect(parseSide("gate")).toBe("gate");
     expect(parseSide("pictures")).toBe("pictures");
   });
 

@@ -6,6 +6,7 @@ from anpr_core.check_list import (
     is_standalone,
     merged,
     picture_counts,
+    picture_queue,
     picture_row,
     picture_state,
     pictures,
@@ -119,6 +120,20 @@ def test_picture_states() -> None:
     assert (
         picture_state(picture("a", ReviewStatus.AUTO_ACCEPTED, audit_pending=True)) == "needs_look"
     )
+
+
+def test_a_picture_row_names_the_queue_that_holds_it() -> None:
+    def queue(status: ReviewStatus, **more: object) -> str:
+        return picture_queue(picture("a", status, **more))
+
+    assert queue(ReviewStatus.PROPOSED) == "proposed"
+    assert queue(ReviewStatus.NEW) == "new"
+    assert queue(ReviewStatus.UNUSABLE) == "unusable"
+    assert queue(ReviewStatus.REVIEWED) == "needs_plate"
+    assert queue(ReviewStatus.REVIEWED, plate_text="1") == "reviewed"
+    assert queue(ReviewStatus.AUTO_ACCEPTED) == "auto_accepted"
+    assert queue(ReviewStatus.AUTO_ACCEPTED, audit_pending=True) == "audit"
+    assert picture_row(picture("a")).queue == "proposed"
 
 
 def test_an_exam_or_audit_picture_never_shows_its_plate() -> None:

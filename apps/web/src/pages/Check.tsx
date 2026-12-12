@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { CAPTURE_DEFAULTS, parseCaptureQuery, toEventQuery } from "../lib/captures";
 import { SIDES, checkLink, parseSide, type Side } from "../lib/check";
 import { CaptureList } from "./CaptureList";
+import { CheckAll } from "./CheckAll";
 import { Review } from "./Review";
 
-const SIDE_LABEL: Record<Side, string> = { gate: "From the gate", pictures: "Training pictures" };
+const SIDE_LABEL: Record<Side, string> = { all: "All", gate: "From the gate", pictures: "Older pictures" };
 const REFRESH_MS = 30000;
 
 interface Counts {
@@ -59,7 +60,12 @@ function CountsLine() {
         {counts.needPlate} pictures need a plate
       </Link>,
     );
-  if (counts.checked) parts.push(<span key="wrong">{counts.corrected} of {counts.checked} gate checks since the last training run were corrected or not a front</span>);
+  if (counts.checked)
+    parts.push(
+      <span key="wrong">
+        {counts.corrected} of {counts.checked} gate checks since the last training run were corrected or not a front
+      </span>,
+    );
   if (parts.length === 0) return null;
   return (
     <p className="text-sm text-muted-foreground" data-testid="counts-line">
@@ -73,19 +79,26 @@ export function Check() {
   const [params, setParams] = useSearchParams();
   const side = parseSide(params.get("side"));
   const pick = (next: Side) => {
-    if (next !== side) setParams({ side: next });
+    if (next !== side) setParams(next === "all" ? {} : { side: next });
   };
   return (
     <div className="space-y-4">
       <CountsLine />
       <div role="group" aria-label="Where the picture comes from" className="flex flex-wrap gap-2">
         {SIDES.map((one) => (
-          <Button key={one} type="button" size="sm" variant={side === one ? "default" : "outline"} aria-pressed={side === one} onClick={() => pick(one)}>
+          <Button
+            key={one}
+            type="button"
+            size="sm"
+            variant={side === one ? "default" : "outline"}
+            aria-pressed={side === one}
+            onClick={() => pick(one)}
+          >
             {SIDE_LABEL[one]}
           </Button>
         ))}
       </div>
-      {side === "gate" ? <CaptureList /> : <Review />}
+      {side === "all" ? <CheckAll /> : side === "gate" ? <CaptureList /> : <Review />}
     </div>
   );
 }

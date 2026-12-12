@@ -131,3 +131,6 @@ The first version of the checked-read tally test sent `PUT .../review` with no b
 
 ## L65: a picture with a capture must not be saved before the capture is read
 The training picture popup asks the gate questions only when the picture has a capture (12 Dec). If the capture could not be read and the form fell back to the plain picture form, a save would have gone through the image door without a front or close-enough answer, and the capture would stay unchecked. `useCapture` now treats only a 404 as "no capture"; any other failure shows the error and turns Save off until a retry works. Tests: `CheckPictures.test.tsx` ("when the capture cannot be read...", "a picture whose capture is gone (404)...").
+
+## L66: changing a page's default side broke every link built without it
+The Check page used to read a missing `side` as the gate list. When the joined list became the default (12 Dec), the capture list's popup links, which leave out values equal to the default, lost the gate side and opened the joined list instead. Five existing tests caught it. The capture list now writes `side=gate` into its own links. Rule: when a default changes, search for every link and test that relies on the old one. Tests: `CaptureList.test.tsx` (popup links), `Check.test.tsx`.

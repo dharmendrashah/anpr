@@ -785,7 +785,7 @@ export interface Box {
  */
 export interface CheckPage {
   counts: CheckCounts;
-  items: CheckRow[];
+  items: CheckItem[];
   total: number;
 }
 /**
@@ -803,12 +803,13 @@ export interface CheckCounts {
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "CheckRow".
+ * via the `definition` "CheckItem".
  */
-export interface CheckRow {
+export interface CheckItem {
   at: string | null;
   blind: boolean;
   device: string;
+  event: EventView | null;
   exam: boolean;
   golden: boolean;
   id: string;
@@ -816,8 +817,139 @@ export interface CheckRow {
   image_url: string | null;
   kind: "gate" | "picture";
   plate: string | null;
+  queue: string | null;
   reasons: string[];
   state: "needs_look" | "checked" | "corrected" | "rejected";
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "EventView".
+ */
+export interface EventView {
+  agreeing_frames: number;
+  camera_id: string;
+  captured_at: string;
+  decision: EdgeDecision;
+  detections: Annotation[];
+  device_id: string;
+  digits: string | null;
+  exam: boolean;
+  /**
+   * @maxItems 30
+   */
+  frames: FrameRead[];
+  frames_seen: number;
+  gate: string;
+  golden: boolean;
+  id: string;
+  image_id: string | null;
+  image_uploaded: boolean;
+  image_uri: string | null;
+  image_url: string | null;
+  latency_ms: number | null;
+  letters: string | null;
+  models: {
+    [k: string]: string;
+  };
+  ocr_confidence: number | null;
+  other_vehicles: number;
+  plate_sharpness: number | null;
+  plate_width_px: number | null;
+  proposal: PlateProposal | null;
+  reasons: string[];
+  received_at: string | null;
+  release_version: string;
+  review: CaptureReview | null;
+  settings_version: number | null;
+  software_version: string;
+  timings: Timings | null;
+  twin_of: string | null;
+  vehicle_area: number | null;
+  verification: Verification | null;
+}
+/**
+ * A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Annotation".
+ */
+export interface Annotation {
+  box: Box;
+  class_id: number;
+  confidence: number | null;
+  origin: "ai" | "human";
+}
+/**
+ * What the reader said about one frame of a pass. The pass keeps them so a rule for when to
+ * accept a plate can be tested later on the frames the device really saw.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "FrameRead".
+ */
+export interface FrameRead {
+  confidence: number | null;
+  digits: string | null;
+  front_area: number | null;
+  sharpness: number | null;
+  t_ms: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "PlateProposal".
+ */
+export interface PlateProposal {
+  confidence: number;
+  digits: string | null;
+  letters: string | null;
+  model: string;
+  proposed_at: string;
+  readable: boolean;
+}
+/**
+ * A person's decision on one capture, and the training image it became.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CaptureReview".
+ */
+export interface CaptureReview {
+  checked_at: string;
+  image_id: string | null;
+  near_enough: boolean | null;
+  not_front_kind: NotFrontKind | null;
+  outcome: CaptureOutcome;
+  plate: string | null;
+  via: ("gate" | "pictures" | "bulk") | null;
+}
+/**
+ * Where the time went for one vehicle, in milliseconds. None means that step did not run.
+ *
+ * `total_ms` is the vehicle-detection, plate-detection and reading time of the best frame plus
+ * the backend call. It does not include the seconds spent waiting for the vehicle to leave.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Timings".
+ */
+export interface Timings {
+  backend_ms: number | null;
+  ocr_ms: number | null;
+  plate_ms: number | null;
+  total_ms: number | null;
+  vehicle_ms: number | null;
+}
+/**
+ * What the backend said about the plate the device read. A weak hint, never a label.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Verification".
+ */
+export interface Verification {
+  http_status: number | null;
+  match_type: string | null;
+  matched_value: string | null;
+  message: string | null;
+  next_action: string | null;
+  queried: string | null;
+  status: VerificationStatus;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -1111,90 +1243,6 @@ export interface EventDetail {
   verification: Verification | null;
 }
 /**
- * A box with a class. `origin` says who produced it; `confidence` is set for AI boxes.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Annotation".
- */
-export interface Annotation {
-  box: Box;
-  class_id: number;
-  confidence: number | null;
-  origin: "ai" | "human";
-}
-/**
- * What the reader said about one frame of a pass. The pass keeps them so a rule for when to
- * accept a plate can be tested later on the frames the device really saw.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "FrameRead".
- */
-export interface FrameRead {
-  confidence: number | null;
-  digits: string | null;
-  front_area: number | null;
-  sharpness: number | null;
-  t_ms: number;
-}
-/**
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "PlateProposal".
- */
-export interface PlateProposal {
-  confidence: number;
-  digits: string | null;
-  letters: string | null;
-  model: string;
-  proposed_at: string;
-  readable: boolean;
-}
-/**
- * A person's decision on one capture, and the training image it became.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "CaptureReview".
- */
-export interface CaptureReview {
-  checked_at: string;
-  image_id: string | null;
-  near_enough: boolean | null;
-  not_front_kind: NotFrontKind | null;
-  outcome: CaptureOutcome;
-  plate: string | null;
-  via: ("gate" | "pictures" | "bulk") | null;
-}
-/**
- * Where the time went for one vehicle, in milliseconds. None means that step did not run.
- *
- * `total_ms` is the vehicle-detection, plate-detection and reading time of the best frame plus
- * the backend call. It does not include the seconds spent waiting for the vehicle to leave.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Timings".
- */
-export interface Timings {
-  backend_ms: number | null;
-  ocr_ms: number | null;
-  plate_ms: number | null;
-  total_ms: number | null;
-  vehicle_ms: number | null;
-}
-/**
- * What the backend said about the plate the device read. A weak hint, never a label.
- *
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "Verification".
- */
-export interface Verification {
-  http_status: number | null;
-  match_type: string | null;
-  matched_value: string | null;
-  message: string | null;
-  next_action: string | null;
-  queried: string | null;
-  status: VerificationStatus;
-}
-/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "EventPage".
  */
@@ -1202,52 +1250,6 @@ export interface EventPage {
   counts: EventCounts;
   items: EventView[];
   total: number;
-}
-/**
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "EventView".
- */
-export interface EventView {
-  agreeing_frames: number;
-  camera_id: string;
-  captured_at: string;
-  decision: EdgeDecision;
-  detections: Annotation[];
-  device_id: string;
-  digits: string | null;
-  exam: boolean;
-  /**
-   * @maxItems 30
-   */
-  frames: FrameRead[];
-  frames_seen: number;
-  gate: string;
-  golden: boolean;
-  id: string;
-  image_id: string | null;
-  image_uploaded: boolean;
-  image_uri: string | null;
-  image_url: string | null;
-  latency_ms: number | null;
-  letters: string | null;
-  models: {
-    [k: string]: string;
-  };
-  ocr_confidence: number | null;
-  other_vehicles: number;
-  plate_sharpness: number | null;
-  plate_width_px: number | null;
-  proposal: PlateProposal | null;
-  reasons: string[];
-  received_at: string | null;
-  release_version: string;
-  review: CaptureReview | null;
-  settings_version: number | null;
-  software_version: string;
-  timings: Timings | null;
-  twin_of: string | null;
-  vehicle_area: number | null;
-  verification: Verification | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

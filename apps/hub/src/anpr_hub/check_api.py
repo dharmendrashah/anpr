@@ -20,12 +20,12 @@ from anpr_core.check_list import (
     picture_row,
     pictures,
 )
-from anpr_core.edge import look_reasons, parse_time
+from anpr_core.edge import EdgeEvent, look_reasons, parse_time
 from anpr_core.image_query import QUEUE_NAMES, ImageQuery
-from anpr_core.records import image_id_for
+from anpr_core.records import ImageRecord, image_id_for
 from anpr_hub.capture_query import MAX_ANALYTICS_DAYS as MAX_LIST_DAYS
 from anpr_hub.capture_query import window
-from anpr_hub.edge_api import MAX_EVENT_PAGE, EdgeService
+from anpr_hub.edge_api import MAX_EVENT_PAGE, EdgeService, EventView
 from anpr_hub.http import HttpError, Request, Response
 from pydantic import BaseModel
 
@@ -44,9 +44,13 @@ class CheckCounts(BaseModel):
     audit: int
 
 
+class CheckItem(CheckRow):
+    event: EventView | None = None  # a gate capture: everything the capture list shows
+
+
 class CheckPage(BaseModel):
     total: int
-    items: list[CheckRow]
+    items: list[CheckItem]
     counts: CheckCounts
 
 
@@ -96,17 +100,21 @@ class CheckService:
 
         rows: list[CheckRow] = []
         links: dict[str, str] = {}  # row id -> the stored file behind it
+        captures: dict[str, EdgeEvent] = {}
+        twins: dict[str, str] = {}
+        known: dict[str, ImageRecord] = {}
         counts_gate: EventCounts | None = None
         if with_gate:
             hours_given = "hours" in query or "from" in query
             gate_query = query if hours_given else {**query, "hours": DEFAULT_GATE_HOURS}
-            events, counts_gate, _ = self._edge.select_events(gate_query)
+            events, counts_gate, twins = self._edge.select_events(gate_query)
             known = {r.id: r for r in self._edge.records.list()} if self._edge.records else {}
             blind_view = query.get("view") == "audit"
             for event in events:
                 image = known.get(image_id_for(event.image_uri)) if event.image_uri else None
                 blind = blind_view and event.review is None
                 rows.append(gate_row(event, look_reasons(event), image, blind))
+                captures[event.id] = event
                 if event.image_uploaded and event.image_uri is not None:
                     links[f"gate:{event.id}"] = event.image_uri
 
@@ -129,15 +137,26 @@ class CheckService:
             rows = merged(rows, query.get("sort") == "oldest")
         page = rows[offset : offset + limit]
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
-            signed = list(pool.map(lambda row: self._with_link(row, links), page))
+            signed = list(
+                pool.map(lambda row: self._item(row, links, captures, twins, known), page)
+            )
         result = CheckPage(total=len(rows), items=signed, counts=_sum(counts_gate, counts_pictures))
         return Response(200, result.model_dump(mode="json"))
 
-    def _with_link(self, row: CheckRow, links: Mapping[str, str]) -> CheckRow:
+    def _item(
+        self,
+        row: CheckRow,
+        links: Mapping[str, str],
+        captures: Mapping[str, EdgeEvent],
+        twins: Mapping[str, str],
+        known: Mapping[str, ImageRecord],
+    ) -> CheckItem:
+        item = CheckItem(**row.model_dump())
         uri = links.get(f"{row.kind}:{row.id}")
-        if uri is None:
-            return row
-        return row.model_copy(update={"image_url": self._edge.url_signer.sign(uri)})
+        link = self._edge.url_signer.sign(uri) if uri is not None else None
+        event = captures.get(row.id) if row.kind == "gate" and not row.blind else None
+        view = self._edge.event_view(event, twins, known) if event is not None else None
+        return item.model_copy(update={"image_url": link, "event": view})
 
     def _bounds(self, query: Mapping[str, str]) -> tuple[datetime | None, datetime | None] | None:
         if "hours" not in query and "from" not in query:

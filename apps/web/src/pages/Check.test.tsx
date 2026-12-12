@@ -41,8 +41,16 @@ describe("the old addresses lead to Check", () => {
 });
 
 describe("the Check page", () => {
-  it("shows the gate side when the address names no side or an unknown one", async () => {
-    renderAt("/check?side=nonsense");
+  it("shows the joined list when the address names no side or an unknown one", async () => {
+    const api = fakeApi();
+    renderAt("/check?side=nonsense", api);
+    expect(await screen.findByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText("56880")).toBeInTheDocument();
+    expect(api.check).toHaveBeenCalled();
+  });
+
+  it("shows the gate side when the address asks for it", async () => {
+    renderAt("/check?side=gate");
     expect(await screen.findByRole("button", { name: "From the gate" })).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText("56880")).toBeInTheDocument();
   });
@@ -50,16 +58,18 @@ describe("the Check page", () => {
   it("opens the pictures side from the address, with its own queue", async () => {
     const api = reviewApi([reviewImage("a")]);
     renderAt("/check?side=pictures&queue=reviewed", api);
-    expect(await screen.findByRole("button", { name: "Training pictures" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: "Older pictures" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(api.images).toHaveBeenCalledWith(expect.objectContaining({ status: "reviewed" })));
   });
 
   it("drops the other side's parameters when the side is switched, in both directions", async () => {
     renderAt("/check?side=gate&view=all&gate=gate-01&page=2");
-    await userEvent.click(await screen.findByRole("button", { name: "Training pictures" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Older pictures" }));
     expect(where()).toBe("/check?side=pictures");
     await userEvent.click(await screen.findByRole("button", { name: "From the gate" }));
     expect(where()).toBe("/check?side=gate");
+    await userEvent.click(await screen.findByRole("button", { name: "All" }));
+    expect(where()).toBe("/check");
   });
 
   it("opens a gate capture by its link, over the list", async () => {

@@ -165,7 +165,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
   };
 
   const cameras = [...new Set(devices.filter((d) => !device || d.id === device).flatMap((d) => Object.keys(d.camera_status)))].sort();
-  const searchFor = (id: string) => toQueryString({ ...values, gate: device, page: String(page), open: id }, CAPTURE_DEFAULTS);
+  const searchFor = (id: string) => toQueryString({ side: "gate", ...values, gate: device, page: String(page), open: id }, CAPTURE_DEFAULTS);
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const last = Math.min(total, page * PAGE_SIZE + items.length);
   // the popup keeps the page of the list that is behind it, and moving inside it replaces history

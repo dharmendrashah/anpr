@@ -2,7 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { vi } from "vitest";
 import type { Api } from "./api/client";
-import type { AgentDetail, AnalyticsView, DeviceStats, DeviceView, EventDetail, EventView, SoftwareView, VehicleCounts } from "./api/types.gen";
+import type { AgentDetail, AnalyticsView, CheckItem, DeviceStats, DeviceView, EventDetail, EventView, SoftwareView, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
 import { ROUTES } from "./routes";
 
@@ -46,6 +46,11 @@ export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView 
   timings: { vehicle_ms: 72, plate_ms: 70, ocr_ms: 65, backend_ms: null, total_ms: 211 },
   verification: { status: "skipped", queried: null, match_type: null, matched_value: null, next_action: null, http_status: null, message: "not asked: the read was held" },
   image_uri: "gs://b/x.jpg", image_uploaded: true, image_url: "https://signed.example/x.jpg", review: null, reasons: ["held", "frames_disagree"], twin_of: null, image_id: null, exam: false, golden: false, proposal: null, frames: [], ...over,
+});
+
+export const checkItem = (over: Partial<CheckItem> = {}): CheckItem => ({
+  kind: "gate", id: "evt-1", at: "2026-12-09T09:59:30Z", device: "gate-01", state: "needs_look", reasons: ["held"], plate: "56880", blind: false,
+  golden: false, exam: false, image_id: null, image_url: "https://signed.example/x.jpg", queue: null, event: capture(), ...over,
 });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({
@@ -97,6 +102,7 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     edgeAnalytics: vi.fn(async () => analytics()),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),
     edgeEvent: vi.fn(async () => detail()),
+    check: vi.fn(async () => ({ items: [checkItem()], total: 1, counts: { all: 5, needs_look: 3, checked: 1, wrong: 1, audit: 0 } })),
     imageCounts: vi.fn(async () => ({ queues: { needs_plate: 113 }, devices: [] })),
     trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9, corrected: 2, checked_read: 6, front_negatives: 40, front_negatives_needed: 75, exam_images: 25 })),
     proposePlate: vi.fn(async (id: string) => ({ ...capture(id), proposal: { digits: "56880", letters: "KH", readable: true, confidence: 0.9, model: "gemini-x", proposed_at: "2026-12-09T10:00:00Z" } })),

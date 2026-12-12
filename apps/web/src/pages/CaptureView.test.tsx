@@ -103,7 +103,7 @@ describe("audit, typed blind", () => {
 
   it("opens straight in the check and hides what the device, the backend and Gemini said", async () => {
     const edgeEvent = vi.fn(async () => detail("evt-1", { proposal } as never));
-    const { api } = renderAt("/check?open=evt-1&view=audit", fakeApi({ edgeEvent }));
+    const { api } = renderAt("/check?side=gate&open=evt-1&view=audit", fakeApi({ edgeEvent }));
     await userEvent.click(await screen.findByRole("button", { name: /Yes \(Y\)/ }));
     const input = await screen.findByLabelText("What does the plate say?");
     expect(input).toHaveValue("");
@@ -117,7 +117,7 @@ describe("audit, typed blind", () => {
   it("goes from the two answers straight to typing the plate, and Enter saves it", async () => {
     const edgeEvent = vi.fn(async () => detail("evt-1", { proposal } as never));
     const reviewCapture = vi.fn(async (_id: string, _body: unknown) => detail());
-    renderAt("/check?open=evt-1&view=audit", fakeApi({ edgeEvent, reviewCapture }));
+    renderAt("/check?side=gate&open=evt-1&view=audit", fakeApi({ edgeEvent, reviewCapture }));
     await screen.findByRole("button", { name: /Yes \(Y\)/ });
     await userEvent.keyboard("yc");
     expect(screen.getByLabelText("What does the plate say?")).toHaveFocus();
@@ -129,7 +129,7 @@ describe("audit, typed blind", () => {
 
   it("shows the read again once the capture has been checked", async () => {
     const edgeEvent = vi.fn(async () => detail("evt-1", { reasons: [], review: { outcome: "right", checked_at: "t", plate: "56880", near_enough: null, not_front_kind: null, image_id: null, via: null } }));
-    renderAt("/check?open=evt-1&view=audit", fakeApi({ edgeEvent }));
+    renderAt("/check?side=gate&open=evt-1&view=audit", fakeApi({ edgeEvent }));
     expect(await plateIn()).toBeInTheDocument();
   });
 });

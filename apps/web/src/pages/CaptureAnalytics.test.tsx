@@ -85,7 +85,7 @@ describe("capture analytics page", () => {
   });
 
   it("is linked from the capture list and from a gate's captures, with the gate kept", async () => {
-    renderAt("/check?gate=gate-01");
+    renderAt("/check?side=gate&gate=gate-01");
     expect(await screen.findByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/captures/analytics?gate=gate-01");
   });
 });

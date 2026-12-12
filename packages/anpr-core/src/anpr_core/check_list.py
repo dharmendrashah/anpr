@@ -58,6 +58,7 @@ class CheckRow(BaseModel):
     exam: bool
     image_id: str | None
     image_url: str | None = None
+    queue: str | None = None  # a picture only: the image queue it sits in
 
 
 def is_standalone(record: ImageRecord) -> bool:
@@ -119,6 +120,19 @@ def picture_state(record: ImageRecord) -> Literal["needs_look", "checked", "reje
     return "needs_look" if needs_plate or record.audit_pending else "checked"
 
 
+def picture_queue(record: ImageRecord) -> str:
+    """The image queue a picture is shown in, so a row can open the right list."""
+    if record.status is ReviewStatus.UNUSABLE:
+        return "unusable"
+    if record.status is ReviewStatus.PROPOSED:
+        return "proposed"
+    if record.status is ReviewStatus.NEW:
+        return "new"
+    if record.status is ReviewStatus.AUTO_ACCEPTED:
+        return "audit" if record.audit_pending else "auto_accepted"
+    return "needs_plate" if picture_state(record) == "needs_look" else "reviewed"
+
+
 def picture_row(record: ImageRecord) -> CheckRow:
     taken = taken_at(record)
     hidden = record.exam or record.audit_pending  # typed blind: never shown in a list
@@ -134,6 +148,7 @@ def picture_row(record: ImageRecord) -> CheckRow:
         golden=record.golden,
         exam=record.exam,
         image_id=record.id,
+        queue=picture_queue(record),
     )
 
 
