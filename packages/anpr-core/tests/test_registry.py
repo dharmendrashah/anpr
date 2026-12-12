@@ -115,7 +115,7 @@ def test_missing_metrics_block_promotion() -> None:
     candidate = _register(models, store, b"new")  # AI-labelled run: no golden metrics yet
     decision = promote_if_better(models, candidate.id)
     assert not decision.promote
-    assert "metrics" in decision.reasons[0]
+    assert "golden-set score" in decision.reasons[0]
 
 
 def test_no_champion_means_nothing_to_compare() -> None:
@@ -158,10 +158,12 @@ def test_check_promotion_for_a_detector_matches_what_promote_would_do() -> None:
 
 def test_check_promotion_says_when_there_is_no_champion_or_no_metrics() -> None:
     candidate = _record("plate", ModelStatus.CANDIDATE, metrics=_metrics(0.7))
-    assert check_promotion(candidate, None).reasons == ("there is no champion to compare against",)
+    assert check_promotion(candidate, None).reasons == (
+        "there is no chosen model to compare against",
+    )
     champion = _record("plate", ModelStatus.CHAMPION, metrics=_metrics(0.7))
     bare = _record("plate", ModelStatus.CANDIDATE)
-    assert check_promotion(bare, champion).reasons == ("both models need golden-set metrics",)
+    assert check_promotion(bare, champion).reasons == ("both models need a golden-set score",)
 
 
 def _ocr(exact: float, images: int = 80) -> OcrMetrics:
@@ -184,7 +186,8 @@ def test_check_promotion_for_the_first_reader_needs_enough_plates_and_a_fair_sco
     small = _record("plate_ocr", ModelStatus.CANDIDATE, ocr=_ocr(0.65, images=10))
     assert "at least 50" in check_promotion(small, None).reasons[0]
     assert (
-        "metrics" in check_promotion(_record("plate_ocr", ModelStatus.CANDIDATE), None).reasons[0]
+        "golden-set score"
+        in check_promotion(_record("plate_ocr", ModelStatus.CANDIDATE), None).reasons[0]
     )
 
 

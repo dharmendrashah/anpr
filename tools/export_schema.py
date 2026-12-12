@@ -22,6 +22,7 @@ from anpr_core.job_params import (
 from anpr_core.models import ModelRecord
 from anpr_core.records import PLATE_PATTERN
 from anpr_core.tasks import HUB_CLASSES
+from anpr_core.verdict import Measure, Verdict
 from anpr_hub.agent_api import AgentDetail, HealthPage
 from anpr_hub.analytics_api import AnalyticsView
 from anpr_hub.api import (
@@ -35,9 +36,6 @@ from anpr_hub.api import (
     JobCreated,
     JobFailedToStart,
     JobPage,
-    ModelPage,
-    ModelView,
-    Promotion,
     QueueCounts,
     ReviewBody,
     Stats,
@@ -60,6 +58,14 @@ from anpr_hub.edge_api import (
     ProposalBatchBody,
     ProposalBatchResult,
     TrainingTally,
+)
+from anpr_hub.model_catalogue import (
+    GateModel,
+    ModelPage,
+    ModelTypePage,
+    ModelTypeSummary,
+    ModelView,
+    Promotion,
 )
 from anpr_hub.releases_api import ReleaseCreate, ReleasePage, ReleaseView
 from anpr_hub.software_api import SoftwareCreate, SoftwareView, UpdateTargetBody
@@ -93,6 +99,11 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     ModelRecord,
     ModelPage,
     ModelView,
+    ModelTypePage,
+    ModelTypeSummary,
+    GateModel,
+    Verdict,
+    Measure,
     Promotion,
     Stats,
     IngestParams,

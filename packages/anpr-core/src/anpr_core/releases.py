@@ -15,10 +15,11 @@ import re
 from collections.abc import Iterable
 from enum import Enum
 
+from anpr_core.model_types import MODEL_TYPES
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # What a gate needs to judge one vehicle: find its front, find the plate, read the digits.
-BUNDLE_TASKS = ("truck_front", "plate", "plate_digits")
+BUNDLE_TASKS = tuple(t.task for t in MODEL_TYPES if t.in_bundle)
 VERSION_PATTERN = r"^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$"
 _VERSION = re.compile(VERSION_PATTERN)
 

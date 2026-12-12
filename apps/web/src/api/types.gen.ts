@@ -83,6 +83,7 @@ export interface ApiContract {
   EventCounts: EventCounts;
   EventDetail: EventDetail;
   EventPage: EventPage;
+  GateModel: GateModel;
   GoldenBody: GoldenBody;
   GoldenSampleBody: GoldenSampleBody;
   GoldenSampleResult: GoldenSampleResult;
@@ -96,8 +97,11 @@ export interface ApiContract {
   JobCreated: JobCreated;
   JobFailedToStart: JobFailedToStart;
   JobPage: JobPage;
+  Measure: Measure;
   ModelPage: ModelPage;
   ModelRecord: ModelRecord;
+  ModelTypePage: ModelTypePage;
+  ModelTypeSummary: ModelTypeSummary;
   ModelView: ModelView;
   PrelabelParams: PrelabelParams;
   Promotion: Promotion;
@@ -117,6 +121,7 @@ export interface ApiContract {
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
   UpdateTargetBody: UpdateTargetBody;
+  Verdict: Verdict;
   VideoPlan: VideoPlan;
 }
 /**
@@ -1253,6 +1258,15 @@ export interface EventPage {
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "GateModel".
+ */
+export interface GateModel {
+  model_id: string;
+  model_version: number | null;
+  release: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "GoldenBody".
  */
 export interface GoldenBody {
@@ -1460,13 +1474,25 @@ export interface JobPage {
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Measure".
+ */
+export interface Measure {
+  base: number | null;
+  label: string;
+  other: number | null;
+  unit: "score" | "percent";
+  worse: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "ModelPage".
  */
 export interface ModelPage {
   items: ModelView[];
 }
 /**
- * A model with, for a candidate, whether it may be promoted now and why not.
+ * A model with its number, the releases that hold it and, for a candidate, whether it may be
+ * promoted now and why not.
  *
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "ModelView".
@@ -1481,8 +1507,10 @@ export interface ModelView {
   ocr: OcrMetrics | null;
   parent_id: string | null;
   promotion: Promotion | null;
+  released_in: string[];
   status: "candidate" | "champion" | "retired";
   task: string;
+  version: number;
   weights_uri: string;
 }
 /**
@@ -1573,6 +1601,33 @@ export interface ModelRecord {
   status: "candidate" | "champion" | "retired";
   task: string;
   weights_uri: string;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ModelTypePage".
+ */
+export interface ModelTypePage {
+  items: ModelTypeSummary[];
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ModelTypeSummary".
+ */
+export interface ModelTypeSummary {
+  auto_promote: boolean;
+  chosen: ModelView | null;
+  chosen_not_released: boolean;
+  does: string;
+  in_bundle: boolean;
+  kind: string;
+  label: string;
+  newest_candidate: ModelView | null;
+  on_gates: GateModel | null;
+  ready_candidate: ModelView | null;
+  score_label: string;
+  task: string;
+  train_job: string | null;
+  trained_here: boolean;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -1825,6 +1880,17 @@ export interface TrainingTally {
 export interface UpdateTargetBody {
   follow_stable?: boolean;
   target?: string | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "Verdict".
+ */
+export interface Verdict {
+  headline: string;
+  images: number | null;
+  measures: Measure[];
+  passes: boolean;
+  reasons: string[];
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

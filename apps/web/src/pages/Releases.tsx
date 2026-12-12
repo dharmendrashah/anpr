@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Term } from "../components/Term";
-import { BUNDLE_TASKS, TASK_LABEL, allGatesProblem, candidatesOf, championOf, modelScore, nextStep, pilotFrontFinders, releaseWord, suggestVersion, versionProblem } from "../lib/releases";
+import { modelLabel } from "../lib/modelTypes";
+import { BUNDLE_TASKS, allGatesProblem, candidatesOf, championOf, modelScore, nextStep, pilotFrontFinders, releaseWord, suggestVersion, versionProblem } from "../lib/releases";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
@@ -165,7 +166,7 @@ function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseV
           <ul className="space-y-1 text-sm">
             {champions.map(({ task, model, waiting }) => (
               <li key={task} className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-medium">{TASK_LABEL[task]}:</span>
+                <span className="font-medium">{modelLabel(task)}:</span>
                 {model ? (
                   <>
                     <span className="font-mono text-xs">{model.id}</span>
@@ -342,7 +343,7 @@ export function Releases() {
                   <TableHead>Version</TableHead>
                   <TableHead>Status</TableHead>
                   {BUNDLE_TASKS.map((task) => (
-                    <TableHead key={task}>{TASK_LABEL[task]}</TableHead>
+                    <TableHead key={task}>{modelLabel(task)}</TableHead>
                   ))}
                   <TableHead className="hidden md:table-cell">Released</TableHead>
                   <TableHead />

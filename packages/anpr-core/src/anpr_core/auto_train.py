@@ -9,9 +9,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from anpr_core.model_types import MODEL_TYPES
 from anpr_core.records import ImageRecord, ReviewStatus
 
-AUTO_TRAIN_TASKS = ("truck_front", "plate")  # the finders; the readers are trained by a person
+AUTO_TRAIN_TASKS = tuple(t.task for t in MODEL_TYPES if t.auto_train)  # the finders
 
 
 @dataclass(frozen=True)

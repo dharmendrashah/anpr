@@ -1,19 +1,9 @@
 import type { JobRecord, ModelRecord } from "../api/types.gen";
-
-const TASK_NAME: Record<string, string> = {
-  truck_front: "truck front finder",
-  plate: "plate finder",
-  plate_ocr: "plate reader",
-  plate_digits: "digit reader",
-};
-
-export function taskName(task: string): string {
-  return TASK_NAME[task] ?? task.replace("_", " ");
-}
+import { modelLabel } from "./modelTypes";
 
 const KIND_NAME: Record<string, string> = {
   train: "Train a finder",
-  train_ocr: "Train the plate reader",
+  train_ocr: "Train the digit and letter reader",
   tidy: "Tidy labels",
   prelabel: "Pre-mark pictures",
   ingest: "Get new pictures",
@@ -22,7 +12,7 @@ const KIND_NAME: Record<string, string> = {
 export function kindName(job: JobRecord): string {
   if (job.kind === "train") {
     const task = job.params["task"];
-    return typeof task === "string" ? `Train the ${taskName(task)}` : KIND_NAME["train"] ?? job.kind;
+    return typeof task === "string" ? `Train the ${modelLabel(task).toLowerCase()}` : KIND_NAME["train"] ?? job.kind;
   }
   return KIND_NAME[job.kind] ?? job.kind;
 }

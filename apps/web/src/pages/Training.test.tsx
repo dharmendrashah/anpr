@@ -20,6 +20,8 @@ const candidate: ModelView = {
   front_exam: null,
   front_exam_ref: null,
   promotion: null,
+  version: 1,
+  released_in: [],
 };
 
 function fakeApi(): Api {

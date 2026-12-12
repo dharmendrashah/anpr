@@ -1,14 +1,9 @@
 import type { ModelRecord, ReleaseView } from "../api/types.gen";
+import { modelLabel } from "./modelTypes";
 
 /** The tasks every release needs a model for, in the order a vehicle goes through them. */
 export const BUNDLE_TASKS = ["truck_front", "plate", "plate_digits"] as const;
 export type BundleTask = (typeof BUNDLE_TASKS)[number];
-
-export const TASK_LABEL: Record<BundleTask, string> = {
-  truck_front: "Vehicle front finder",
-  plate: "Number plate finder",
-  plate_digits: "Plate digit reader",
-};
 
 export const VERSION_PATTERN = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$/;
 
@@ -79,7 +74,7 @@ export function releaseWord(release: ReleaseView, all: ReleaseView[]): ReleaseWo
 export function allGatesProblem(release: ReleaseView): string | null {
   const behind = BUNDLE_TASKS.filter((task) => release.models[task]?.status !== "champion");
   if (behind.length === 0) return null;
-  return `The ${behind.map((task) => TASK_LABEL[task].toLowerCase()).join(" and ")} must be promoted first (Training page).`;
+  return `The ${behind.map((task) => modelLabel(task).toLowerCase()).join(" and ")} must be promoted first (Training page).`;
 }
 
 /** A front finder that has not been promoted but passed the exam may be piloted on one gate. */

@@ -53,9 +53,10 @@ describe("Overview", () => {
 
   it("shows the digit reader the gates use, and calls the experimental reader not trained rather than missing", async () => {
     show(stats());
-    expect(await screen.findByText("plate digit reader (used on the gates)")).toBeInTheDocument();
+    expect(await screen.findByText("Digit reader")).toBeInTheDocument();
     expect(screen.getByText("80% of plates exact")).toBeInTheDocument();
-    expect(screen.getByText("digits + letters reader (experimental)")).toBeInTheDocument();
+    expect(screen.getByText("Digit and letter reader")).toBeInTheDocument();
+    expect(screen.getByText("Trial. No gate runs it yet.")).toBeInTheDocument();
     expect(screen.getByText("not trained yet")).toBeInTheDocument();
     expect(screen.queryByText("no champion")).toBeInTheDocument();
   });

@@ -798,7 +798,7 @@ def test_a_candidate_without_metrics_is_refused_with_reasons(world: World) -> No
     response = world.call("POST", "/api/models/new/promote")
     assert response.status == 200
     assert response.body["promoted"] is False  # type: ignore[index]
-    assert "metrics" in response.body["reasons"][0]  # type: ignore[index]
+    assert "golden-set score" in response.body["reasons"][0]  # type: ignore[index]
 
 
 def test_promotion_errors(world: World) -> None:
@@ -887,7 +887,7 @@ def test_a_plate_reader_that_is_not_better_is_refused_with_the_reason(world: Wor
 def test_a_reader_without_golden_metrics_cannot_be_promoted(world: World) -> None:
     world.models.save(_reader("blind", ModelStatus.CANDIDATE, None))
     response = world.call("POST", "/api/models/blind/promote")
-    assert response.body == {"promoted": False, "reasons": ["the reader needs golden-set metrics"]}
+    assert response.body == {"promoted": False, "reasons": ["the reader needs a golden-set score"]}
 
 
 def test_an_image_can_be_put_in_the_exam_only_when_reviewed_and_not_golden(world: World) -> None:

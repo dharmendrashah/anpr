@@ -190,7 +190,7 @@ def test_a_reader_that_reads_almost_nothing_is_never_promoted() -> None:
     """Regression: four readers scoring 0% were promotable as the first champion (L28)."""
     refused = decide_ocr(_metrics(0.0, images=150), None)
     assert not refused.promote
-    assert "minimum to become champion is 50%" in refused.reasons[0]
+    assert "minimum to be chosen is 50%" in refused.reasons[0]
     assert not decide_ocr(_metrics(0.0, images=150), _metrics(0.0, images=150)).promote
 
 
@@ -207,7 +207,7 @@ def test_a_better_reader_replaces_the_champion_a_worse_one_does_not() -> None:
     assert not decide_ocr(_metrics(0.605), champion).promote  # gain too small
     assert not decide_ocr(_metrics(0.70, letters=0.7), champion).promote  # letters got worse
     other_set = decide_ocr(_metrics(0.70, gv="g2"), champion)
-    assert "same golden set" in other_set.reasons[0]
+    assert "different golden sets" in other_set.reasons[0]
 
 
 def test_registering_and_promoting_a_plate_reader_through_the_registry() -> None:
@@ -240,4 +240,4 @@ def test_registering_and_promoting_a_plate_reader_through_the_registry() -> None
     third = register_ocr_model(
         models, store, weights=b"reader-3", models_prefix="gs://hub/models", created_at="t"
     )
-    assert promote_if_better(models, third.id).reasons == ("the reader needs golden-set metrics",)
+    assert promote_if_better(models, third.id).reasons == ("the reader needs a golden-set score",)

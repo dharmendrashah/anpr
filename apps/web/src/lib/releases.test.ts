@@ -67,7 +67,7 @@ describe("release words", () => {
     expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: ok, plate: ok, plate_digits: ok } })).toBeNull();
     const candidate = { ...ok, status: "candidate" as const };
     expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: candidate, plate: ok, plate_digits: ok } })).toBe("The vehicle front finder must be promoted first (Training page).");
-    expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: ok, plate: candidate } })).toContain("plate digit reader");
+    expect(allGatesProblem({ ...release("1.1.0"), models: { truck_front: ok, plate: candidate } })).toContain("digit reader");
   });
 });
 

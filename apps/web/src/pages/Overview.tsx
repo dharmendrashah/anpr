@@ -8,16 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TRIAL_NOTE, isTrial, modelLabel } from "../lib/modelTypes";
 
 const GOLDEN_TARGET = 200;
-
-/** The gates run plate_digits. plate_ocr (digits and letters, trained here) is still experimental. */
-const TASK_NAME: Record<string, string> = {
-  plate: "plate finder",
-  truck_front: "vehicle front finder",
-  plate_digits: "plate digit reader (used on the gates)",
-  plate_ocr: "digits + letters reader (experimental)",
-};
 
 export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const api = useApi();
@@ -162,7 +155,8 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
             {Object.entries(champions).map(([task, champion]) => (
               <div key={task} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium">{TASK_NAME[task] ?? task.replace("_", " ")}</p>
+                  <p className="font-medium">{modelLabel(task)}</p>
+                  {isTrial(task) && <p className="text-xs text-muted-foreground">{TRIAL_NOTE}</p>}
                   <p className="truncate font-mono text-xs text-muted-foreground">{champion ? champion.id : "none"}</p>
                 </div>
                 {champion === null ? (

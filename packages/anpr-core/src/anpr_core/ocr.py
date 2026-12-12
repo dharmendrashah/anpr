@@ -196,20 +196,21 @@ def decide_ocr(
     problems: list[str] = []
     if candidate.images < rules.min_images:
         problems.append(
-            f"golden set has {candidate.images} typed plates, need at least {rules.min_images}"
+            f"the golden set has {candidate.images} typed plates, "
+            f"the rule needs at least {rules.min_images}"
         )
     if candidate.exact < rules.min_exact:
         problems.append(
             f"it reads {candidate.exact:.0%} of the golden plates exactly, "
-            f"the minimum to become champion is {rules.min_exact:.0%}"
+            f"the minimum to be chosen is {rules.min_exact:.0%}"
         )
     if champion is None:
         return Decision(promote=not problems, reasons=tuple(problems))
     if candidate.golden_version != champion.golden_version:
-        problems.append("candidate and champion were not measured on the same golden set")
+        problems.append("the two readers were scored on different golden sets")
     gain = candidate.exact - champion.exact
     if gain < rules.min_gain:
-        problems.append(f"whole-plate gain {gain:+.3f} is below the required {rules.min_gain:+.3f}")
+        problems.append(f"whole-plate gain {gain:+.3f} is below the {rules.min_gain:+.3f} needed")
     for part in ("digits_exact", "letters_exact"):
         drop = getattr(champion, part) - getattr(candidate, part)
         if drop > rules.max_part_regression:

@@ -39,7 +39,7 @@ def test_a_regression_in_one_class_blocks_promotion_even_if_the_average_improves
 def test_different_golden_sets_cannot_be_compared() -> None:
     decision = decide(_m(0.80, version="g2"), _m(0.70, version="g1"))
     assert not decision.promote
-    assert any("same golden set" in r for r in decision.reasons)
+    assert any("different golden sets" in r for r in decision.reasons)
 
 
 def test_a_small_golden_set_blocks_promotion() -> None:
@@ -54,7 +54,7 @@ def test_different_class_sets_block_promotion() -> None:
     )
     decision = decide(candidate, _m(0.70))
     assert not decision.promote
-    assert any("same classes" in r for r in decision.reasons)
+    assert any("same kinds of object" in r for r in decision.reasons)
 
 
 def test_every_failed_rule_is_reported() -> None:

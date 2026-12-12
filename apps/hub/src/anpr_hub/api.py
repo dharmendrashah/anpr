@@ -36,7 +36,6 @@ from anpr_core.job_params import (
 )
 from anpr_core.jobs import TRAIN_KINDS, JobKind, JobRecord, JobStatus, newest_training_job
 from anpr_core.labels import Annotation
-from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import (
@@ -46,7 +45,7 @@ from anpr_core.records import (
     normalize_plate,
     suggest_plate,
 )
-from anpr_core.registry import champion_of, check_promotion, promote_if_better
+from anpr_core.registry import champion_of, promote_if_better
 from anpr_core.review_rules import ReviewAnswer, apply_answer
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
@@ -58,6 +57,7 @@ from anpr_hub.check_api import CheckService
 from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService, check_review, guard_exam
 from anpr_hub.http import HttpError, Request, Response
+from anpr_hub.model_catalogue import ModelCatalogue, Promotion
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.software_api import SoftwareService
 from anpr_hub.video_api import VideoService
@@ -220,21 +220,6 @@ class JobPage(BaseModel):
     items: list[JobRecord]
 
 
-class Promotion(BaseModel):
-    promoted: bool
-    reasons: list[str]
-
-
-class ModelView(ModelRecord):
-    """A model with, for a candidate, whether it may be promoted now and why not."""
-
-    promotion: Promotion | None = None
-
-
-class ModelPage(BaseModel):
-    items: list[ModelView]
-
-
 class JobCreated(BaseModel):
     job: JobRecord
     worker: str  # the machine type and zone the worker started on
@@ -329,7 +314,6 @@ class Hub:
             ("GET", re.compile(r"/api/jobs"), self._list_jobs, "admin"),
             ("POST", re.compile(r"/api/jobs"), self._create_job, "admin"),
             ("GET", re.compile(rf"/api/jobs/(?P<job_id>{_ID})"), self._get_job, "admin"),
-            ("GET", re.compile(r"/api/models"), self._list_models, "admin"),
             (
                 "POST",
                 re.compile(rf"/api/models/(?P<model_id>{_ID})/promote"),
@@ -337,6 +321,10 @@ class Hub:
                 "admin",
             ),
         ]
+        catalogue = ModelCatalogue(
+            deps.models, None if deps.releases is None else deps.releases.releases
+        )
+        self._routes += catalogue.routes()
         if deps.edge is not None:
             self._routes += deps.edge.routes()
             self._routes += CheckService(deps.edge).routes()
@@ -750,22 +738,6 @@ class Hub:
         return Response(201, JobCreated(job=job, worker=worker).model_dump(mode="json"))
 
     # --- models and stats ---------------------------------------------------------------
-
-    def _list_models(self, request: Request) -> Response:
-        models = self._deps.models.list(request.query.get("task"))
-        views = [self._model_view(model) for model in models]
-        return Response(200, ModelPage(items=views).model_dump(mode="json"))
-
-    def _model_view(self, model: ModelRecord) -> ModelView:
-        view = ModelView(**model.model_dump())
-        if model.status is not ModelStatus.CANDIDATE:
-            return view
-        decision = check_promotion(model, champion_of(self._deps.models, model.task))
-        return view.model_copy(
-            update={
-                "promotion": Promotion(promoted=decision.promote, reasons=list(decision.reasons))
-            }
-        )
 
     def _promote(self, request: Request, model_id: str) -> Response:
         try:

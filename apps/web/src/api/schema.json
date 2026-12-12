@@ -3248,6 +3248,32 @@
       ],
       "type": "object"
     },
+    "GateModel": {
+      "properties": {
+        "model_id": {
+          "type": "string"
+        },
+        "model_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "release": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "model_id",
+        "model_version",
+        "release"
+      ],
+      "type": "object"
+    },
     "GateUpdate": {
       "properties": {
         "device_id": {
@@ -4233,6 +4259,51 @@
       ],
       "type": "object"
     },
+    "Measure": {
+      "properties": {
+        "base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "other": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "enum": [
+            "score",
+            "percent"
+          ],
+          "type": "string"
+        },
+        "worse": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "base",
+        "label",
+        "other",
+        "unit",
+        "worse"
+      ],
+      "type": "object"
+    },
     "Metrics": {
       "description": "Detection quality of one model on one golden test set.",
       "properties": {
@@ -4389,8 +4460,120 @@
       ],
       "type": "string"
     },
+    "ModelTypePage": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ModelTypeSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "ModelTypeSummary": {
+      "properties": {
+        "auto_promote": {
+          "type": "boolean"
+        },
+        "chosen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chosen_not_released": {
+          "type": "boolean"
+        },
+        "does": {
+          "type": "string"
+        },
+        "in_bundle": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "newest_candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "on_gates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GateModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ready_candidate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "score_label": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "train_job": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trained_here": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "auto_promote",
+        "chosen",
+        "chosen_not_released",
+        "does",
+        "in_bundle",
+        "kind",
+        "label",
+        "newest_candidate",
+        "on_gates",
+        "ready_candidate",
+        "score_label",
+        "task",
+        "train_job",
+        "trained_here"
+      ],
+      "type": "object"
+    },
     "ModelView": {
-      "description": "A model with, for a candidate, whether it may be promoted now and why not.",
+      "description": "A model with its number, the releases that hold it and, for a candidate, whether it may be\npromoted now and why not.",
       "properties": {
         "created_at": {
           "type": "string"
@@ -4473,12 +4656,21 @@
           ],
           "default": null
         },
+        "released_in": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "status": {
           "$ref": "#/$defs/ModelStatus",
           "default": "candidate"
         },
         "task": {
           "type": "string"
+        },
+        "version": {
+          "type": "integer"
         },
         "weights_uri": {
           "type": "string"
@@ -4494,8 +4686,10 @@
         "ocr",
         "parent_id",
         "promotion",
+        "released_in",
         "status",
         "task",
+        "version",
         "weights_uri"
       ],
       "type": "object"
@@ -5778,6 +5972,46 @@
       ],
       "type": "object"
     },
+    "Verdict": {
+      "properties": {
+        "headline": {
+          "type": "string"
+        },
+        "images": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "measures": {
+          "items": {
+            "$ref": "#/$defs/Measure"
+          },
+          "type": "array"
+        },
+        "passes": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "headline",
+        "images",
+        "measures",
+        "passes",
+        "reasons"
+      ],
+      "type": "object"
+    },
     "Verification": {
       "additionalProperties": false,
       "description": "What the backend said about the plate the device read. A weak hint, never a label.",
@@ -6116,6 +6350,9 @@
     "EventPage": {
       "$ref": "#/$defs/EventPage"
     },
+    "GateModel": {
+      "$ref": "#/$defs/GateModel"
+    },
     "GoldenBody": {
       "$ref": "#/$defs/GoldenBody"
     },
@@ -6155,11 +6392,20 @@
     "JobPage": {
       "$ref": "#/$defs/JobPage"
     },
+    "Measure": {
+      "$ref": "#/$defs/Measure"
+    },
     "ModelPage": {
       "$ref": "#/$defs/ModelPage"
     },
     "ModelRecord": {
       "$ref": "#/$defs/ModelRecord"
+    },
+    "ModelTypePage": {
+      "$ref": "#/$defs/ModelTypePage"
+    },
+    "ModelTypeSummary": {
+      "$ref": "#/$defs/ModelTypeSummary"
     },
     "ModelView": {
       "$ref": "#/$defs/ModelView"
@@ -6218,6 +6464,9 @@
     "UpdateTargetBody": {
       "$ref": "#/$defs/UpdateTargetBody"
     },
+    "Verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
     "VideoPlan": {
       "$ref": "#/$defs/VideoPlan"
     }
@@ -6247,6 +6496,11 @@
     "ModelRecord",
     "ModelPage",
     "ModelView",
+    "ModelTypePage",
+    "ModelTypeSummary",
+    "GateModel",
+    "Verdict",
+    "Measure",
     "Promotion",
     "Stats",
     "IngestParams",

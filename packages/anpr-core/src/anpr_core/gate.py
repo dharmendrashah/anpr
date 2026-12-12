@@ -38,17 +38,18 @@ def decide(candidate: Metrics, champion: Metrics, config: GateConfig | None = No
     problems: list[str] = []
 
     if candidate.golden_version != champion.golden_version:
-        problems.append("candidate and champion were not measured on the same golden set")
+        problems.append("the two models were scored on different golden sets")
     if candidate.images < rules.min_images:
         problems.append(
-            f"golden set has {candidate.images} images, need at least {rules.min_images}"
+            f"the golden set has {candidate.images} pictures, "
+            f"the rule needs at least {rules.min_images}"
         )
     if candidate.per_class_map50_95.keys() != champion.per_class_map50_95.keys():
-        problems.append("candidate and champion do not cover the same classes")
+        problems.append("the two models do not learn the same kinds of object")
 
     gain = candidate.map50_95 - champion.map50_95
     if gain < rules.min_gain:
-        problems.append(f"mAP50-95 gain {gain:+.4f} is below the required {rules.min_gain:+.4f}")
+        problems.append(f"finder score gain {gain:+.4f} is below the {rules.min_gain:+.4f} needed")
 
     for name in sorted(candidate.per_class_map50_95.keys() & champion.per_class_map50_95.keys()):
         drop = champion.per_class_map50_95[name] - candidate.per_class_map50_95[name]

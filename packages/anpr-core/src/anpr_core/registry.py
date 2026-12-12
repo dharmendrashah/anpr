@@ -138,18 +138,18 @@ def check_promotion(
     if candidate.task in READER_TASKS:
         return _check_reader(candidate, champion)
     if champion is None:
-        return Decision(promote=False, reasons=("there is no champion to compare against",))
+        return Decision(promote=False, reasons=("there is no chosen model to compare against",))
     if candidate.metrics is None or champion.metrics is None:
-        return Decision(promote=False, reasons=("both models need golden-set metrics",))
+        return Decision(promote=False, reasons=("both models need a golden-set score",))
     return decide(candidate.metrics, champion.metrics, config)
 
 
 def _check_reader(candidate: ModelRecord, champion: ModelRecord | None) -> Decision:
     """The plate reader has no previous model to beat: the first only needs a big enough test."""
     if candidate.ocr is None:
-        return Decision(promote=False, reasons=("the reader needs golden-set metrics",))
+        return Decision(promote=False, reasons=("the reader needs a golden-set score",))
     if champion is not None and champion.ocr is None:
-        return Decision(promote=False, reasons=("the current reader has no golden-set metrics",))
+        return Decision(promote=False, reasons=("the chosen reader has no golden-set score",))
     return decide_ocr(candidate.ocr, champion.ocr if champion is not None else None)
 
 

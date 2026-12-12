@@ -11,9 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Clock, Play } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { estimate, estimateTrainingSeconds, formatDuration } from "../lib/eta";
+import { modelLabel } from "../lib/modelTypes";
 import { oneOf, useQueryState } from "../lib/urlState";
 import { Term } from "../components/Term";
-import { jobOutcome, kindName, modelScore, modelStatusName, taskName } from "../lib/trainingWords";
+import { jobOutcome, kindName, modelScore, modelStatusName } from "../lib/trainingWords";
 
 const TASKS = ["plate", "truck_front"] as const;
 const KINDS = ["train", "train_ocr", "tidy", "prelabel", "ingest"] as const;
@@ -172,7 +173,7 @@ export function Training() {
                   <select id="task" className={field} value={form.task} onChange={(e) => setQuery({ task: e.target.value })}>
                     {TASKS.map((t) => (
                       <option key={t} value={t}>
-                        {taskName(t)}
+                        {modelLabel(t)}
                       </option>
                     ))}
                   </select>
@@ -295,7 +296,7 @@ export function Training() {
               {models.map((model) => (
                 <TableRow key={model.id}>
                   <TableCell className="font-mono text-xs">{model.id}</TableCell>
-                  <TableCell className="hidden sm:table-cell">{taskName(model.task)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">{modelLabel(model.task)}</TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(model.status)}>{modelStatusName(model.status)}</Badge>
                   </TableCell>
