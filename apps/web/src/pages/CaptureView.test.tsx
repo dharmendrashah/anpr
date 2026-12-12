@@ -1,3 +1,4 @@
+import { reviewImage } from "../reviewFixtures";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -330,6 +331,40 @@ describe("checking a capture", () => {
     expect(screen.getByLabelText("What does the plate say?")).toHaveValue("56300");
     await userEvent.click(screen.getByRole("button", { name: "Undo this check" }));
     expect(api.undoCaptureReview).toHaveBeenCalledWith("evt-1");
+  });
+
+  const checked = (over = {}) =>
+    detail("evt-1", { image_id: "i", review: { outcome: "right", checked_at: "2026-12-04T20:00:00Z", plate: "56880", near_enough: true, not_front_kind: null, image_id: "i", via: null }, ...over });
+
+  it("a checked capture can be added to the golden set and taken out again", async () => {
+    const setGolden = vi.fn(async (id: string, golden: boolean) => reviewImage(id, { status: "reviewed", golden }));
+    await open(fakeApi({ edgeEvent: vi.fn(async () => checked()), setGolden }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to golden set" }));
+    expect(setGolden).toHaveBeenCalledWith("i", true);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove from golden set" }));
+    expect(setGolden).toHaveBeenLastCalledWith("i", false);
+  });
+
+  it("shows the hub's refusal when the golden set cannot change", async () => {
+    const setGolden = vi.fn(async () => { throw new Error("the plate reader is in use"); });
+    await open(fakeApi({ edgeEvent: vi.fn(async () => checked()), setGolden }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to golden set" }));
+    expect(await screen.findByText("the plate reader is in use")).toBeInTheDocument();
+  });
+
+  it("offers no golden button for an unchecked capture", async () => {
+    await open();
+    expect(screen.queryByRole("button", { name: /golden set/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no golden button on an exam picture", async () => {
+    await open(fakeApi({ edgeEvent: vi.fn(async () => checked({ exam: true })) }));
+    expect(screen.queryByRole("button", { name: /golden set/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no golden button on a not-front", async () => {
+    await open(fakeApi({ edgeEvent: vi.fn(async () => checked({ review: { outcome: "not_front", checked_at: "t", plate: null, near_enough: null, not_front_kind: "rear", image_id: "i", via: null } })) }));
+    expect(screen.queryByRole("button", { name: /golden set/ })).not.toBeInTheDocument();
   });
 });
 

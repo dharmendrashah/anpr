@@ -49,6 +49,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const [drawClass, setDrawClass] = useState(PLATE);
   const [plate, setPlate] = useState<PlateEntry>(() => (blind ? { text: "", unreadable: false } : startingPlate(event)));
+  const [golden, setGolden] = useState(event.golden);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<PlateProposal | null>(blind ? null : event.proposal);
@@ -89,7 +90,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
   const exam = event.exam;
   const save = async () => {
     if (problem || saving || exam) return;
-    if (event.golden && !window.confirm(GOLDEN_WARNING)) return;
+    if (golden && !window.confirm(GOLDEN_WARNING)) return;
     setSaving(true);
     setError(null);
     try {
@@ -101,8 +102,18 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
     }
   };
 
+  const toggleGolden = async () => {
+    if (event.image_id === null) return;
+    setError(null);
+    try {
+      setGolden((await api.setGolden(event.image_id, !golden)).golden);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "could not change the golden set");
+    }
+  };
+
   const undo = async () => {
-    if (event.golden && !window.confirm(GOLDEN_WARNING)) return;
+    if (golden && !window.confirm(GOLDEN_WARNING)) return;
     setSaving(true);
     setError(null);
     try {
@@ -312,6 +323,11 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
           {event.review && (
             <Button type="button" variant="outline" disabled={saving} onClick={() => void undo()}>
               Undo this check
+            </Button>
+          )}
+          {event.review && !exam && event.image_id !== null && event.review.outcome !== "not_front" && (
+            <Button type="button" variant="outline" disabled={saving} onClick={() => void toggleGolden()}>
+              {golden ? "Remove from golden set" : "Add to golden set"}
             </Button>
           )}
         </div>
