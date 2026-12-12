@@ -190,3 +190,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: new backend pictures showed "No plate" in the check list although the backend had read the plate. The picture row used only the typed plate; the gate row already fell back to the gate's read.
 - Fix: a picture row shows the typed plate, else the backend's read, else the name in the file; "unreadable" shows none. A waiting row says "read by the gate, not checked".
 - Rule: rows of different kinds in one list follow the same rule for each column.
+
+## L78: every popup of the same kind has the same controls
+
+- What happened: a picture opened from the check list (`/check?picture=...&queue=proposed`) had no Previous or Next, because the check list opened it in a "alone" mode.
+- Fix: the "alone" mode is removed. A picture popup always walks its queue, whichever page opened it. A test walks Next and Previous from the check list.
+- Rule: do not add a reduced mode to a shared popup. If a page needs less, the page hides it; here nobody needed less.

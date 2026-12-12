@@ -103,7 +103,20 @@ describe("the joined list", () => {
     expect(await screen.findByRole("button", { name: /Accept/ })).toBeInTheDocument();
     expect(api.image).toHaveBeenCalledWith("img-1", { status: "needs_plate" });
     expect(screen.getByRole("table", { hidden: true })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Previous/ })).toBeDisabled();
+  });
+
+  it("walks the pictures of its queue with Previous and Next, over this list", async () => {
+    const api = listing();
+    api.image = vi.fn(async (id: string) => ({ ...reviewImage(id), previous_id: id === "img-1" ? null : "img-1", next_id: id === "img-1" ? "img-2" : null, in_list: true })) as never;
+    renderAt("/check?picture=img-1&queue=proposed", api);
+    const next = await screen.findByRole("button", { name: /Next/ });
+    await waitFor(() => expect(next).toBeEnabled());
+    await userEvent.click(next);
+    expect(where()).toBe("/check?picture=img-2&queue=proposed");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Previous/ })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: /Previous/ }));
+    expect(where()).toBe("/check?picture=img-1&queue=proposed");
   });
 
   it("opens a picture from a click on its row, and by its address", async () => {

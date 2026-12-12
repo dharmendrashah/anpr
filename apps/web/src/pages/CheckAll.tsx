@@ -237,7 +237,6 @@ export function CheckAll() {
       <CaptureDialog openId={raw.open} onOpen={(id) => setQuery({ open: id }, { replace: true })} onClose={closePopup} />
       {raw.picture !== "" && (
         <ReviewDialog
-          alone
           openId={raw.picture}
           items={[]}
           base={0}
