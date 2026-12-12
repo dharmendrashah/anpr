@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import anpr_ml.handlers as handlers_module
@@ -13,7 +14,7 @@ from anpr_core.tasks import TRUCK_FRONT
 from anpr_ml.handlers import Services
 from anpr_ml.runner import run_job
 from pydantic import JsonValue
-from support import NOW, PLATE_ID, FakeModel, build_services
+from support import NOW, PLATE_ID, QUALITY, FakeModel, build_services
 
 
 def _add_images(services: Services, n: int, *, golden: int = 0) -> None:
@@ -148,6 +149,96 @@ def test_training_with_a_golden_set_measures_both_models_and_previews_the_gate(
     assert champion.metrics is not None  # the old champion was measured on the same golden set
     assert champion.metrics.map50_95 == pytest.approx(0.60)
     assert champion.status is ModelStatus.CHAMPION  # training never promotes by itself
+
+
+def _train_by_itself(services: Services, task: str = "plate") -> JobRecord:
+    params: dict[str, JsonValue] = {"task": task, "device": "cpu", "auto_promote": True}
+    return run_job(_queue(services, JobKind.TRAIN, params), services)
+
+
+def test_a_run_that_clears_the_stricter_bar_is_chosen_by_itself(tmp_path: Path) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=160)
+    finished = _train_by_itself(services)
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.result["auto_promote"] == {"promoted": True, "reasons": []}
+    chosen = champion_of(services.models, "plate")
+    assert chosen is not None
+    assert chosen.id == finished.result["model_id"]
+    assert chosen.promoted_by == "run"
+
+
+def test_a_small_golden_set_is_not_enough_to_choose_by_itself(tmp_path: Path) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=120)  # enough for a person's button, not for the run
+    finished = _train_by_itself(services)
+    assert finished.status is JobStatus.SUCCEEDED
+    verdict = finished.result["auto_promote"]
+    assert isinstance(verdict, dict)
+    assert verdict["promoted"] is False
+    assert "at least 150" in str(verdict["reasons"])
+    chosen = champion_of(services.models, "plate")
+    assert chosen is not None
+    assert chosen.id != finished.result["model_id"]
+
+
+def test_a_gain_the_button_accepts_but_the_run_does_not_leaves_the_choice_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(QUALITY, b"trained", 0.607)  # +0.007: above 0.005, below 0.010
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=160)
+    finished = _train_by_itself(services)
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.result["gate"] == {"promote": True, "reasons": []}  # the button would accept
+    verdict = finished.result["auto_promote"]
+    assert isinstance(verdict, dict)
+    assert verdict["promoted"] is False
+    chosen = champion_of(services.models, "plate")
+    assert chosen is not None
+    assert chosen.id != finished.result["model_id"]
+
+
+def test_the_front_finder_is_left_for_a_person_even_when_asked(tmp_path: Path) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=160)
+    finished = _train_by_itself(services, "truck_front")
+    assert finished.status is JobStatus.SUCCEEDED
+    assert finished.result["auto_promote"] == {
+        "promoted": False,
+        "reasons": ["a person chooses this model"],
+    }
+
+
+def test_the_same_weights_trained_again_stay_chosen_and_the_job_still_succeeds(
+    tmp_path: Path,
+) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=160)
+    first = _train_by_itself(services)
+    services.jobs.save(
+        JobRecord(
+            id="job2",
+            kind=JobKind.TRAIN,
+            params={"task": "plate", "device": "cpu", "auto_promote": True},
+            created_at=NOW,
+        )
+    )
+    second = run_job("job2", replace(services, work_dir=tmp_path / "second machine"))
+    assert second.status is JobStatus.SUCCEEDED
+    assert second.result["model_id"] == first.result["model_id"]
+    chosen = champion_of(services.models, "plate")
+    assert chosen is not None
+    assert chosen.id == first.result["model_id"]
+
+
+def test_a_run_not_asked_to_choose_writes_no_choice(tmp_path: Path) -> None:
+    services = build_services(tmp_path)
+    _add_images(services, 400, golden=160)
+    finished = run_job(
+        _queue(services, JobKind.TRAIN, {"task": "plate", "device": "cpu"}), services
+    )
+    assert "auto_promote" not in finished.result
 
 
 def test_training_a_task_without_a_champion_fails(tmp_path: Path) -> None:

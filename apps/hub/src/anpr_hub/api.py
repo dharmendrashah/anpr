@@ -267,6 +267,8 @@ class HubDeps:
     fresh_records: RecordRepository | None = None
     # None: training never starts by itself.
     auto_train: AutoTrainRule | None = None
+    # The switch: may a hub-started run choose its own result? Off until the owner turns it on.
+    auto_promote: bool = False
     monotonic: Callable[[], float] = time.monotonic
 
 
@@ -322,7 +324,9 @@ class Hub:
             ),
         ]
         catalogue = ModelCatalogue(
-            deps.models, None if deps.releases is None else deps.releases.releases
+            deps.models,
+            None if deps.releases is None else deps.releases.releases,
+            deps.auto_promote,
         )
         self._routes += catalogue.routes()
         if deps.edge is not None:
@@ -683,7 +687,7 @@ class Hub:
 
     def _start_training(self, task: str) -> bool:
         """The automatic start of one model's run. False when one is going or could not start."""
-        params = TrainJobParams(task=task).model_dump(mode="json")
+        params = self._train_params(TrainJobParams(task=task))
         try:
             response = self._start_job(JobKind.TRAIN, params, AUTO_TRAIN_NOTE)
         except HttpError:
@@ -717,7 +721,17 @@ class Hub:
             )
             if not trained:
                 raise HttpError(422, f"the hub does not train {task!r} with a finder run")
+            params = self._train_params(TrainJobParams.model_validate(params))
         return self._start_job(body.kind, params)
+
+    def _train_params(self, params: TrainJobParams) -> dict[str, JsonValue]:
+        """The hub alone decides whether a run chooses its own result. Left out when it does not,
+        so a worker built before the field existed still reads the job."""
+        allowed = self._deps.auto_promote and model_type(params.task).auto_promote
+        data = params.model_copy(update={"auto_promote": allowed}).model_dump(mode="json")
+        if not allowed:
+            del data["auto_promote"]
+        return data
 
     def _start_job(self, kind: JobKind, params: dict[str, JsonValue], note: str = "") -> Response:
         active = self._blocking_job(kind, params)

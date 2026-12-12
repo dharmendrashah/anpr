@@ -19,6 +19,12 @@ describe("jobOutcome", () => {
     expect(jobOutcome(job("train", { model_id: "p", map50_95: 0.6, gate: { promote: true, reasons: [] } }))).toContain("can be promoted");
   });
 
+  it("says whether the run chose its own result", () => {
+    const run = (auto: object) => jobOutcome(job("train", { model_id: "p", map50_95: 0.6, gate: { promote: true, reasons: [] }, auto_promote: auto }));
+    expect(run({ promoted: true, reasons: [] })).toContain("It was promoted by the run.");
+    expect(run({ promoted: false, reasons: ["gain too small"] })).toContain("Not promoted by the run: gain too small.");
+  });
+
   it("describes the data jobs from the keys their handlers write", () => {
     expect(jobOutcome(job("ingest", { added: 12, existing: 1, failed: 0 }))).toBe("12 pictures added, 1 already known, 0 failed.");
     expect(jobOutcome(job("tidy", { checked: 1, changed: 0, rejected: 0 }))).toBe("1 picture checked, 0 changed, 0 rejected.");

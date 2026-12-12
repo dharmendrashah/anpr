@@ -1831,6 +1831,7 @@ export interface TidyParams {
  * via the `definition` "TrainJobParams".
  */
 export interface TrainJobParams {
+  auto_promote?: boolean;
   batch?: number;
   device?: string;
   epochs?: number;

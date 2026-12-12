@@ -53,3 +53,5 @@ class TrainJobParams(_Params):
     seed: int = Field(default=0, ge=0)  # training randomness only; the image split never changes
     # Extra copies of each "not a front" picture in the training set (front task only). 0: none.
     negative_repeat: int = Field(default=0, ge=0, le=5)
+    # Choose the new model if it clears the stricter bar. Only the hub sets it.
+    auto_promote: bool = False

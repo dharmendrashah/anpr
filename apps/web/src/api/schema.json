@@ -5768,6 +5768,10 @@
     "TrainJobParams": {
       "additionalProperties": false,
       "properties": {
+        "auto_promote": {
+          "default": false,
+          "type": "boolean"
+        },
         "batch": {
           "default": 16,
           "minimum": 1,

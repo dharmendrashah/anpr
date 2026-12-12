@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
@@ -137,6 +137,14 @@ describe("a model's page", () => {
     expect(screen.getByTestId("pool-warning")).toHaveTextContent("Up to 9 checked pictures are waiting");
     expect(screen.getByTestId("auto-train")).toHaveTextContent("when 100 checked pictures are waiting");
     expect(screen.getByText(/Estimated time: about 23 min/)).toBeInTheDocument();
+  });
+
+  it("says when a run may choose its own result", async () => {
+    show(api());
+    expect(await screen.findByTestId("auto-train")).toHaveTextContent("The new model is never promoted by it.");
+    cleanup();
+    show(api({ type: summary({ auto_promote: true }) }));
+    expect(await screen.findByText(/becomes the chosen model by itself/)).toBeInTheDocument();
   });
 
   it("shows why a promote the hub refused", async () => {

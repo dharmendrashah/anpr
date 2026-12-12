@@ -2,6 +2,9 @@
 
 It runs after a review is saved, at most once in a while, so the hub needs no timer. A start that
 is blocked (a run of that model is already going) is skipped, never queued.
+
+This class only starts runs. Whether a run may choose its own result is a separate switch
+(`ANPR_AUTO_PROMOTE`, off by default) that the hub puts in the job; see `_train_params`.
 """
 
 from __future__ import annotations

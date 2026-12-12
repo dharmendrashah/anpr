@@ -105,3 +105,4 @@ Each answer was checked against the data or the code. "Changes if" says what wou
 - Document 10 has the focused roadmap.
 - Document 12 has the new evidence (plate width, confidence calibration, daily volumes, bucket region).
 - Documents 04 and 05 state what is handed over.
+- Automatic promotion (document 26): off by default. When the hub switch `ANPR_AUTO_PROMOTE` is on, a plate finder run that beats the chosen model by twice the usual gain on at least 150 golden pictures becomes the chosen model. Releases stay a person's decision.

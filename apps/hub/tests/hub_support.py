@@ -86,6 +86,7 @@ def build_hub(
     cache_ttl: float = 0,
     cache_clock: Callable[[], float] = time.monotonic,
     auto_train: AutoTrainRule | None = None,
+    auto_promote: bool = False,
 ) -> World:
     raw = MemoryRecordRepository()
     records, fresh_records = wrap_records(raw, cache_ttl, cache_clock)
@@ -156,6 +157,7 @@ def build_hub(
         token=token,
         edge=edge,
         auto_train=auto_train,
+        auto_promote=auto_promote,
         monotonic=lambda: holder["w"].mono,
         releases=release_service,
         agent=AgentService(

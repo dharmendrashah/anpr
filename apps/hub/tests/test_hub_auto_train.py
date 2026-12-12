@@ -139,3 +139,46 @@ def test_the_tally_tells_the_dashboard_the_rule_in_use(world: World) -> None:
     assert shown(world) == 3
     assert shown(build_hub()) is None
     assert shown(build_hub(auto_train=AutoTrainRule(0, timedelta(0)))) is None
+
+
+def _first_job_params(world: World) -> dict[str, Any]:
+    return dict(_train_jobs(world)[0].params)
+
+
+def _start_both(hub: World) -> None:
+    _seed(hub, 3)
+    for name in ("p0", "p1", "p2"):
+        assert _review(hub, name) == 200
+        hub.mono += 1000
+
+
+def test_a_run_the_hub_starts_asks_to_choose_itself_only_when_the_switch_is_on() -> None:
+    on = build_hub(auto_train=RULE, auto_promote=True)
+    off = build_hub(auto_train=RULE)
+    _start_both(on)
+    _start_both(off)
+    plate_on = next(j for j in _train_jobs(on) if j.params["task"] == "plate")
+    plate_off = next(j for j in _train_jobs(off) if j.params["task"] == "plate")
+    assert plate_on.params["auto_promote"] is True
+    assert "auto_promote" not in plate_off.params  # an older worker never sees the field
+
+
+def test_the_front_finder_never_chooses_itself_even_with_the_switch_on() -> None:
+    hub = build_hub(auto_train=RULE, auto_promote=True)
+    _start_both(hub)
+    front = next(j for j in _train_jobs(hub) if j.params["task"] == "truck_front")
+    assert "auto_promote" not in front.params
+
+
+def test_a_person_cannot_switch_it_on_for_one_run(world: World) -> None:
+    body = {"kind": "train", "params": {"task": "plate", "auto_promote": True}}
+    assert world.call("POST", "/api/jobs", body).status == 201
+    assert "auto_promote" not in _first_job_params(world)
+
+
+def test_a_person_started_run_follows_the_switch() -> None:
+    hub = build_hub(auto_promote=True)
+    assert (
+        hub.call("POST", "/api/jobs", {"kind": "train", "params": {"task": "plate"}}).status == 201
+    )
+    assert _first_job_params(hub)["auto_promote"] is True

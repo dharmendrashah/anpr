@@ -134,3 +134,7 @@ The training picture popup asks the gate questions only when the picture has a c
 
 ## L66: changing a page's default side broke every link built without it
 The Check page used to read a missing `side` as the gate list. When the joined list became the default (12 Dec), the capture list's popup links, which leave out values equal to the default, lost the gate side and opened the joined list instead. Five existing tests caught it. The capture list now writes `side=gate` into its own links. Rule: when a default changes, search for every link and test that relies on the old one. Tests: `CaptureList.test.tsx` (popup links), `Check.test.tsx`.
+
+## L67: a second run of the same job in one test shared the first run's work folder
+
+A test that ran two training jobs against the same `Services` failed the second one because the dataset export folder already existed. A real worker is a fresh machine each time, so the test now gives the second run its own work folder. Lesson: when a test models "another machine", change everything that machine would not share.

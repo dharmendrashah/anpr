@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from anpr_core.gate import Metrics, decide
+from anpr_core.gate import AUTO_PROMOTE_GATE, Metrics, decide
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -16,10 +16,16 @@ from anpr_core.job_params import (
     TrainOcrParams,
 )
 from anpr_core.jobs import JobKind, JobProgress, JobRecord
+from anpr_core.model_types import model_type
 from anpr_core.models import ModelRecord
 from anpr_core.ocr import OCR_TASK, OcrMetrics, Read, score_reads
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
-from anpr_core.registry import champion_of, register_model, register_ocr_model
+from anpr_core.registry import (
+    champion_of,
+    promote_if_better,
+    register_model,
+    register_ocr_model,
+)
 from anpr_core.tasks import TASKS, Task, get_task
 from pydantic import JsonValue
 
@@ -281,7 +287,7 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         dataset_version=manifest.version,
         metrics=candidate_metrics,
     )
-    return {
+    result: dict[str, JsonValue] = {
         "model_id": candidate.id,
         "dataset_version": manifest.version,
         "golden_version": manifest.golden_version,
@@ -293,6 +299,28 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         "map50_95": candidate_metrics.map50_95 if candidate_metrics else None,
         "gate": gate,
     }
+    if params.auto_promote:
+        promoted, reasons = _promote_by_itself(services, candidate)
+        result["auto_promote"] = {"promoted": promoted, "reasons": reasons}
+    return result
+
+
+def _promote_by_itself(services: Services, candidate: ModelRecord) -> tuple[bool, list[JsonValue]]:
+    """Choose the new model if it clears the stricter bar. It never fails the job."""
+    if not model_type(candidate.task).auto_promote:
+        return False, ["a person chooses this model"]
+    try:
+        decision = promote_if_better(
+            services.models,
+            candidate.id,
+            now=services.clock(),
+            by="run",
+            config=AUTO_PROMOTE_GATE,
+        )
+    except (KeyError, ValueError) as error:
+        logger.warning("could not choose %s by itself: %s", candidate.id, error)
+        return False, [str(error)]
+    return decision.promote, list(decision.reasons)
 
 
 def _measurer(

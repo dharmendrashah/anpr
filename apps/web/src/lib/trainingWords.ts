@@ -40,6 +40,14 @@ function gateWords(gate: unknown): string {
   return why ? ` Not better than the chosen model: ${why}.` : " Not better than the chosen model.";
 }
 
+function chosenByItself(verdict: unknown): string {
+  if (typeof verdict !== "object" || verdict === null) return "";
+  if (Reflect.get(verdict, "promoted") === true) return " It was promoted by the run.";
+  const reasons: unknown = Reflect.get(verdict, "reasons");
+  const why = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string").join("; ") : "";
+  return why ? ` Not promoted by the run: ${why}.` : " Not promoted by the run.";
+}
+
 /** One sentence on what a finished job did. It reads only keys the job handlers write, else the message. */
 export function jobOutcome(job: JobRecord): string {
   const r = job.result;
@@ -57,7 +65,7 @@ export function jobOutcome(job: JobRecord): string {
     if (typeof id !== "string") return "";
     const score = number(r["map50_95"]);
     const scored = score === null ? "" : `, scored ${score.toFixed(3)}`;
-    return `New model ${id}${scored}.${gateWords(r["gate"])}`;
+    return `New model ${id}${scored}.${gateWords(r["gate"])}${chosenByItself(r["auto_promote"])}`;
   })();
   return said || job.message || "";
 }

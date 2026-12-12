@@ -85,6 +85,7 @@ def test_the_digit_reader_is_not_trained_here_and_the_trial_is_not_in_a_release(
     assert types["plate"]["train_job"] == "train"
     assert types["plate"]["auto_train"] is True
     assert types["plate_ocr"]["auto_train"] is False
+    assert types["plate"]["auto_promote"] is False  # the switch is off
     assert types["plate_ocr"]["train_job"] == "train_ocr"
 
 
@@ -241,3 +242,14 @@ def test_compare_without_a_chosen_model_judges_the_first_one(world: World) -> No
     response = world.call("GET", "/api/models/compare", query={"a": reader})
     assert response.status == 200
     assert response.body["headline"] == "No golden-set score. Cannot be compared."  # type: ignore[index]
+
+
+def test_with_the_switch_on_only_the_plate_finder_reports_choosing_itself() -> None:
+    world = build_hub(auto_promote=True)
+    types = _types(world)
+    assert {task: item["auto_promote"] for task, item in types.items()} == {
+        "truck_front": False,
+        "plate": True,
+        "plate_digits": False,
+        "plate_ocr": False,
+    }

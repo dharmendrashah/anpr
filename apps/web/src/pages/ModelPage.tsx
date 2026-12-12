@@ -306,7 +306,11 @@ export function ModelPage() {
               <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="auto-train">
                 {!type.auto_train || autoMin === null
                   ? "Training does not start by itself for this model."
-                  : `Training starts by itself when ${autoMin} checked pictures are waiting, at most once a day. Candidates are never put into use by it.`}
+                  : `Training starts by itself when ${autoMin} checked pictures are waiting, at most once a day. ${
+                      type.auto_promote
+                        ? "A run that beats the chosen model by a clear margin on a large golden set becomes the chosen model by itself."
+                        : "The new model is never promoted by it."
+                    }`}
               </p>
               <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
                 <Clock className="size-4" />

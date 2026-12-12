@@ -32,6 +32,10 @@ class Decision(BaseModel):
     reasons: tuple[str, ...]
 
 
+# What a run must clear to be chosen without a person: twice the usual gain on a larger golden set.
+AUTO_PROMOTE_GATE = GateConfig(min_images=150, min_gain=2 * GateConfig().min_gain)
+
+
 def decide(candidate: Metrics, champion: Metrics, config: GateConfig | None = None) -> Decision:
     """Promote only when every rule passes. All failed rules are reported, not just the first."""
     rules = config or GateConfig()

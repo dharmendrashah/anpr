@@ -103,15 +103,20 @@ def build_views(models: list[ModelRecord], releases: list[Release]) -> list[Mode
     return views
 
 
-def build_summaries(models: list[ModelRecord], releases: list[Release]) -> list[ModelTypeSummary]:
+def build_summaries(
+    models: list[ModelRecord], releases: list[Release], auto_promote: bool = False
+) -> list[ModelTypeSummary]:
     views = build_views(models, releases)
     gates = current_release(releases)
     return [
-        _summary(spec, [v for v in views if v.task == spec.task], gates) for spec in MODEL_TYPES
+        _summary(spec, [v for v in views if v.task == spec.task], gates, auto_promote)
+        for spec in MODEL_TYPES
     ]
 
 
-def _summary(spec: ModelType, views: list[ModelView], gates: Release | None) -> ModelTypeSummary:
+def _summary(
+    spec: ModelType, views: list[ModelView], gates: Release | None, auto_promote: bool
+) -> ModelTypeSummary:
     chosen = newest_chosen(views)
     chosen_view = next((v for v in views if chosen is not None and v.id == chosen.id), None)
     candidates = sorted(
@@ -130,7 +135,7 @@ def _summary(spec: ModelType, views: list[ModelView], gates: Release | None) -> 
         train_job=spec.train_job,
         in_bundle=spec.in_bundle,
         auto_train=spec.auto_train,
-        auto_promote=spec.auto_promote,
+        auto_promote=spec.auto_promote and auto_promote,
         score_label=spec.score_label,
         chosen=chosen_view,
         newest_candidate=candidates[0] if candidates else None,
@@ -158,6 +163,7 @@ def _on_gates(spec: ModelType, views: list[ModelView], gates: Release | None) ->
 class ModelCatalogue:
     models: ModelRepository
     releases: ReleaseRepository | None = None
+    auto_promote: bool = False  # the hub switch; a model type reports it only when both allow
 
     def routes(self) -> list[_Route]:
         return [
@@ -176,7 +182,9 @@ class ModelCatalogue:
         return Response(200, ModelPage(items=items).model_dump(mode="json"))
 
     def _types(self, request: Request) -> Response:
-        page = ModelTypePage(items=build_summaries(self.models.list(), self._releases()))
+        page = ModelTypePage(
+            items=build_summaries(self.models.list(), self._releases(), self.auto_promote)
+        )
         return Response(200, page.model_dump(mode="json"))
 
     def _compare(self, request: Request) -> Response:

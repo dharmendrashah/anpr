@@ -140,6 +140,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             token=os.environ["ANPR_API_TOKEN"],
             edge=edge,
             auto_train=auto_train,
+            auto_promote=os.environ.get("ANPR_AUTO_PROMOTE", "0") == "1",
             releases=release_service,
             agent=AgentService(
                 devices=devices,

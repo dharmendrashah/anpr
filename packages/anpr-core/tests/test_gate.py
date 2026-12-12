@@ -1,4 +1,4 @@
-from anpr_core.gate import GateConfig, Metrics, decide
+from anpr_core.gate import AUTO_PROMOTE_GATE, GateConfig, Metrics, decide
 
 
 def _m(
@@ -65,3 +65,12 @@ def test_every_failed_rule_is_reported() -> None:
 def test_thresholds_can_be_tuned() -> None:
     config = GateConfig(min_images=10, min_gain=0.0, max_class_regression=0.5)
     assert decide(_m(0.70, images=10), _m(0.70, images=10), config).promote
+
+
+def test_the_stricter_bar_needs_twice_the_gain_and_a_larger_golden_set() -> None:
+    assert decide(
+        _m(0.707, images=150), _m(0.70, images=150)
+    ).promote  # +0.007 passes the usual bar
+    assert not decide(_m(0.707, images=150), _m(0.70, images=150), AUTO_PROMOTE_GATE).promote
+    assert not decide(_m(0.72, images=120), _m(0.70, images=120), AUTO_PROMOTE_GATE).promote
+    assert decide(_m(0.72, images=150), _m(0.70, images=150), AUTO_PROMOTE_GATE).promote
