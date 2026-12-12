@@ -4,7 +4,6 @@ from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.splits import (
     AUTO_ACCEPTED_IN_VAL,
-    TOUCHES_GOLDEN,
     assign_splits,
     choose_front_exam,
     choose_golden,
@@ -51,11 +50,11 @@ def test_validation_share_is_close_to_the_requested_fraction() -> None:
     assert share == pytest.approx(0.15, abs=0.03)
 
 
-def test_golden_group_is_held_out_and_its_siblings_are_excluded() -> None:
+def test_golden_group_is_held_out_and_its_siblings_may_train() -> None:
     records = [_rec("g1", "vehicle-1"), _rec("sibling", "vehicle-1"), _rec("other", "vehicle-2")]
     result = assign_splits(records, golden_ids=["g1"])
     assert result["g1"] == "golden"
-    assert result["sibling"] == "excluded"  # same vehicle must not leak into training
+    assert result["sibling"] in ("train", "val")  # the hold-out is relaxed (13 Dec)
     assert result["other"] in ("train", "val")
 
 
@@ -188,7 +187,7 @@ def test_pictures_without_digits_keep_their_own_group() -> None:
     assert sum(s == "val" for s in assign_splits(records).values()) > 0
 
 
-def test_a_picture_of_a_golden_truck_on_another_day_is_left_out() -> None:
+def test_a_picture_of_a_golden_truck_on_another_day_may_train() -> None:
     records = [
         _seen("gold", "d/20261201/5555", digits="5555"),
         _seen("same-plate", "d/20261209/5555", digits="5555"),
@@ -196,11 +195,11 @@ def test_a_picture_of_a_golden_truck_on_another_day_is_left_out() -> None:
     ]
     placed = place_records(records, golden_ids=["gold"])
     assert placed["gold"].split == "golden"
-    assert placed["same-plate"] == ("excluded", TOUCHES_GOLDEN)
+    assert placed["same-plate"].split in ("train", "val")
     assert placed["stranger"].split in ("train", "val")
 
 
-def test_a_picture_at_the_same_gate_within_ten_minutes_of_golden_is_left_out() -> None:
+def test_a_picture_at_the_same_gate_within_ten_minutes_of_golden_may_train() -> None:
     records = [
         _seen("gold", "d/a", captured="2026-12-01T10:00:00+00:00"),
         _seen("near", "d/b", captured="2026-12-01T10:05:00+00:00"),
@@ -208,7 +207,8 @@ def test_a_picture_at_the_same_gate_within_ten_minutes_of_golden_is_left_out() -
         _seen("elsewhere", "e/d", device="e", captured="2026-12-01T10:01:00+00:00"),
     ]
     placed = place_records(records, golden_ids=["gold"])
-    assert placed["near"].reason == TOUCHES_GOLDEN
+    assert placed["gold"].split == "golden"
+    assert placed["near"].reason == ""
     assert placed["later"].reason == ""
     assert placed["elsewhere"].reason == ""
 

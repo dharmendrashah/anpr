@@ -16,7 +16,6 @@ _BUCKETS = 10_000
 
 # Why a picture is left out of train and validation.
 TOUCHES_EXAM = "touches_exam"
-TOUCHES_GOLDEN = "touches_golden"
 NOT_CHECKED = "not_checked"
 AUTO_ACCEPTED_IN_VAL = "auto_accepted_in_validation"
 
@@ -51,9 +50,11 @@ def place_records(
       backend-confirmed plate digits, so the same truck on another day or at another gate never
       sits on both sides of the train/validation line. Time is not used here: a busy gate would
       chain every picture of a day into one vehicle.
-    - The golden set is chosen by id and must be human-reviewed. A picture that touches a golden
-      picture (same group, same plate digits, same gate within ten minutes) is `excluded`, so the
-      test vehicles never leak into training.
+    - The golden set is chosen by id and must be human-reviewed. Only the golden pictures
+      themselves stay out of training. Other pictures of a golden truck (same plate digits, same
+      gate within ten minutes) may train: the owner relaxed this hold-out on 13 Dec, so the golden
+      score is no longer a test on trucks the model has never seen. The exam keeps its full
+      hold-out.
     - Exam images and what touches them are `excluded` (see `anpr_core.exam`), except a golden
       picture: it stays golden even when its truck is also in the exam (both stay out of training).
     - Images that are not trusted yet (no human review, not auto-accepted) are `excluded`.
@@ -68,7 +69,6 @@ def place_records(
     golden = frozenset(golden_ids)
     _check_golden(golden, {record.id: record for record in records})
     exam = ExamKeys(records)
-    golden_keys = ExamKeys(records, lambda r: r.id in golden)
     vehicle_of = _vehicles(records)
     reviewed_vehicles = {vehicle_of[r.group] for r in records if r.status is ReviewStatus.REVIEWED}
 
@@ -78,8 +78,6 @@ def place_records(
             result[record.id] = Placement("golden", "")
         elif exam.touches(record):
             result[record.id] = Placement("excluded", TOUCHES_EXAM)
-        elif golden_keys.touches(record):
-            result[record.id] = Placement("excluded", TOUCHES_GOLDEN)
         elif record.training_labels() is None:
             result[record.id] = Placement("excluded", NOT_CHECKED)
         else:

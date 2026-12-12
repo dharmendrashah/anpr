@@ -411,3 +411,8 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Live test: the newest fifth of the untyped confirmed passes (at most 60, by capture time) are never trained on. The run scores the candidate and the chosen reader on them (`live_exact`; `chosen_live_exact` in the job result, `live_*` fields on the reader's score). The gate for the digit reader needs at least 30 such passes, the same passes for both readers, and a live score no lower than the chosen one. The pool today is 71 passes, so the set is about 14: no digit candidate can be promoted until about 150 untyped confirmed passes exist.
 - Measured: the chosen reader reads 71 of 71 of those passes exactly, so the live test only guards against a reader that got worse. The backend confirms a pass only when it equals the gate's read (L80).
 - Not verified: a real digit run on the new data set (no GPU run yet).
+
+## 13 Dec: hold-out relaxed for the vehicle front finder and the plate finder (owner decision)
+- `place_records` no longer leaves out a picture that only touches a golden picture. Only golden pictures stay out, and the exam keeps its full hold-out. Before this, 733 of 4286 pictures were left out for touching golden. Of those, only the checked ones (plate finder) or all with labels (front finder) now join training or validation. Validation is still split by vehicle.
+- Golden is now partly seen by training for these two finders (L81). Plate finder auto-promote relies on golden and has no exam; the front finder is also judged by the front exam.
+- Not verified: no training run on the new data yet; the effect on scores is unmeasured.

@@ -118,14 +118,16 @@ def test_golden_images_get_their_own_folder_and_yaml(tmp_path: Path) -> None:
     assert yaml.safe_load((tmp_path / "ds" / "golden.yaml").read_text())["val"] == "images/golden"
 
 
-def test_a_golden_vehicle_never_leaks_into_training(tmp_path: Path) -> None:
+def test_a_picture_of_a_golden_vehicle_may_train_but_the_golden_picture_never_does(
+    tmp_path: Path,
+) -> None:
     records = [_rec(f"i{k}", group=f"g{k}") for k in range(40)]
     records.append(_rec("sibling", group="g0"))  # same vehicle as the golden image i0
     store = MemoryObjectStore({r.uri: b"x" for r in records})
     manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=["i0"])
-    everywhere = [i for ids in manifest.image_ids.values() for i in ids]
-    assert "sibling" not in everywhere
-    assert "i0" in manifest.image_ids["golden"]
+    assert "sibling" in manifest.image_ids["train"] + manifest.image_ids["val"]
+    assert manifest.image_ids["golden"] == ["i0"]
+    assert "i0" not in manifest.image_ids["train"] + manifest.image_ids["val"]
 
 
 def test_version_is_stable_for_the_same_data_and_changes_with_a_label(tmp_path: Path) -> None:
@@ -274,7 +276,9 @@ def test_the_manifest_reports_the_epoch_size_and_the_share_that_is_repeated_nega
     assert empty.negative_share == 0
 
 
-def test_the_manifest_counts_the_checked_pictures_the_rules_left_out(tmp_path: Path) -> None:
+def test_a_twin_of_a_golden_picture_trains_and_unchecked_pictures_are_counted_as_left_out(
+    tmp_path: Path,
+) -> None:
     records, store = _world()
     gold = records[0]
     twin = records[1].model_copy(update={"plate_text": "5555"})
@@ -282,8 +286,9 @@ def test_the_manifest_counts_the_checked_pictures_the_rules_left_out(tmp_path: P
     records[0] = gold.model_copy(update={"golden": True, "plate_text": "5555"})
     records.append(_rec("new", status=ReviewStatus.NEW, annotations=[]))
     manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=[gold.id])
-    assert manifest.left_out == {"touches_golden": 1}
-    assert twin.id not in manifest.image_ids["train"] + manifest.image_ids["val"]
+    assert twin.id in manifest.image_ids["train"] + manifest.image_ids["val"]
+    assert gold.id in manifest.image_ids["golden"]
+    assert "touches_golden" not in manifest.left_out
 
 
 def _verified(record: ImageRecord) -> ImageRecord:

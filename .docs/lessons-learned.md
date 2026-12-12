@@ -207,3 +207,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: we wanted more digit reader data from passed captures, and a second test from the newest passes. The chosen reader reads 71 of 71 of the untyped confirmed passes exactly (measured 13 Dec). The backend confirms a pass only when its digits equal the gate's read, so these passes cannot contain a read the reader got wrong.
 - Consequence: they add easy examples to training, and the live test can only catch a reader that got worse, never one that got better. Hard examples (blurred, misread plates) come only from people typing the captures the backend did not confirm.
 - Rule: before counting a data source as "more data", check what the current model already does on it.
+
+## L81: a relaxed hold-out makes the golden score optimistic
+- What happened: on 13 Dec the owner relaxed the golden hold-out for the vehicle front finder and the plate finder. A picture of a golden truck (same plate digits, same gate within ten minutes, same group) now trains. Before, 733 checked pictures were kept out for this reason. Only the golden pictures themselves and the exam hold-out stay.
+- Consequence: the golden score is no longer a test on trucks the model has never seen, so a gain on golden can be partly memory. The front exam (strict) and the validation set (still split by vehicle) stay unseen. The plate finder has no exam, so its auto-promote gain of +0.01 on golden is weaker evidence than before.
+- Rule: when a hold-out is relaxed, say which test stops being a fair test, and judge promotions on a set that is still unseen.
