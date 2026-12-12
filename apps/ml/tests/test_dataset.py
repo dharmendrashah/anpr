@@ -285,18 +285,62 @@ def test_the_manifest_counts_the_checked_pictures_the_rules_left_out(tmp_path: P
     assert twin.id not in manifest.image_ids["train"] + manifest.image_ids["val"]
 
 
-def test_auto_accepted_pictures_can_be_left_out_of_training_only(tmp_path: Path) -> None:
+def _verified(record: ImageRecord) -> ImageRecord:
+    update = {"backend_digits": "1871", "backend_plate": Box(cx=0.3, cy=0.4, w=0.1, h=0.05)}
+    return record.model_copy(update=update)
+
+
+def test_the_plate_finder_does_not_train_on_pictures_only_the_ai_accepted(tmp_path: Path) -> None:
     records, store = _world()
     auto = [r.model_copy(update={"status": ReviewStatus.AUTO_ACCEPTED}) for r in records[:20]]
     records = auto + records[20:]
-    on = export_dataset(records, store, tmp_path / "on", PLATE)
-    off = export_dataset(records, store, tmp_path / "off", PLATE, train_on_auto_accepted=False)
-    auto_ids = {r.id for r in auto}
-    auto_in_train = auto_ids & set(on.image_ids["train"])
-    assert auto_in_train
-    assert not auto_ids & set(off.image_ids["train"])
-    assert off.left_out == {"auto_accepted_off": len(auto_in_train)}
-    # nothing else moves, so the two runs differ only in those pictures
-    assert set(off.image_ids["train"]) == set(on.image_ids["train"]) - auto_ids
-    assert off.image_ids["val"] == on.image_ids["val"]
-    assert off.version != on.version
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    used = set(manifest.image_ids["train"] + manifest.image_ids["val"])
+    assert not {r.id for r in auto} & used
+    assert manifest.left_out == {"ai_only": 20}
+
+
+def test_a_picture_the_backend_confirmed_trains_the_plate_finder_with_the_box_that_read_it(
+    tmp_path: Path,
+) -> None:
+    records, store = _world()
+    waiting = _verified(_rec("seen", status=ReviewStatus.PROPOSED, annotations=[]))
+    records.append(waiting)
+    store.write_bytes(waiting.uri, b"bytes-seen")
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    assert "seen" in manifest.image_ids["train"]
+    label = (tmp_path / "ds" / "labels" / "train" / "seen.txt").read_text()
+    assert label == "0 0.300000 0.400000 0.100000 0.050000\n"
+    assert "seen" not in manifest.image_ids["val"]  # people's work only checks the model
+
+
+def test_a_confirmed_picture_nobody_has_looked_at_does_not_teach_the_front_finder(
+    tmp_path: Path,
+) -> None:
+    records, store = _world()
+    waiting = _verified(_rec("seen", status=ReviewStatus.PROPOSED, annotations=[]))
+    records.append(waiting)
+    store.write_bytes(waiting.uri, b"bytes-seen")
+    manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT)
+    assert "seen" not in manifest.image_ids["train"] + manifest.image_ids["val"]
+
+
+def test_a_rejected_picture_is_not_brought_back_by_the_backend(tmp_path: Path) -> None:
+    records, store = _world()
+    rejected = _verified(_rec("no", status=ReviewStatus.UNUSABLE, annotations=[]))
+    records.append(rejected)
+    store.write_bytes(rejected.uri, b"bytes-no")
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    assert "no" not in manifest.image_ids["train"] + manifest.image_ids["val"]
+
+
+def test_a_picture_the_ai_accepted_and_the_backend_confirmed_still_trains_the_plate_finder(
+    tmp_path: Path,
+) -> None:
+    records, store = _world()
+    both = _verified(_rec("both", status=ReviewStatus.AUTO_ACCEPTED))
+    records.append(both)
+    store.write_bytes(both.uri, b"bytes-both")
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE)
+    assert "both" in manifest.image_ids["train"]
+    assert "ai_only" not in manifest.left_out

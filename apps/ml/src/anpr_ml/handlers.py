@@ -386,7 +386,6 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         golden_ids=golden_ids,
         val_fraction=params.val_fraction,
         negative_repeat=params.negative_repeat,
-        train_on_auto_accepted=params.train_on_auto_accepted,
     )
 
     train_params = TrainParams(

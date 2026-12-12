@@ -130,6 +130,10 @@ Wrong or unusable: 5 of 150 = 3.3% (a 95% range of about 1% to 8%). That is just
 
 `tools/sample_live_golden.py --per-cell 10 --apply` marked 80 pictures golden: 10 for each of the four gates, day and night (07:00 to 17:00 Oman time is day). Checked by a person, with a plate and a front box, one per vehicle, not exam, not background. The set is now 282 (202 old right-gate imports, 80 live). Cost: about 170 training pictures left out because they touch the new golden (left gates lost the most). Models trained before today, including the chosen plate finder, saw these pictures in training, so their score on the new slice is too good. A run that leaves them out is the fair baseline. Every training job re-measures the chosen model on the current golden, so nothing else is needed.
 
-## Built: `train_on_auto_accepted` (default on)
+## Run 1: plate finder trained on people's pictures only (12 Dec)
 
-Off means pictures the AI accepted by itself are not trained on; every other picture keeps its split, so two runs that differ only in this flag compare cleanly. Used by the two plate finder runs (step A3).
+Job `36973e64c80f`, seed 0, 50 epochs, 8 minutes: 698 train, 97 validation, 282 golden; score 0.616. The chosen plate finder scored 0.637 on the same golden (it was trained on the 80 new live pictures, so that number is too good). The gate refused it (gain -0.021). 1,278 pictures the AI alone had accepted were left out. Run 2 (the same plus those pictures) was not started.
+
+## Decision (owner, 12 Dec): the plate finder trains on people's work and backend-confirmed plates
+
+The AI's own confidence no longer makes a picture trainable for the plate finder. A picture trains when a person checked it, or when the backend confirmed its digits (`backend_digits` and `backend_plate` are set); its label is then the plate box that read those digits. Such a picture only trains: it is never validation or golden. `plate_trusted()` in `anpr_ml/dataset.py`; the train result shows `left_out.ai_only` (1,332 now). Effect on today's data: about 1,050 pictures train (49 of them backend-confirmed and unchecked), against 2,349 before. Not changed: the front finder still trains on the AI-accepted pictures, because the check found 0 of 150 front boxes wrong (plate boxes: 4 of 150). Say if that should change too.

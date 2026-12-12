@@ -9,10 +9,12 @@ from pathlib import Path
 
 import yaml
 from anpr_core.exam import leaks_exam
+from anpr_core.front_rules import PLATE as PLATE_CLASS
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.splits import NOT_CHECKED, Split, place_records
+from anpr_core.tasks import PLATE as PLATE_TASK
 from anpr_core.tasks import TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
 
@@ -49,6 +51,37 @@ class DatasetManifest(BaseModel):
         return self.negative_copies / self.training_size if self.training_size else 0.0
 
 
+def plate_trusted(records: Sequence[ImageRecord]) -> tuple[list[ImageRecord], int]:
+    """What the plate finder may train on: people's work, and plates the backend confirmed.
+
+    A picture nobody has checked trains only when the backend confirmed its digits; its label is
+    the plate box that read them (the AI's own boxes are not enough). The count is the pictures
+    the AI alone had accepted, which no longer train this model.
+    """
+    trusted: list[ImageRecord] = []
+    ai_only = 0
+    for record in records:
+        unchecked = record.status in (
+            ReviewStatus.AUTO_ACCEPTED,
+            ReviewStatus.PROPOSED,
+            ReviewStatus.NEW,
+        )
+        if not unchecked:
+            trusted.append(record)
+        elif record.backend_digits is not None and record.backend_plate is not None:
+            label = Annotation(class_id=PLATE_CLASS, box=record.backend_plate)
+            update = {"status": ReviewStatus.AUTO_ACCEPTED, "annotations": [label]}
+            trusted.append(record.model_copy(update=update))
+        elif record.status is ReviewStatus.AUTO_ACCEPTED:
+            ai_only += 1
+            trusted.append(
+                record.model_copy(update={"status": ReviewStatus.PROPOSED, "annotations": []})
+            )
+        else:
+            trusted.append(record)
+    return trusted, ai_only
+
+
 def export_dataset(
     records: Sequence[ImageRecord],
     store: ObjectStore,
@@ -59,7 +92,6 @@ def export_dataset(
     val_fraction: float = 0.15,
     seed: str = "v2",
     negative_repeat: int = 0,
-    train_on_auto_accepted: bool = True,
 ) -> DatasetManifest:
     """Write images, YOLO labels and the yaml files for one task.
 
@@ -68,16 +100,19 @@ def export_dataset(
     is *not* a plate. With `negative_repeat`, the front task also gets that many extra copies of
     every not-front picture in the train split, so the few hard negatives are seen more often (the
     copies are not new pictures; the manifest counts them apart). The golden images get their
-    own yaml (`golden.yaml`) for evaluation. With `train_on_auto_accepted` off, auto-accepted
-    pictures are left out of training only; the split of every other picture stays the same, so two
-    runs that differ in this flag can be compared.
+    own yaml (`golden.yaml`) for evaluation. The plate task trusts a picture only when a person
+    checked it or the backend confirmed its digits (see `plate_trusted`).
     """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetError(f"output folder is not empty: {out_dir}")
 
+    left_out: dict[str, int] = {}
+    if task.class_name == PLATE_TASK.class_name:
+        records, ai_only = plate_trusted(records)
+        if ai_only:
+            left_out["ai_only"] = ai_only
     placed = place_records(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
     splits: dict[str, Split] = {record_id: place.split for record_id, place in placed.items()}
-    left_out: dict[str, int] = {}
     for place in placed.values():
         if place.reason and place.reason != NOT_CHECKED:
             left_out[place.reason] = left_out.get(place.reason, 0) + 1
@@ -87,13 +122,6 @@ def export_dataset(
     used = [
         r for r in records if splits[r.id] != "excluded" and not (skip_not_fronts and r.background)
     ]
-    if not train_on_auto_accepted:
-        auto = {
-            r.id for r in used if r.status is ReviewStatus.AUTO_ACCEPTED and splits[r.id] == "train"
-        }
-        used = [r for r in used if r.id not in auto]
-        if auto:
-            left_out["auto_accepted_off"] = len(auto)
     leaked = leaks_exam(records, [r.id for r in used])
     if leaked:  # the split already keeps them out, so this is a guard against a future change
         raise DatasetError(f"exam images would be trained on: {leaked}")
