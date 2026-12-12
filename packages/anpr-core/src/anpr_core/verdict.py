@@ -57,6 +57,8 @@ def _headline(
     if other.metrics is None and other.ocr is None:
         return "No golden-set score. Cannot be compared."
     if model_type(other.task).kind == "finder":
+        if passes and other.task == "truck_front":
+            return "Passed the front exam. The kinds both models find did not get worse."
         if passes and other.metrics and base and base.metrics:
             gain = other.metrics.map50_95 - base.metrics.map50_95
             return f"Better by {gain:.3f} finder score. No class got worse."

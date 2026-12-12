@@ -81,6 +81,7 @@ Each pass stores `frames_seen`, the number of frames in which the vehicle was se
 **Step 5. Train and judge.**
 - One finder with the rear/side class on all the confirmed boxes; the chosen finder is the comparison. The run must skip the golden measure of the one-class chosen model (it would score the wrong classes).
 - Do not promote with the golden class check. Change promotion for this model to: shared classes must not get worse on the golden set, and the front exam must pass. Test first.
+  *Built 12 Dec: `gate.decide_front`, used by `check_promotion` for `truck_front` (button and verdict). It needs the same golden set and 100 pictures or more, the front among the shared classes, no shared class worse by more than 0.02, and a passed front exam run against the model that is chosen now. A run no longer measures the one-class chosen model on the larger golden file; it keeps the old score. Not verified: how Ultralytics trains a two-class model from the one-class chosen weights, and whether the golden score of the front stays comparable (the new rear/side class has no golden pictures).*
 - Compare two or three seeds; one seed varies by about 0.02.
 
 **Step 6. Release through a person, one gate first.**

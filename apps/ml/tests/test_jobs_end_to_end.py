@@ -5,6 +5,7 @@ from pathlib import Path
 import anpr_ml.handlers as handlers_module
 import pytest
 from anpr_core.boxes import Box
+from anpr_core.gate import Metrics
 from anpr_core.jobs import JobKind, JobRecord, JobStatus
 from anpr_core.labels import Annotation
 from anpr_core.models import ModelStatus
@@ -311,3 +312,34 @@ def test_long_failure_messages_are_shortened(
     services = build_services(tmp_path)
     finished = run_job(_queue(services, JobKind.INGEST, {"prefix": "gs://hub/"}), services)
     assert len(finished.message) == 500
+
+
+def test_a_front_finder_run_does_not_measure_the_one_class_chosen_model_on_a_new_golden_set(
+    tmp_path: Path,
+) -> None:
+    # The golden file has two classes; the chosen finder knows one. Its old score stays, and the
+    # gate says the two were scored on different golden sets.
+    services = build_services(tmp_path)
+    chosen = champion_of(services.models, "truck_front")
+    assert chosen is not None
+    old = Metrics(
+        golden_version="older",
+        images=200,
+        map50=0.9,
+        map50_95=0.92,
+        per_class_map50_95={"truck_front": 0.92},
+    )
+    services.models.save(chosen.model_copy(update={"metrics": old}))
+    _add_images(services, 400, golden=160)
+    finished = run_job(
+        _queue(services, JobKind.TRAIN, {"task": "truck_front", "device": "cpu"}), services
+    )
+    assert finished.status is JobStatus.SUCCEEDED
+    after = champion_of(services.models, "truck_front")
+    assert after is not None
+    assert after.metrics == old
+    gate = finished.result["gate"]
+    assert isinstance(gate, dict)
+    assert gate["promote"] is False
+    assert "different golden sets" in str(gate["reasons"])
+    assert "front exam has not been run" in str(gate["reasons"])

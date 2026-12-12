@@ -1,5 +1,6 @@
 import pytest
 from anpr_core.fakes import MemoryModelRepository, MemoryObjectStore
+from anpr_core.front_exam import ExamItem, FrontExamResult, score_front_exam
 from anpr_core.gate import Metrics
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ocr import OcrMetrics
@@ -169,6 +170,64 @@ def test_check_promotion_for_a_detector_matches_what_promote_would_do() -> None:
     refused = check_promotion(worse, champion)
     assert not refused.promote
     assert "gain" in refused.reasons[0]
+
+
+def _front_metrics(front: float, *, rear: float | None = None) -> Metrics:
+    classes = {"truck_front": front} | ({"rear_side": rear} if rear is not None else {})
+    return Metrics(
+        golden_version="g1", images=200, map50=0.9, map50_95=front, per_class_map50_95=classes
+    )
+
+
+def _passed_exam() -> FrontExamResult:
+    items = [
+        ExamItem(id=f"n{i}", truth="non_front", champion_accepts=True, candidate_accepts=False)
+        for i in range(25)
+    ]
+    items += [
+        ExamItem(id=f"f{i}", truth="near_front", champion_accepts=True, candidate_accepts=True)
+        for i in range(160)
+    ]
+    items += [
+        ExamItem(
+            id=f"r{i}",
+            truth="non_front",
+            champion_accepts=False,
+            candidate_accepts=False,
+            source="rejected",
+        )
+        for i in range(30)
+    ]
+    result = score_front_exam(items)
+    assert result.passed
+    return result
+
+
+def test_the_front_finder_is_chosen_on_the_exam_and_the_shared_kinds_not_a_golden_gain() -> None:
+    models, store = MemoryModelRepository(), MemoryObjectStore()
+    champion = _register(
+        models,
+        store,
+        b"old",
+        status=ModelStatus.CHAMPION,
+        metrics=_front_metrics(0.92),
+        task=TRUCK_FRONT,
+    )
+    candidate = _register(
+        models, store, b"new", metrics=_front_metrics(0.91, rear=0.0), task=TRUCK_FRONT
+    )
+    refused = promote_if_better(models, candidate.id, now=NOW, by="person")
+    assert not refused.promote
+    assert refused.reasons == ("the front exam has not been run on this model",)
+    models.save(
+        candidate.model_copy(
+            update={"front_exam": _passed_exam(), "front_exam_ref": f"front-v1 vs {champion.id}"}
+        )
+    )
+    assert promote_if_better(models, candidate.id, now=NOW, by="person").promote
+    chosen = champion_of(models, "truck_front")
+    assert chosen is not None
+    assert chosen.id == candidate.id
 
 
 def test_check_promotion_says_when_there_is_no_champion_or_no_metrics() -> None:

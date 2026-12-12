@@ -7,11 +7,11 @@ import logging
 from collections.abc import Iterable
 from typing import Literal
 
-from anpr_core.gate import Decision, GateConfig, Metrics, decide
+from anpr_core.gate import Decision, GateConfig, Metrics, decide, decide_front
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ocr import OCR_TASK, READER_TASKS, OcrMetrics, decide_ocr
 from anpr_core.ports import ModelRepository, ObjectStore
-from anpr_core.tasks import Task
+from anpr_core.tasks import TRUCK_FRONT, Task
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +151,15 @@ def check_promotion(
         return Decision(promote=False, reasons=("there is no chosen model to compare against",))
     if candidate.metrics is None or champion.metrics is None:
         return Decision(promote=False, reasons=("both models need a golden-set score",))
+    if candidate.task == TRUCK_FRONT.name:
+        return decide_front(
+            candidate.metrics,
+            champion.metrics,
+            champion.id,
+            candidate.front_exam,
+            candidate.front_exam_ref,
+            config,
+        )
     return decide(candidate.metrics, champion.metrics, config)
 
 

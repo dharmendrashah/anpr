@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from anpr_core.gate import AUTO_PROMOTE_GATE, Metrics, decide
+from anpr_core.gate import AUTO_PROMOTE_GATE, Metrics
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
@@ -436,11 +436,8 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         )
         candidate_metrics = measure(services.load_model(best))
         champion = _with_metrics_on(
-            champion, services, base_weights, measure, manifest.golden_version
+            champion, services, base_weights, measure, manifest.golden_version, task.class_names
         )
-        decision = decide(candidate_metrics, champion.metrics) if champion.metrics else None
-        if decision is not None:
-            gate = {"promote": decision.promote, "reasons": list(decision.reasons)}
 
     candidate = register_model(
         services.models,
@@ -453,6 +450,9 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         dataset_version=manifest.version,
         metrics=candidate_metrics,
     )
+    if candidate_metrics is not None:
+        decision = check_promotion(candidate, champion)
+        gate = {"promote": decision.promote, "reasons": list(decision.reasons)}
     result: dict[str, JsonValue] = {
         "model_id": candidate.id,
         "dataset_version": manifest.version,
@@ -518,10 +518,20 @@ def _with_metrics_on(
     weights: Path,
     measure: Callable[[ValModel], Metrics],
     golden_version: str,
+    class_names: Iterable[str],
 ) -> ModelRecord:
-    """Make sure the champion was measured on this exact golden set, measuring it if not."""
-    if champion.metrics is not None and champion.metrics.golden_version == golden_version:
-        return champion
+    """Make sure the champion was measured on this exact golden set, measuring it if not.
+
+    A chosen model that finds fewer kinds than the task (the one-class front finder) is not
+    measured on the larger golden file: its old score stays, and the gate says the golden sets
+    differ.
+    """
+    if champion.metrics is not None:
+        if champion.metrics.golden_version == golden_version:
+            return champion
+        if champion.metrics.per_class_map50_95.keys() != set(class_names):
+            logger.warning("%s finds fewer kinds than the task; not measured again", champion.id)
+            return champion
     updated = champion.model_copy(update={"metrics": measure(services.load_model(weights))})
     services.models.save(updated)
     return updated

@@ -86,7 +86,7 @@ def test_a_class_on_one_side_only_is_listed_and_not_marked_worse() -> None:
     assert rows["Class rear_side"].base is None
     assert not rows["Class rear_side"].worse
     assert not verdict.passes
-    assert any("do not learn the same kinds of object" in r for r in verdict.reasons)
+    assert any("both find the front" in r for r in verdict.reasons)
 
 
 def test_a_model_with_no_score_cannot_be_compared() -> None:
@@ -139,3 +139,40 @@ def test_a_reader_with_no_gain_says_so_in_percent_words() -> None:
 def test_two_types_cannot_be_compared() -> None:
     with pytest.raises(ValueError, match="one type"):
         compare(_model("a", "plate", metrics=_metrics(0.5)), _model("b", "truck_front"))
+
+
+def test_a_front_finder_that_passes_is_described_by_the_exam_not_by_a_score_gain() -> None:
+    from anpr_core.front_exam import ExamItem, score_front_exam
+
+    items = [
+        ExamItem(id=f"n{i}", truth="non_front", champion_accepts=True, candidate_accepts=False)
+        for i in range(25)
+    ]
+    items += [
+        ExamItem(id=f"f{i}", truth="near_front", champion_accepts=True, candidate_accepts=True)
+        for i in range(160)
+    ]
+    items += [
+        ExamItem(
+            id=f"r{i}",
+            truth="non_front",
+            champion_accepts=False,
+            candidate_accepts=False,
+            source="rejected",
+        )
+        for i in range(30)
+    ]
+    front = Metrics(
+        golden_version="g1",
+        images=200,
+        map50=0.9,
+        map50_95=0.9,
+        per_class_map50_95={"truck_front": 0.9},
+    )
+    base = _model("f-a", "truck_front", metrics=front, status=ModelStatus.CHAMPION)
+    other = _model("f-b", "truck_front", metrics=front).model_copy(
+        update={"front_exam": score_front_exam(items), "front_exam_ref": "front-v1 vs f-a"}
+    )
+    verdict = compare(other, base)
+    assert verdict.passes
+    assert verdict.headline.startswith("Passed the front exam")
