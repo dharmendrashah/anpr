@@ -5,6 +5,7 @@ import { CameraPage } from "./pages/CameraPage";
 import { Cameras } from "./pages/Cameras";
 import { CaptureAnalytics } from "./pages/CaptureAnalytics";
 import { Check } from "./pages/Check";
+import { CheckRun } from "./pages/CheckRun";
 import { Fleet } from "./pages/Fleet";
 import { GateDetail } from "./pages/GateDetail";
 import { NewGate } from "./pages/NewGate";
@@ -50,6 +51,7 @@ function ToCheck({ side }: { side: Side }) {
 export const ROUTES: AppRoute[] = [
   { path: "/overview", title: "Overview", element: <OverviewPage />, nav: { label: "Overview", to: "/overview", icon: LayoutDashboard, group: "Work" } },
   { path: "/check", title: "Check", element: <Check />, nav: { label: "Check", to: "/check", icon: Images, group: "Work" } },
+  { path: "/check/run", title: "Check", element: <CheckRun /> },
   { path: "/captures", title: "Check", element: <ToCheck side="gate" /> },
   { path: "/captures/analytics", title: "Capture analytics", element: <CaptureAnalytics /> },
   { path: "/captures/:eventId", title: "Check", element: <ToCheck side="gate" /> },

@@ -72,8 +72,8 @@ function CountsLine() {
     parts.push(
       <Link
         key="distance"
-        to={checkLink("gate", { view: "all", near: "unanswered", hours: String(NO_DISTANCE_HOURS) })}
-        title="Checked fronts where nobody said whether the vehicle is close enough for its plate to be read. Includes reference pictures, which cannot be changed."
+        to="/check/run"
+        title="Checked fronts where nobody said whether the vehicle is close enough for its plate to be read. Opens one at a time. The count includes reference pictures, which cannot be changed."
         className="underline underline-offset-2"
       >
         Fronts with no close-or-far answer: {counts.noDistance}

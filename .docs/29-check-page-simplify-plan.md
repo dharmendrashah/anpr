@@ -253,3 +253,13 @@ change what the label means); if answers drift, add two example pictures from th
 - Double-check agreement stays at or above today's.
 - Someone who has not used the page checks 5 captures in under 3 minutes (owner test).
 - Baseline: 32 checks in 76 minutes with the old page on 12 Dec.
+
+## 10. Build notes
+
+- R2 built 12 Dec: `/check/run`, queue "missing" only. The count link on the old page ("Fronts with no
+  close-or-far answer: N") now opens the runner. The old filtered list is still at
+  `/check?side=gate&view=all&near=unanswered&hours=720`.
+- Not built: `item=` in the address. A reload resumes with the next waiting picture (answered ones have
+  left the hub's list), so an address for one picture adds little. Revisit with R3 if a reopened
+  checked capture is needed.
+- The answer buttons say "Yes, close enough" and "No, too far" with the key number in front.

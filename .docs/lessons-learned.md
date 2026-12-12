@@ -172,3 +172,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: in `/check` (All), a gate capture opened in a popup over the list but an older picture navigated to the "Older pictures" tab, which showed a different list and a different queue behind the popup. The owner lost their place and could not tell what to do. The "From" column also called a 20-minute-old picture "Older picture".
 - Fix: a picture opens in a popup over the same list (`?picture=<id>&queue=<queue>`), one image on its own, closing after a save. The column says "Picture only". The shared review state moved to `useReviewSession`. The "no close-or-far answer" count is read once, not every 30 s (it is a slow scan on the hub).
 - Rule: a click in a joined list must open the thing where the person is. Walk every row type in a real browser against real data before calling a page done.
+
+## L75: a picture-only review form is not a one-tap question
+
+- What happened: the picture popup for a picture with no capture was the full review form: a plate field, a box editor with raw class names, many buttons. The owner could not tell what to do, and needed one fact (close or far) for about 120 fronts.
+- Fix: `/check/run` asks one question per picture, with the saved boxes and plate shown read only, one tap to save only that answer, undo, skip, keys 1, 2, S, Z.
+- Rule: when a job is "collect one fact many times", give it its own page with that one question. Do not reuse the general editor.
