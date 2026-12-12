@@ -113,9 +113,9 @@ describe("Training", () => {
 
   it("has a Train link for each of the four models and says the trial reader is in no release", async () => {
     show(fakeApi());
-    expect(await screen.findByText("Trial. No gate runs it yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Trial. No gate runs it. The gates read plates with the Digit reader.")).toBeInTheDocument();
     expect(screen.queryByText("Trained outside the hub for now")).not.toBeInTheDocument();
-    expect(screen.getByText("Trial. No gate runs it yet.")).toBeInTheDocument();
+    expect(screen.getByText("Trial. No gate runs it. The gates read plates with the Digit reader.")).toBeInTheDocument();
     expect(screen.getByText("Not in a release. No gate runs it yet.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Train" })).toHaveLength(4);
   });

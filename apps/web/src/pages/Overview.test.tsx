@@ -78,7 +78,7 @@ describe("Overview", () => {
   it("calls the trial reader a trial, with no gate step, and a model with nothing chosen says so", async () => {
     show(stats());
     const trial = (await screen.findByRole("link", { name: "Digit and letter reader" })).closest("div.rounded-md") as HTMLElement;
-    expect(trial).toHaveTextContent("Trial. No gate runs it yet.");
+    expect(trial).toHaveTextContent("Trial. No gate runs it. The gates read plates with the Digit reader.");
     expect(trial).toHaveTextContent("None chosen");
     expect(trial).not.toHaveTextContent("On the gates");
   });

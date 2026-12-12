@@ -242,3 +242,7 @@ The recipe is `experiments/ocr_finetune`, moved into the hub as job `train_digit
 - **Never promotes by itself.** `auto_promote` is off for this type. A person presses Promote; the gate is the same as for the other readers.
 - **Code.** `digit_net.py` moved from `apps/edge` to `apps/ml/src/anpr_ml` (only the docstring changed) so the training machine and the gates load the same code. The edge service imports it from there. The worker needs no new package: the Deep Learning VM already has PyTorch.
 - **Not verified.** The trainer (`torch_digits.py`) was not run on a GPU or in CI (CI has no PyTorch); CI runs the job through a fake reader. The first real run must be read by a person: compare its score with the laptop result (80% digits, 70% on plates not seen in training). The edge image built from this commit has the moved import, so before the next edge tag the Jetson load and the reader parity test from doc 22 still have to be done.
+
+## Decision: the digit and letter reader stays a trial (12 Dec)
+
+Six runs read 0% of whole plates on the 150 golden plates (digits 12%, letters 8% at best). Training it from scratch on about 360 typed plates does not work (doc 16). The owner decided to leave it as a trial and rely on the Digit reader, which the gates run. It stays in the Training list and can still be trained, but nothing is built for it and it is not in a release. It would be worth reopening only if letters must be read: start it from the Digit reader's network, not from scratch.

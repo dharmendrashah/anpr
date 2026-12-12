@@ -11,7 +11,7 @@ export const MODEL_TYPES = [
 
 export type ModelTask = (typeof MODEL_TYPES)[number]["task"];
 
-export const TRIAL_NOTE = "Trial. No gate runs it yet.";
+export const TRIAL_NOTE = "Trial. No gate runs it. The gates read plates with the Digit reader.";
 
 export function modelLabel(task: string): string {
   return MODEL_TYPES.find((type) => type.task === task)?.label ?? task.replaceAll("_", " ");

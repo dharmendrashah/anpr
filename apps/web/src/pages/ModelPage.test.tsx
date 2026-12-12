@@ -160,7 +160,7 @@ describe("a model's page", () => {
   it("trains the digit and letter reader with its own length and warns that choosing it stops new golden pictures", async () => {
     const fake = api({ versions: [], type: summary({ task: "plate_ocr", label: "Digit and letter reader", kind: "reader", train_job: "train_ocr", in_bundle: false, auto_train: false }) });
     show(fake, "/training/plate_ocr");
-    expect(await screen.findByText("Trial. No gate runs it yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Trial. No gate runs it. The gates read plates with the Digit reader.")).toBeInTheDocument();
     expect(screen.getByTestId("golden-freeze")).toHaveTextContent("no new pictures can be added to the golden set");
     expect(screen.getByLabelText("Epochs")).toHaveValue(120);
     await userEvent.click(screen.getByRole("button", { name: "Start" }));

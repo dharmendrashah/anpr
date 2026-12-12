@@ -324,3 +324,6 @@ Not verified:
 - `digit_net.py` moved into `anpr_ml`. The edge image is only built on a tag, so no gate changes. The next edge tag needs the Jetson load check first.
 - Not verified: a real GPU run (the trainer was only run through a fake in CI), the match with the laptop numbers (80% / 70% unseen), the new reader on a Jetson.
 - The worker VM installs `anpr-ml` from the release wheels; `deploy_hub.sh` builds and uploads them, so a run only works after the hub deploy of this commit.
+
+## Digit and letter reader left as a trial, 12 Dec
+- Owner's decision: leave `plate_ocr` as a trial and rely on the Digit reader. Reason and numbers are at the end of doc 26. The trial note on the pages now says the gates read plates with the Digit reader. Nothing else changed; no run was started.
