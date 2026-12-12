@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ApiError, type ImageQuery } from "../api/client";
 import type { ImageDetail, ImageView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
@@ -13,6 +13,7 @@ import { withDeviceBoxes } from "../lib/captureReview";
 import { useCapture } from "../lib/useCapture";
 import { retryOnce429 } from "../lib/retry";
 import { PaceStats } from "./PaceStats";
+import { PopupBar, type PopupNav } from "./PopupNav";
 import { reviewTimer } from "../lib/reviewTimer";
 import { ReviewEditor, type DraftChange, type ReviewDraft } from "./ReviewEditor";
 
@@ -45,6 +46,8 @@ interface Props {
   queue: string;
   filters: ImageQuery;
   session: ReviewSession;
+  /** The list the popup was opened from, when the page has one: it decides Previous, Next and what follows a save. */
+  nav?: PopupNav;
   onOpen: (id: string) => void;
   onClose: () => void;
 }
@@ -56,7 +59,7 @@ function message(error: unknown): string {
 }
 
 /** One image in a popup, with the images before and after it, opened by `?open=<id>`. */
-export function ReviewDialog({ openId, items, base, total, queue, filters, session, onOpen, onClose }: Props) {
+export function ReviewDialog({ openId, items, base, total, queue, filters, session, nav, onOpen, onClose }: Props) {
   const api = useApi();
   const [frozen, setFrozen] = useState<readonly ImageView[]>(items);
   const [outside, setOutside] = useState<Outside>(null);
@@ -137,10 +140,10 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const found: ImageView | undefined = session.saved[openId] ?? frozen[index] ?? detail ?? undefined;
   const view = found && urls[openId] ? { ...found, url: urls[openId] } : found;
 
-  const previousId = inList ? (frozen[index - 1]?.id ?? null) : detail?.in_list ? detail.previous_id : null;
-  const nextId = inList ? (frozen[index + 1]?.id ?? null) : detail?.in_list ? detail.next_id : null;
+  const previousId = nav ? nav.previousId : inList ? (frozen[index - 1]?.id ?? null) : detail?.in_list ? detail.previous_id : null;
+  const nextId = nav ? nav.nextId : inList ? (frozen[index + 1]?.id ?? null) : detail?.in_list ? detail.next_id : null;
   const afterSave = (): string | null => {
-    if (!inList) return nextId;
+    if (nav || !inList) return nextId;
     return frozen.slice(index + 1).find((image) => !left.current.has(image.id))?.id ?? null;
   };
 
@@ -204,7 +207,9 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       .catch((e: unknown) => setProblem(message(e)));
   };
 
-  const position = inList
+  const position = nav
+    ? nav.position
+    : inList
     ? `Image ${base + index + 1} of ${total}`
     : detail === null
       ? ""
@@ -238,15 +243,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       >
         <DialogTitle className="sr-only">Review image</DialogTitle>
         <DialogDescription className="sr-only">The picture, its boxes and the plate number.</DialogDescription>
-        <div className="flex items-center gap-2 pr-10">
-          <Button type="button" size="sm" variant="outline" disabled={previousId === null || saving} onClick={() => goTo(previousId)}>
-            <ArrowLeft /> Previous
-          </Button>
-          <Button type="button" size="sm" variant="outline" disabled={nextId === null || saving} onClick={() => goTo(nextId)}>
-            Next <ArrowRight />
-          </Button>
-          <span className="text-sm text-muted-foreground">{position}</span>
-        </div>
+        <PopupBar previousId={previousId} nextId={nextId} position={position} disabled={saving} onGo={goTo} />
         <PaceStats
           stats={reviewTimer.stats(queue)}
           onReset={() => {

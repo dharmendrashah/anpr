@@ -2,7 +2,11 @@ import { reviewImage } from "../reviewFixtures";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { detail, fakeApi, renderAt } from "../test-utils";
+import { checkItem, detail, fakeApi, renderAt } from "../test-utils";
+
+/** A check list holding three captures, as the page the popup is opened from. */
+const rows = (ids = ["evt-1", "evt-2", "evt-3"]) =>
+  vi.fn(async () => ({ items: ids.map((id) => checkItem({ id })), total: ids.length, counts: { all: 3, needs_look: 3, checked: 0, wrong: 0, audit: 0 } })) as never;
 
 const plateIn = async () => within(await screen.findByRole("dialog")).findByText("56880");
 
@@ -38,11 +42,11 @@ describe("capture popup", () => {
   });
 
   it("moves to the next capture and keeps the filters in the address", async () => {
-    renderAt("/check?open=evt-1&view=all&camera=cam-1");
+    renderAt("/check?open=evt-1&view=all&camera=cam-1", fakeApi({ check: rows() }));
     await plateIn();
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Previous capture" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
+    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/check?open=evt-2&view=all&camera=cam-1");
   });
 
@@ -52,7 +56,7 @@ describe("capture popup", () => {
       const at = order.indexOf(id);
       return detail(id, { previous_id: order[at - 1] ?? null, next_id: order[at + 1] ?? null, position: at + 1 });
     });
-    renderAt("/check?open=evt-2", fakeApi({ edgeEvent }));
+    renderAt("/check?open=evt-2", fakeApi({ edgeEvent, check: rows() }));
     await screen.findByText("2 of 3");
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByTestId("where")).toHaveTextContent("/check?open=evt-3");
@@ -147,9 +151,9 @@ describe("moving between captures", () => {
     renderAt("/check?open=evt-2", api);
     await screen.findByText("2 of 3");
     await vi.waitFor(() => expect(api.edgeEvent).toHaveBeenCalledTimes(3));
-    await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("3 of 3");
-    await userEvent.click(screen.getByRole("button", { name: "Previous capture" }));
+    await userEvent.click(screen.getByRole("button", { name: "Previous" }));
     await screen.findByText("2 of 3");
     expect(api.edgeEvent).toHaveBeenCalledTimes(3);
   });
@@ -163,7 +167,7 @@ describe("moving between captures", () => {
     });
     renderAt("/check?open=evt-2", fakeApi({ edgeEvent: slow }));
     await screen.findByText("2 of 3");
-    await userEvent.click(screen.getByRole("button", { name: "Next capture" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("2 of 3")).toBeInTheDocument();
     release();
     await screen.findByText("3 of 3");
@@ -202,10 +206,19 @@ describe("checking a capture", () => {
   });
 
   it("goes to the next capture, keeping the filters, after saving", async () => {
-    await open(undefined, "/check?open=evt-1&view=all");
+    const api = fakeApi({ check: rows(), reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) });
+    await open(api, "/check?open=evt-1&view=all");
     await answer();
     await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
     await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/check?open=evt-2&view=all"));
+  });
+
+  it("closes after saving the last row of the list, and not before", async () => {
+    const api = fakeApi({ check: rows(["evt-1"]), reviewCapture: vi.fn(async () => detail()), undoCaptureReview: vi.fn(async () => detail()) });
+    await open(api, "/check?open=evt-1&view=all");
+    await answer();
+    await userEvent.click(screen.getByRole("button", { name: /Save and next/ }));
+    await vi.waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/check\?view=all$/));
   });
 
   it("sends the typed plate, tidied", async () => {

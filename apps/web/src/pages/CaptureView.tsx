@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { EventDetail } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { CaptureCheck } from "../components/CaptureCheck";
 import { CapturePicture } from "../components/CapturePicture";
+import { PopupBar, type PopupNav } from "../components/PopupNav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,19 +26,19 @@ const TONE_TEXT: Record<Tone, string> = {
 };
 
 /** The popup over the capture list. Its address is `?open=<capture id>` plus the list's filters. */
-export function CaptureDialog({ openId, onOpen, onClose }: { openId: string; onOpen: (id: string) => void; onClose: () => void }) {
+export function CaptureDialog({ openId, nav, onOpen, onClose }: { openId: string; nav?: PopupNav; onOpen: (id: string) => void; onClose: () => void }) {
   return (
     <Dialog open={openId !== ""} onOpenChange={(now) => !now && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-6xl" aria-describedby={undefined}>
         <DialogTitle className="sr-only">Capture</DialogTitle>
         <DialogDescription className="sr-only">The picture, what the gate found, and the check.</DialogDescription>
-        {openId !== "" && <CaptureDetail eventId={openId} onOpen={onOpen} onClose={onClose} />}
+        {openId !== "" && <CaptureDetail eventId={openId} nav={nav} onOpen={onOpen} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: (id: string) => void; onClose: () => void }) {
+function CaptureDetail({ eventId, nav, onOpen, onClose }: { eventId: string; nav?: PopupNav; onOpen: (id: string) => void; onClose: () => void }) {
   const api = useApi();
   const [raw] = useQueryState(CAPTURE_DEFAULTS);
   const parsed = parseCaptureQuery(raw);
@@ -99,23 +99,26 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
 
   const settled = event != null && event.id === eventId;
   const go = (id: string | null) => id && settled && onOpen(id);
+  // a page that opened this from a list of its own decides what comes before and after
+  const previousId = nav ? nav.previousId : (event?.previous_id ?? null);
+  const nextId = nav ? nav.nextId : (event?.next_id ?? null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName)) return;
-      if (e.key === "ArrowLeft") go(event?.previous_id ?? null);
-      if (e.key === "ArrowRight") go(event?.next_id ?? null);
+      if (e.key === "ArrowLeft") go(previousId);
+      if (e.key === "ArrowRight") go(nextId);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event, onOpen, settled]);
+  }, [previousId, nextId, onOpen, settled]);
 
   const checked = (saved: boolean) => {
     details.clear(); // a check changes the lists the neighbours were found in
     if (!saved) {
       fetchOne(eventId).then(setEvent, () => setEvent(null));
-    } else if (event?.next_id) go(event.next_id);
+    } else if (nextId) go(nextId);
     else onClose();
   };
   if (event === undefined) return <Skeleton className="h-96 w-full" />;
@@ -137,19 +140,12 @@ function CaptureDetail({ eventId, onOpen, onClose }: { eventId: string; onOpen: 
   const steps = vehicleSteps(event);
   return (
     <div className={cn("space-y-4", !settled && "opacity-60")} aria-busy={!settled}>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          {event.position !== null && <span className="tabular-nums">{event.position} of {event.of}</span>}
-        </div>
-        <div className="ml-auto mr-8 flex items-center gap-2 text-sm text-muted-foreground">
-          <Button type="button" size="sm" variant="outline" disabled={!event.previous_id} onClick={() => go(event.previous_id)} aria-label="Previous capture">
-            <ArrowLeft />
-          </Button>
-          <Button type="button" size="sm" variant="outline" disabled={!event.next_id} onClick={() => go(event.next_id)} aria-label="Next capture">
-            <ArrowRight />
-          </Button>
-        </div>
-      </div>
+      <PopupBar
+        previousId={previousId}
+        nextId={nextId}
+        position={nav ? nav.position : event.position !== null ? `${event.position} of ${event.of}` : ""}
+        onGo={go}
+      />
 
       {event.image_url && !blind && (
         <div className="flex items-center gap-2">

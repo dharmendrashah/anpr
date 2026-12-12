@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ReviewDialog } from "../components/ReviewDialog";
+import type { PopupNav } from "../components/PopupNav";
 import { CaptureDialog } from "./CaptureView";
 import { PAGE_SIZE, OUTCOME_LABEL, VIEWS, VIEW_LABEL, WINDOWS, reasonText } from "../lib/captures";
 import { checkLink } from "../lib/check";
@@ -101,17 +102,33 @@ export function CheckAll() {
     setQuery({ open: "" }, { replace: true });
     void load(true);
   }, [setQuery, load]);
-  const savedPicture = useRef(false);
-  const session = useReviewSession(() => {
-    savedPicture.current = true;
-  });
+  const session = useReviewSession(() => undefined);
   const closePicture = () => {
     reviewTimer.abandon(); // the time spent on the last picture is not a sample
     setQuery({ picture: "", queue: "" }, { replace: true });
-    if (savedPicture.current) {
-      savedPicture.current = false;
-      void load(true);
-    }
+    void load(true);
+  };
+
+  // Both kinds of popup walk this page's rows, in the order shown. The rows are kept as they were
+  // when the popup opened, so a saved row that leaves the view does not move the others.
+  const popupOpen = raw.open !== "" || raw.picture !== "";
+  const [frozen, setFrozen] = useState<CheckItem[] | null>(null);
+  useEffect(() => {
+    if (!popupOpen) setFrozen(null);
+    else if (frozen === null && !loading && items.length > 0) setFrozen(items);
+  }, [popupOpen, frozen, loading, items]);
+  const at = frozen === null ? -1 : frozen.findIndex((one) => one.id === (raw.open !== "" ? raw.open : raw.picture) && (one.kind === "picture") === (raw.open === ""));
+  const nav: PopupNav | undefined =
+    frozen === null || at < 0
+      ? undefined
+      : {
+          previousId: frozen[at - 1]?.id ?? null,
+          nextId: frozen[at + 1]?.id ?? null,
+          position: `${page * PAGE_SIZE + at + 1} of ${total}`,
+        };
+  const moveTo = (id: string) => {
+    const row = frozen?.find((one) => one.id === id);
+    if (row) setQuery(openingFields(row), { replace: true });
   };
 
   return (
@@ -234,7 +251,12 @@ export function CheckAll() {
           </Button>
         </div>
       </div>
-      <CaptureDialog openId={raw.open} onOpen={(id) => setQuery({ open: id }, { replace: true })} onClose={closePopup} />
+      <CaptureDialog
+        openId={raw.open}
+        nav={nav}
+        onOpen={(id) => (nav ? moveTo(id) : setQuery({ open: id }, { replace: true }))}
+        onClose={closePopup}
+      />
       {raw.picture !== "" && (
         <ReviewDialog
           openId={raw.picture}
@@ -244,7 +266,8 @@ export function CheckAll() {
           queue={pictureQueue}
           filters={toImageFilters({ queue: pictureQueue, device: "", rear: false, q: "" })}
           session={session}
-          onOpen={(id) => setQuery({ picture: id }, { replace: true })}
+          nav={nav}
+          onOpen={(id) => (nav ? moveTo(id) : setQuery({ picture: id }, { replace: true }))}
           onClose={closePicture}
         />
       )}

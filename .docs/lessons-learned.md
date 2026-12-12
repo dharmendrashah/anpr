@@ -196,3 +196,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: a picture opened from the check list (`/check?picture=...&queue=proposed`) had no Previous or Next, because the check list opened it in a "alone" mode.
 - Fix: the "alone" mode is removed. A picture popup always walks its queue, whichever page opened it. A test walks Next and Previous from the check list.
 - Rule: do not add a reduced mode to a shared popup. If a page needs less, the page hides it; here nobody needed less.
+
+## L79: a list page decides what comes after a popup
+
+- What happened: a gate capture opened from `/check` took its neighbours from a second query (the capture page's filters), not from the rows on screen. It showed "1 of 1", and Save and next closed the popup. A picture and a capture in the same list could not reach each other.
+- Fix: the check page gives both popups the rows it shows, in order. Previous, Next, the arrow keys and Save and next walk those rows, whatever their kind. Both popups use one Previous/Next bar. The rows are kept as they were when the popup opened. A popup opened from a link whose row is not on the page falls back to its own neighbours.
+- Rule: neighbours come from the list the person is looking at.

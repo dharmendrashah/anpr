@@ -103,20 +103,25 @@ describe("the joined list", () => {
     expect(await screen.findByRole("button", { name: /Accept/ })).toBeInTheDocument();
     expect(api.image).toHaveBeenCalledWith("img-1", { status: "needs_plate" });
     expect(screen.getByRole("table", { hidden: true })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Previous/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Previous/ })).toBeEnabled(); // the capture above it in the list
+    expect(screen.getByRole("button", { name: /Next/ })).toBeDisabled(); // it is the last row
   });
 
-  it("walks the pictures of its queue with Previous and Next, over this list", async () => {
-    const api = listing();
-    api.image = vi.fn(async (id: string) => ({ ...reviewImage(id), previous_id: id === "img-1" ? null : "img-1", next_id: id === "img-1" ? "img-2" : null, in_list: true })) as never;
-    renderAt("/check?picture=img-1&queue=proposed", api);
+  it("walks every row of the list, captures and pictures alike, with Previous and Next", async () => {
+    const rows = [checkItem(), picture(), picture({ id: "img-2" })];
+    const api = listing(rows);
+    api.image = vi.fn(async (id: string) => ({ ...reviewImage(id), previous_id: null, next_id: null, in_list: false })) as never;
+    renderAt("/check?picture=img-1&queue=needs_plate", api);
     const next = await screen.findByRole("button", { name: /Next/ });
     await waitFor(() => expect(next).toBeEnabled());
+    expect(screen.getByText("2 of 3")).toBeInTheDocument();
     await userEvent.click(next);
-    expect(where()).toBe("/check?picture=img-2&queue=proposed");
-    await waitFor(() => expect(screen.getByRole("button", { name: /Previous/ })).toBeEnabled());
-    await userEvent.click(screen.getByRole("button", { name: /Previous/ }));
-    expect(where()).toBe("/check?picture=img-1&queue=proposed");
+    expect(where()).toBe("/check?picture=img-2&queue=needs_plate");
+    await userEvent.click(await screen.findByRole("button", { name: /Previous/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Previous/ }));
+    expect(where()).toBe("/check?open=evt-1");
+    await waitFor(() => expect(api.edgeEvent).toHaveBeenCalledWith("evt-1", expect.anything()));
+    expect(await screen.findByText("1 of 3")).toBeInTheDocument();
   });
 
   it("opens a picture from a click on its row, and by its address", async () => {
