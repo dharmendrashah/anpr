@@ -1,4 +1,4 @@
-import type { ImageView, NotFrontKind, ReviewBody } from "../api/types.gen";
+import type { Annotation, ImageView, NotFrontKind, ReviewBody } from "../api/types.gen";
 import type { EditableBox } from "./editableBox";
 import { HUB_CLASSES, MIN_FRONT_AREA, PLATE_PATTERN, REAR_VETO_IOU } from "../api/classes.gen";
 import { boxFromRect, contains, iou, normalizeRect, rectFromBox } from "./geometry";
@@ -6,7 +6,12 @@ import { boxFromRect, contains, iou, normalizeRect, rectFromBox } from "./geomet
 /** The boxes to start from: a person's or the auto-accepted labels if present, else the AI's. */
 export function startingBoxes(image: ImageView): EditableBox[] {
   const trusted = image.status === "reviewed" || image.status === "auto_accepted";
-  const source = trusted ? image.annotations : image.proposals;
+  // a picture the backend confirmed has its own boxes; they are a starting point when nothing else was proposed
+  const fromBackend: Annotation[] = [
+    ...(image.backend_front ? [{ box: image.backend_front, class_id: TRUCK_FRONT, confidence: null, origin: "ai" as const }] : []),
+    ...(image.backend_plate ? [{ box: image.backend_plate, class_id: PLATE, confidence: null, origin: "ai" as const }] : []),
+  ];
+  const source = trusted ? image.annotations : image.proposals.length > 0 ? image.proposals : fromBackend;
   return source.map((annotation) => ({
     classId: annotation.class_id,
     rect: rectFromBox(annotation.box),
@@ -264,6 +269,11 @@ export function isDirty(
 }
 
 const BOX_WORD: Record<string, string> = { plate: "plate", truck_front: "front", rear_side: "rear" };
+
+const BOX_NAME: Record<string, string> = { plate: "plate", truck_front: "front", rear_side: "rear or side" };
+
+/** What a box class is called on screen. The code names (`truck_front`) never reach a person. */
+export const boxName = (classId: number): string => BOX_NAME[HUB_CLASSES[classId] ?? ""] ?? "box";
 
 /** "1 front, 1 plate", or a dash when there are no boxes. */
 export function boxSummary(image: ImageView): string {

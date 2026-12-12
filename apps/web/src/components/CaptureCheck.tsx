@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BACKEND_QUESTION, boxesFromDetections, checklist, PROBLEM_TEXT, problemWith, startingPlate, toCaptureBody } from "../lib/captureReview";
-import { isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
+import { boxName, isValidPlate, plateToShow, tidyPlate, type PlateEntry } from "../lib/review";
 import { percent } from "../lib/captures";
 import { GOLDEN_WARNING, KEY_LEGEND_GATE } from "../lib/captureReview";
 
@@ -160,7 +160,7 @@ export function CaptureCheck({ event, onDone, blind = false }: Props) {
             {[PLATE, FRONT].map((classId) => (
               <Button key={classId} type="button" size="sm" variant={drawClass === classId ? "default" : "outline"} onClick={() => setDrawClass(classId)}>
                 <span className="mr-1 inline-block size-2 rounded-full" style={{ background: colorOf(classId) }} />
-                {HUB_CLASSES[classId]}
+                {boxName(classId)}
               </Button>
             ))}
             <Button type="button" size="sm" variant="outline" disabled={selected === null} onClick={removeSelected}>

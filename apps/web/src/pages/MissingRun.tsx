@@ -1,5 +1,4 @@
-import { useNavigate } from "react-router";
-import { CheckPanel } from "../components/CheckPanel";
+import { CheckPanel, NOT_FRONT_BUTTONS } from "../components/CheckPanel";
 import { PictureWithBoxes } from "../components/PictureWithBoxes";
 import { Done, PictureFailed, PictureLoading, PlateLine, RunHeader } from "../components/RunParts";
 import { checkLink } from "../lib/check";
@@ -14,7 +13,6 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** Fronts nobody said close or far about: one picture, one tap, saved. */
 export function MissingRun() {
-  const navigate = useNavigate();
   const session = useCheckSession(missingFlow);
   const otherWaiting = useOtherQueue(newFlow.query);
   const { queue, picture } = session;
@@ -24,15 +22,11 @@ export function MissingRun() {
   const ready = item !== null && picture.kind === "ready";
 
   useCheckKeys({
-    "1": () => ready && void session.answer("close"),
-    "2": () => ready && void session.answer("far"),
+    "1": () => ready && void session.answer({ kind: "near", distance: "close" }),
+    "2": () => ready && void session.answer({ kind: "near", distance: "far" }),
+    ...Object.fromEntries(NOT_FRONT_BUTTONS.map((one) => [one.key, () => ready && void session.answer({ kind: "not_front", why: one.why })])),
     s: session.skip,
     z: () => void session.undo(),
-    "3": () => {
-      if (!item) return;
-      session.skip();
-      navigate(editorLink);
-    },
   });
 
   const counts = [
@@ -67,7 +61,7 @@ export function MissingRun() {
             editorLink={editorLink}
             notice={session.notice}
             canUndo={session.canUndo}
-            onAnswer={(distance) => void session.answer(distance)}
+            onAnswer={(answer) => void session.answer(answer)}
             onSkip={session.skip}
             onUndo={() => void session.undo()}
           />

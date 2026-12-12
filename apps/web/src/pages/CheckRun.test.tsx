@@ -98,11 +98,50 @@ describe("answering close or far one picture at a time", () => {
     expect(api.review).not.toHaveBeenCalled();
   });
 
-  it("opens the editor for a picture that is not a front, and moves on afterwards", async () => {
+  it("opens the full editor when the boxes are wrong, and moves on", async () => {
     const api = hub();
     renderAt("/check/run", api);
-    await userEvent.click(await screen.findByRole("link", { name: /Not a front, or the boxes are wrong/ }));
+    await userEvent.click(await screen.findByRole("link", { name: /Boxes are wrong/ }));
     expect(where()).toBe("/check?side=gate&open=evt-1");
+  });
+
+  it("saves not a front on the spot, keeping nothing of the front", async () => {
+    const api = hub();
+    renderAt("/check/run", api);
+    await userEvent.click(await screen.findByRole("button", { name: /Back of the vehicle/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(1));
+    const [id, body] = (api.review as ReturnType<typeof vi.fn>).mock.calls[0] as [string, Record<string, unknown>];
+    expect(id).toBe("img-1");
+    expect(body).toMatchObject({ not_front_kind: "rear", expected_reviewed_at: "2026-12-10T08:01:00Z", annotations: [] });
+    expect(body).not.toHaveProperty("near_enough");
+    expect(body).not.toHaveProperty("plate_text");
+    expect(await screen.findByText("Saved: back of the vehicle.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("1002")).toBeInTheDocument());
+    expect(where()).toBe("/check/run");
+  });
+
+  it("saves a side or no vehicle with the keys 4 and 5", async () => {
+    const api = hub();
+    renderAt("/check/run", api);
+    await screen.findByText("1001");
+    await userEvent.keyboard("4");
+    await screen.findByText("1002");
+    await userEvent.keyboard("5");
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(2));
+    expect(api.review).toHaveBeenNthCalledWith(1, "img-1", expect.objectContaining({ not_front_kind: "side" }));
+    expect(api.review).toHaveBeenNthCalledWith(2, "img-2", expect.objectContaining({ not_front_kind: "no_vehicle" }));
+  });
+
+  it("takes a not-a-front answer back with the front's boxes and plate as they were", async () => {
+    const api = hub();
+    renderAt("/check/run", api);
+    await userEvent.click(await screen.findByRole("button", { name: /No vehicle/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Undo/ }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledTimes(2));
+    const [, body] = (api.review as ReturnType<typeof vi.fn>).mock.calls[1] as [string, Record<string, unknown>];
+    expect(body).toMatchObject({ near_enough: null, plate_text: "1001", expected_reviewed_at: "2026-12-12T10:00:00Z" });
+    expect(body).not.toHaveProperty("not_front_kind");
+    expect((body.annotations as unknown[]).length).toBe(2);
   });
 
   it("takes an answer back, saving the picture as it was", async () => {

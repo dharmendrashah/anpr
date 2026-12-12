@@ -1,8 +1,6 @@
-import { HUB_CLASSES } from "../api/classes.gen";
 import type { EditableBox } from "../lib/editableBox";
+import { boxName } from "../lib/review";
 import { colorOf } from "./BoxEditor";
-
-const WORD: Record<string, string> = { truck_front: "front", plate: "plate", rear_side: "rear or side" };
 
 interface Props {
   url: string;
@@ -24,7 +22,7 @@ export function PictureWithBoxes({ url, boxes, selected = null, onPick }: Props)
             key={i}
             data-testid="picture-box"
             role={onPick ? "button" : undefined}
-            aria-label={onPick ? `Box ${i + 1}: ${WORD[HUB_CLASSES[box.classId] ?? ""] ?? "box"}` : undefined}
+            aria-label={onPick ? `Box ${i + 1}: ${boxName(box.classId)}` : undefined}
             aria-pressed={onPick ? i === selected : undefined}
             onClick={onPick ? () => onPick(i) : undefined}
             className={`absolute border-[3px] ${onPick ? "cursor-pointer" : ""}`}
@@ -43,7 +41,7 @@ export function PictureWithBoxes({ url, boxes, selected = null, onPick }: Props)
         <figcaption className="flex flex-wrap gap-3 text-xs text-muted-foreground">
           {kinds.map((id) => (
             <span key={id}>
-              <span style={{ color: colorOf(id) }}>■</span> {WORD[HUB_CLASSES[id] ?? ""] ?? "box"}
+              <span style={{ color: colorOf(id) }}>■</span> {boxName(id)}
             </span>
           ))}
         </figcaption>

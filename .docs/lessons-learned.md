@@ -178,3 +178,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the picture popup for a picture with no capture was the full review form: a plate field, a box editor with raw class names, many buttons. The owner could not tell what to do, and needed one fact (close or far) for about 120 fronts.
 - Fix: `/check/run` asks one question per picture, with the saved boxes and plate shown read only, one tap to save only that answer, undo, skip, keys 1, 2, S, Z.
 - Rule: when a job is "collect one fact many times", give it its own page with that one question. Do not reuse the general editor.
+
+## L76: every answer a person might give must be a button that saves
+
+- What happened: on `/check/run` "Not a front" only left the page for the full editor and saved nothing, so it looked like the click was lost. A backend-confirmed picture opened in the popup with no boxes at all (the editor ignored `backend_front` and `backend_plate`), and the box legend sat on top of the picture with raw class names.
+- Fix: the runner saves back, side and no vehicle on the spot (keys 3, 4, 5; undo restores the boxes and plate as they were); "Boxes are wrong" is a separate link to the editor; the editor starts from the backend's boxes when nothing else was proposed; the legend sits below the picture with plain names (`boxName`); the picture stays in view while the form scrolls.
+- Rule: a button either saves or is plainly a link to somewhere else. A screen must show everything the hub already knows about the picture.

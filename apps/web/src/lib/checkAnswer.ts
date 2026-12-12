@@ -27,6 +27,14 @@ export function distanceBody(image: ImageView, near: boolean | null): ReviewBody
 
 export const nearOf = (answer: Distance): boolean => answer === "close";
 
+/** What a person said about a checked front: how near it is, or that it is not a front after all. */
+export type MissingAnswer = { kind: "near"; distance: Distance } | { kind: "not_front"; why: NotFrontKind };
+
+/** A checked front that is not a front: only a rear or side box stays, and the plate goes. */
+export function notFrontBody(image: ImageView, why: NotFrontKind): ReviewBody {
+  return toImageBody({ front: false, near: null, kind: why }, startingBoxes(image), savedPlate(image), image.reviewed_at);
+}
+
 /** What a person said about a gate capture nobody has checked yet. */
 export type NewAnswer =
   | { kind: "front"; near: boolean; plate: PlateEntry; boxes: readonly EditableBox[] }
@@ -41,6 +49,8 @@ export const FAR_PLATE: PlateEntry = { text: "", unreadable: true };
 export function newBody(answer: NewAnswer): CaptureReviewBody {
   return answer.kind === "front" ? toCaptureBody(true, answer.near, null, answer.boxes, answer.plate) : toCaptureBody(false, null, answer.why, [], FAR_PLATE);
 }
+
+export const missingSaid = (answer: MissingAnswer): string => (answer.kind === "near" ? DISTANCE_TEXT[answer.distance] : NOT_FRONT_TEXT[answer.why]);
 
 export const saidAbout = (answer: NewAnswer): string =>
   answer.kind === "not_front" ? NOT_FRONT_TEXT[answer.why] : answer.near ? "front, close enough" : "front, too far";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reviewImage } from "../reviewFixtures";
-import { distanceBody, nearOf, savedPlate } from "./checkAnswer";
+import { distanceBody, missingSaid, nearOf, notFrontBody, savedPlate } from "./checkAnswer";
 
 const saved = (over = {}) =>
   reviewImage("img-1", {
@@ -49,5 +49,20 @@ describe("the close-or-far answer for a checked front", () => {
   it("maps the answer to the boolean the hub takes", () => {
     expect(nearOf("close")).toBe(true);
     expect(nearOf("far")).toBe(false);
+  });
+
+  it("saves not a front with only a rear or side box and no plate", () => {
+    const withRear = saved({ annotations: [...saved().annotations, { class_id: 2, box: { cx: 0.2, cy: 0.4, w: 0.2, h: 0.2 }, confidence: null, origin: "human" }] });
+    const body = notFrontBody(withRear, "side");
+    expect(body.not_front_kind).toBe("side");
+    expect(body.annotations.map((box) => box.class_id)).toEqual([2]);
+    expect(body).not.toHaveProperty("plate_text");
+    expect(body).not.toHaveProperty("near_enough");
+    expect(body.expected_reviewed_at).toBe("2026-12-10T08:00:00Z");
+  });
+
+  it("says each answer in words", () => {
+    expect(missingSaid({ kind: "near", distance: "far" })).toBe("too far");
+    expect(missingSaid({ kind: "not_front", why: "rear" })).toBe("back of the vehicle");
   });
 });

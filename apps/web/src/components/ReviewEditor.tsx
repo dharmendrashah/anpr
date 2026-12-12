@@ -13,6 +13,7 @@ import {
   preAnswer,
   UNANSWERED,
   type Answers,
+  boxName,
   plateToShow,
   REAR_ON_FRONT_MESSAGE,
   REAR_SIDE,
@@ -373,7 +374,7 @@ export function ReviewEditor({
         className={plateOnly ? "mx-auto flex w-full max-w-2xl flex-col gap-4" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}
       >
         {!plateOnly && (
-          <Card className="overflow-hidden py-0">
+          <Card className="overflow-hidden py-0 lg:sticky lg:top-0">
             <BoxEditor
               readOnly={exam}
               imageUrl={image.url}
@@ -540,7 +541,7 @@ export function ReviewEditor({
                         aria-pressed={drawClass === id}
                         onClick={() => setDrawClass(id)}
                       >
-                        <span style={{ color: colorOf(id) }}>■</span> {name}
+                        <span style={{ color: colorOf(id) }}>■</span> {boxName(id)}
                       </Button>
                     ))}
                   </div>
@@ -570,7 +571,7 @@ export function ReviewEditor({
                     >
                       {HUB_CLASSES.map((name, id) => (
                         <option key={name} value={id}>
-                          {name}
+                          {boxName(id)}
                         </option>
                       ))}
                     </select>
@@ -594,8 +595,8 @@ export function ReviewEditor({
                     <p className="font-medium">No vehicle front on this image.</p>
                     <p>
                       {queue === "unusable"
-                        ? "It was rejected for that reason. Draw the truck_front box to restore it, or leave it rejected."
-                        : "Draw the truck_front box if you can see the front, otherwise press Reject. Images without a vehicle front are not used."}
+                        ? "It was rejected for that reason. Draw the front box to restore it, or leave it rejected."
+                        : "Draw the front box if you can see the front, otherwise press Reject. Images without a vehicle front are not used."}
                     </p>
                   </div>
                 )}

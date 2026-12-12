@@ -1,6 +1,6 @@
 import { ApiError, type Api, type CheckQuery } from "../api/client";
 import type { CheckItem, EventView, ImageView } from "../api/types.gen";
-import { type Distance, DISTANCE_TEXT, distanceBody, nearOf, type NewAnswer, newBody, saidAbout } from "./checkAnswer";
+import { distanceBody, missingSaid, type MissingAnswer, nearOf, type NewAnswer, newBody, notFrontBody, saidAbout } from "./checkAnswer";
 import { retryOnce429 } from "./retry";
 
 /** The picture is not there to answer about. The queue moves on, and the message is shown once. */
@@ -22,8 +22,14 @@ export interface Flow<P, A, S> {
   skipOn: readonly number[];
 }
 
-/** Checked fronts nobody said close or far about: set only that. */
-export const missingFlow: Flow<ImageView, Distance, ImageView> = {
+/** The picture as it was before the answer, and as the hub has it now: undo needs both. */
+export interface Saved {
+  before: ImageView;
+  after: ImageView;
+}
+
+/** Checked fronts nobody said close or far about: set only that, or say it is not a front. */
+export const missingFlow: Flow<ImageView, MissingAnswer, Saved> = {
   run: "missing",
   query: { source: "gate", near: "unanswered", hours: 720 },
   usable: (item) => item.image_id !== null,
@@ -35,9 +41,12 @@ export const missingFlow: Flow<ImageView, Distance, ImageView> = {
     });
   },
   url: (image) => image.url,
-  save: (api, _item, image, distance) => api.review(image.id, distanceBody(image, nearOf(distance))),
-  undo: async (api, _item, saved) => void (await api.review(saved.id, distanceBody(saved, null))),
-  said: (distance) => DISTANCE_TEXT[distance],
+  save: async (api, _item, image, answer) => {
+    const body = answer.kind === "near" ? distanceBody(image, nearOf(answer.distance)) : notFrontBody(image, answer.why);
+    return { before: image, after: await api.review(image.id, body) };
+  },
+  undo: async (api, _item, saved) => void (await api.review(saved.before.id, { ...distanceBody(saved.before, null), expected_reviewed_at: saved.after.reviewed_at })),
+  said: missingSaid,
   skipOn: [409, 422],
 };
 

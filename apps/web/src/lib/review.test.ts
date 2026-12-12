@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
 import { withDeviceBoxes } from "./captureReview";
-import { canAccept, preAnswer, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, rearOnFront, startingBoxes, toReviewBody } from "./review";
+import { canAccept, preAnswer, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, PLATE, rearOnFront, startingBoxes, toReviewBody, TRUCK_FRONT } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -59,6 +59,23 @@ describe("startingBoxes", () => {
   it("keeps the AI mark on auto-accepted labels so the auditor can tell", () => {
     const [box] = startingBoxes(image({ status: "auto_accepted", annotations: [annotation(0.9, "ai")] }));
     expect(box?.origin).toBe("ai");
+  });
+
+  it("starts from the backend's boxes when a new picture has no proposals", () => {
+    const boxes = startingBoxes(
+      image({
+        proposals: [],
+        backend_front: { cx: 0.5, cy: 0.5, w: 0.4, h: 0.6 },
+        backend_plate: { cx: 0.45, cy: 0.65, w: 0.06, h: 0.09 },
+      }),
+    );
+    expect(boxes.map((b) => b.classId).sort()).toEqual([PLATE, TRUCK_FRONT].sort());
+    expect(boxes.every((b) => b.origin === "ai")).toBe(true);
+  });
+
+  it("prefers the proposals over the backend's boxes", () => {
+    const boxes = startingBoxes(image({ backend_front: { cx: 0.5, cy: 0.5, w: 0.4, h: 0.6 } }));
+    expect(boxes).toHaveLength(1);
   });
 });
 

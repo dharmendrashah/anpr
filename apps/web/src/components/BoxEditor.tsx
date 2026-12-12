@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { HUB_CLASSES } from "../api/classes.gen";
 import type { EditableBox } from "../lib/editableBox";
-import { isDoubtful, REAR_SIDE } from "../lib/review";
+import { boxName, isDoubtful, REAR_SIDE } from "../lib/review";
 import {
   boxAt,
   cornerAt,
@@ -119,6 +119,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
       : null;
 
   return (
+    <div>
     <div className="relative select-none bg-black">
       <img src={imageUrl} alt="vehicle frame" className="block w-full" draggable={false} onLoad={onLoad} onError={onError} />
       <svg
@@ -172,7 +173,7 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
               background: isDoubtful(box, boxes) ? DOUBT_COLOR : colorOf(box.classId),
             }}
           >
-            {HUB_CLASSES[box.classId] ?? "box"} {Math.round(box.confidence * 100)}%
+            {boxName(box.classId)} {Math.round(box.confidence * 100)}%
           </span>
         ) : null,
       )}
@@ -188,10 +189,11 @@ export function BoxEditor({ imageUrl, boxes, selected, drawClass, onChange, onSe
           </span>
         ) : null,
       )}
-      <ul className="pointer-events-none absolute left-2 top-2 space-y-1 text-xs">
+    </div>
+      <ul className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
         {HUB_CLASSES.map((name, id) => (
-          <li key={name} className="rounded bg-black/60 px-2 py-0.5 text-white">
-            <span style={{ color: colorOf(id) }}>■</span> {name}
+          <li key={name}>
+            <span style={{ color: colorOf(id) }}>■</span> {boxName(id)}
           </li>
         ))}
       </ul>

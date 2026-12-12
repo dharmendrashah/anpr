@@ -1,4 +1,4 @@
-import { HUB_CLASSES } from "../api/classes.gen";
+import { boxName } from "../lib/review";
 import type { Annotation } from "../api/types.gen";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +24,7 @@ export function CapturePicture({ url, detections, alt }: { url: string | null; d
             height: `${d.box.h * 100}%`,
           }}
         >
-          <span className="absolute -top-5 left-0 rounded bg-black/70 px-1 text-[10px] leading-4 text-white">{HUB_CLASSES[d.class_id] ?? "?"}</span>
+          <span className="absolute -top-5 left-0 rounded bg-black/70 px-1 text-[10px] leading-4 text-white">{boxName(d.class_id)}</span>
         </div>
       ))}
     </div>

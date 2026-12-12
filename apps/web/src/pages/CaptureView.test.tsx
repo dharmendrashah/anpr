@@ -318,7 +318,7 @@ describe("checking a capture", () => {
     await open();
     await userEvent.keyboard("y");
     await userEvent.keyboard("2");
-    expect(screen.getByRole("button", { name: "truck_front" })).toHaveAttribute("class", expect.stringContaining("bg-primary"));
+    expect(screen.getByRole("button", { name: "front" })).toHaveAttribute("class", expect.stringContaining("bg-primary"));
     expect(screen.getByText(/Keys: Y front/)).toBeInTheDocument();
   });
 
