@@ -1,4 +1,4 @@
-import type { JobRecord, ModelRecord } from "../api/types.gen";
+import type { JobRecord, ModelRecord, ModelView } from "../api/types.gen";
 import { modelLabel } from "./modelTypes";
 
 const KIND_NAME: Record<string, string> = {
@@ -17,7 +17,7 @@ export function kindName(job: JobRecord): string {
   return KIND_NAME[job.kind] ?? job.kind;
 }
 
-const STATUS_NAME: Record<string, string> = { champion: "In use", candidate: "Candidate", retired: "Retired" };
+const STATUS_NAME: Record<string, string> = { champion: "Chosen", candidate: "Candidate", retired: "Replaced" };
 
 export function modelStatusName(status: string): string {
   return STATUS_NAME[status] ?? status;
@@ -62,11 +62,19 @@ export function jobOutcome(job: JobRecord): string {
   return said || job.message || "";
 }
 
-/** How good a model is, in the units of its kind: mAP for a finder, whole plates read for the reader. */
+/** How good a model is, in the units of its type: a finder score, or the share of plates or digits read exactly. */
 export function modelScore(model: ModelRecord): string {
   if (model.ocr) {
     const pct = (value: number) => `${Math.round(value * 100)}%`;
+    if (model.task === "plate_digits") return `${pct(model.ocr.exact)} of digits read exactly`;
     return `${pct(model.ocr.exact)} of plates exact (digits ${pct(model.ocr.digits_exact)}, letters ${pct(model.ocr.letters_exact)})`;
   }
-  return model.metrics ? `mAP50-95 ${model.metrics.map50_95.toFixed(3)}` : "—";
+  return model.metrics ? `Score ${model.metrics.map50_95.toFixed(3)}` : "No score yet";
+}
+
+/** What the newest run came to, in one phrase for the table of models. */
+export function runVerdict(candidate: ModelView | null): string {
+  if (candidate === null) return "No run waiting";
+  if (!candidate.metrics && !candidate.ocr) return "Not scored yet";
+  return candidate.promotion?.promoted ? "Better than the chosen model" : "Not better yet";
 }

@@ -140,7 +140,7 @@ export interface Api {
   promote(modelId: string): Promise<Promotion>;
   putBack(modelId: string): Promise<Promotion>;
   modelTypes(): Promise<ModelTypePage>;
-  compareModels(other: string, base: string): Promise<Verdict>;
+  compareModels(other: string, base?: string): Promise<Verdict>;
   edgeDevices(): Promise<DevicePage>;
   agentHealth(): Promise<HealthPage>;
   agentDevice(id: string): Promise<AgentDetail>;
@@ -252,7 +252,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     putBack: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/put-back`),
     modelTypes: () => call("GET", "/api/model-types"),
     compareModels: (other, base) =>
-      call("GET", `/api/models/compare?a=${encodeURIComponent(other)}&b=${encodeURIComponent(base)}`),
+      call("GET", `/api/models/compare?a=${encodeURIComponent(other)}${base === undefined ? "" : `&b=${encodeURIComponent(base)}`}`),
     edgeDevices: () => call("GET", "/api/edge/devices"),
     agentHealth: () => call("GET", "/api/agent/health"),
     agentDevice: (id) => call("GET", `/api/agent/devices/${encodeURIComponent(id)}`),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { JobBody, JobRecord, ModelView } from "../api/types.gen";
+import { Link } from "react-router";
+import type { JobBody, JobRecord, ModelTypeSummary } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -8,18 +9,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Clock, Play } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
-import { estimate, estimateTrainingSeconds, formatDuration } from "../lib/eta";
-import { modelLabel } from "../lib/modelTypes";
+import { Play } from "lucide-react";
+import { RunningJob } from "../components/RunningJob";
+import { isTrial, TRIAL_NOTE } from "../lib/modelTypes";
 import { oneOf, useQueryState } from "../lib/urlState";
 import { Term } from "../components/Term";
-import { jobOutcome, kindName, modelScore, modelStatusName } from "../lib/trainingWords";
+import { jobOutcome, kindName, modelScore, runVerdict } from "../lib/trainingWords";
 
-const TASKS = ["plate", "truck_front"] as const;
-const KINDS = ["train", "train_ocr", "tidy", "prelabel", "ingest"] as const;
-// the job form lives in the address, so a link opens the form already set up
-const TRAINING_DEFAULTS = { kind: "train", task: "plate" };
+const DATA_KINDS = ["tidy", "prelabel", "ingest"] as const;
+// the data job form lives in the address, so a link opens it already set up
+const TRAINING_DEFAULTS = { kind: "tidy" };
 type Kind = JobBody["kind"];
 
 function message(error: unknown): string {
@@ -36,20 +35,18 @@ export function buildJob(kind: Kind, form: { task: string; epochs: number; confi
   return { kind, params: { task: form.task, epochs: form.epochs } };
 }
 
+export const statusVariant = (status: string) =>
+  status === "succeeded" || status === "champion" ? "default" : status === "failed" ? "destructive" : "secondary";
+
 export function Training() {
   const api = useApi();
   const [jobs, setJobs] = useState<JobRecord[]>([]);
-  const [models, setModels] = useState<ModelView[]>([]);
-  const [waiting, setWaiting] = useState<number | null>(null);
-  const [autoMin, setAutoMin] = useState<number | null>(null);
+  const [types, setTypes] = useState<ModelTypeSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useQueryState(TRAINING_DEFAULTS);
-  const kind = oneOf(query.kind, KINDS, "train") as Kind;
-  const task = oneOf(query.task, TASKS, "plate");
-  const setKind = (next: Kind) => setQuery({ kind: next });
-  const [rest, setForm] = useState({ epochs: 50, confidence: 0.7, prefix: "gs://anpr-hub-lh-jss/images/" });
-  const form = { ...rest, task };
+  const kind = oneOf(query.kind, DATA_KINDS, "tidy");
+  const [rest, setForm] = useState({ confidence: 0.7, prefix: "gs://anpr-hub-lh-jss/images/" });
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -59,16 +56,9 @@ export function Training() {
 
   const load = useCallback(async () => {
     try {
-      const [j, m] = await Promise.all([api.jobs(), api.models()]);
+      const [j, t] = await Promise.all([api.jobs(), api.modelTypes()]);
       setJobs(j.items);
-      setModels(m.items);
-      api.trainingTally().then(
-        (t) => {
-          setWaiting(t.waiting);
-          setAutoMin(t.auto_train_min ?? null);
-        },
-        () => setWaiting(null),
-      );
+      setTypes(t.items);
     } catch (e) {
       setError(message(e));
     }
@@ -85,7 +75,7 @@ export function Training() {
     setError(null);
     setNotice(null);
     try {
-      const created = await api.createJob(buildJob(kind, form));
+      const created = await api.createJob(buildJob(kind, { ...rest, task: "plate", epochs: 50 }));
       setNotice(`Job ${created.job.id} started on ${created.worker}.`);
     } catch (e) {
       setError(message(e));
@@ -93,27 +83,13 @@ export function Training() {
     await load();
   };
 
-  const promote = async (id: string) => {
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await api.promote(id);
-      setNotice(result.promoted ? `${id} is now the champion.` : `Not promoted: ${result.reasons.join("; ")}`);
-    } catch (e) {
-      setError(message(e));
-    }
-    await load();
-  };
-
   const field = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  const statusVariant = (status: string) =>
-    status === "succeeded" || status === "champion" ? "default" : status === "failed" ? "destructive" : "secondary";
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight">Training</h2>
-        <p className="text-sm text-muted-foreground">Train a better model on a cloud GPU. A model goes into use only when it scores better on the <Term term="golden">golden set</Term>.</p>
+        <p className="text-sm text-muted-foreground">The four models, in the order a vehicle goes through them. Open one to train it and to see how it compares. A model is chosen only when it scores better on the <Term term="golden">golden set</Term>.</p>
       </div>
 
       {error && (
@@ -133,61 +109,76 @@ export function Training() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Start a job</CardTitle>
-          <CardDescription>Training jobs for different models can run together; other jobs run alone. Workers are spot VMs that delete themselves.</CardDescription>
+          <CardTitle className="text-base">Models</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Model</TableHead>
+                <TableHead>Chosen</TableHead>
+                <TableHead>Newest run</TableHead>
+                <TableHead>On the gates</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {types.map((type) => (
+                <TableRow key={type.task}>
+                  <TableCell>
+                    <Link to={`/training/${type.task}`} className="font-medium underline-offset-4 hover:underline">{type.label}</Link>
+                    <p className="text-xs text-muted-foreground">{isTrial(type.task) ? TRIAL_NOTE : type.does}</p>
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {type.chosen ? (
+                      <>
+                        <span className="font-medium">v{type.chosen.version}</span>
+                        <p className="text-xs text-muted-foreground">{modelScore(type.chosen)}</p>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">None yet</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {type.newest_candidate ? <span className="font-medium">v{type.newest_candidate.version}: </span> : null}
+                    {runVerdict(type.newest_candidate)}
+                  </TableCell>
+                  <TableCell className="text-sm">{gatesCell(type)}</TableCell>
+                  <TableCell className="text-right">
+                    {type.trained_here ? (
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={`/training/${type.task}`}>Train</Link>
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">Trained outside the hub for now</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Data jobs</CardTitle>
+          <CardDescription>Work on the pictures, not on a model. These run alone. Workers are spot VMs that delete themselves.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={start} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
             <div className="space-y-2">
-              <Label htmlFor="kind">Kind</Label>
-              <select id="kind" className={field} value={kind} onChange={(e) => {
-                  const next = e.target.value as Kind;
-                  setKind(next);
-                  setForm({ ...rest, epochs: next === "train_ocr" ? 120 : 50 }); // each kind has its own usual length
-                }}>
-                <option value="train">Train a finder (truck front or plate)</option>
-                <optgroup label="Advanced">
-                  <option value="train_ocr">Train the plate reader (OCR)</option>
-                  <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
-                  <option value="prelabel">Pre-mark pictures with the AI</option>
-                  <option value="ingest">Get new pictures</option>
-                </optgroup>
+              <Label htmlFor="kind">Job</Label>
+              <select id="kind" className={field} value={kind} onChange={(e) => setQuery({ kind: e.target.value })}>
+                <option value="tidy">Tidy labels (reject images without a vehicle front)</option>
+                <option value="prelabel">Pre-mark pictures with the AI</option>
+                <option value="ingest">Get new pictures</option>
               </select>
             </div>
-            {kind === "train_ocr" && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="ocr-epochs"><Term term="epoch">Epochs</Term></Label>
-                  <Input id="ocr-epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
-                </div>
-                <p className="text-sm text-muted-foreground sm:col-span-2">
-                  Teaches the reader to read the plate number from the plates you typed. Plates of the golden set
-                  are kept for the test and never used to train. The more plates are typed, the better it reads.
-                </p>
-              </>
-            )}
-            {kind === "train" && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="task">Model</Label>
-                  <select id="task" className={field} value={form.task} onChange={(e) => setQuery({ task: e.target.value })}>
-                    {TASKS.map((t) => (
-                      <option key={t} value={t}>
-                        {modelLabel(t)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="epochs"><Term term="epoch">Epochs</Term></Label>
-                  <Input id="epochs" type="number" min={1} value={form.epochs} onChange={(e) => setForm({ ...rest, epochs: Number(e.target.value) })} />
-                </div>
-              </>
-            )}
             {kind === "prelabel" && (
               <div className="space-y-2">
                 <Label htmlFor="confidence">Auto-accept above confidence</Label>
-                <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={form.confidence} onChange={(e) => setForm({ ...rest, confidence: Number(e.target.value) })} />
+                <Input id="confidence" type="number" min={0.05} max={1} step={0.05} value={rest.confidence} onChange={(e) => setForm({ ...rest, confidence: Number(e.target.value) })} />
               </div>
             )}
             {kind === "tidy" && (
@@ -199,32 +190,12 @@ export function Training() {
             {kind === "ingest" && (
               <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="prefix">Folder</Label>
-                <Input id="prefix" value={form.prefix} onChange={(e) => setForm({ ...rest, prefix: e.target.value })} />
+                <Input id="prefix" value={rest.prefix} onChange={(e) => setForm({ ...rest, prefix: e.target.value })} />
               </div>
             )}
             <Button type="submit">
               <Play /> Start
             </Button>
-            {(kind === "train" || kind === "train_ocr") && waiting !== null && waiting > 0 && (
-              <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="pool-warning">
-                Up to {waiting} checked picture{waiting === 1 ? " is" : "s are"} waiting. Starting a run takes them out of the pool for new golden and exam top-ups.
-              </p>
-            )}
-            {(kind === "train" || kind === "train_ocr") && (
-              <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-4" data-testid="auto-train">
-                {autoMin === null
-                  ? "Training does not start by itself."
-                  : `Training starts by itself for the plate and the front finder when ${autoMin} checked pictures are waiting, at most once a day. Candidates are never put into use by it.`}
-              </p>
-            )}
-            {(kind === "train" || kind === "train_ocr") && (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4">
-                <Clock className="size-4" />
-                Estimated time: about{" "}
-                {formatDuration(estimateTrainingSeconds(jobs, form.task, form.epochs, kind))}{" "}
-                (starting the GPU machine, training, then measuring on the golden set).
-              </p>
-            )}
           </form>
         </CardContent>
       </Card>
@@ -275,94 +246,18 @@ export function Training() {
           </Table>
         </CardContent>
       </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Models</CardTitle>
-          <CardDescription>A <Term term="candidate">candidate</Term> becomes the <Term term="champion">model in use</Term> only when it beats it on the <Term term="golden">golden set</Term>.</CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Id</TableHead>
-                <TableHead className="hidden sm:table-cell">Task</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="hidden sm:table-cell">Score on the golden set</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {models.map((model) => (
-                <TableRow key={model.id}>
-                  <TableCell className="font-mono text-xs">{model.id}</TableCell>
-                  <TableCell className="hidden sm:table-cell">{modelLabel(model.task)}</TableCell>
-                  <TableCell>
-                    <Badge variant={statusVariant(model.status)}>{modelStatusName(model.status)}</Badge>
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">{modelScore(model)}</TableCell>
-                  <TableCell className="text-right">
-                    {model.status === "candidate" && (
-                      <div className="flex flex-col items-end gap-1">
-                        <Button type="button" size="sm" variant="outline" onClick={() => void promote(model.id)}>
-                          Promote
-                        </Button>
-                        {model.promotion && (
-                          <span className="max-w-xs text-left text-xs text-muted-foreground">
-                            {model.promotion.promoted ? "Ready to promote" : `Not yet: ${model.promotion.reasons.join("; ")}`}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
     </div>
   );
 }
 
-const clock = (date: Date): string =>
-  date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-function RunningJob({ job, now }: { job: JobRecord; now: Date }) {
-  const e = estimate(job, now);
-  const title = `${job.kind === "train" ? `Training the ${String(job.params["task"] ?? "").replace("_", " ")} model` : job.kind} (${job.id})`;
+function gatesCell(type: ModelTypeSummary) {
+  if (!type.in_bundle) return <span className="text-muted-foreground">Not in a release. No gate runs it yet.</span>;
+  if (type.on_gates === null) return <span className="text-muted-foreground">Nothing released</span>;
+  const held = type.on_gates;
   return (
-    <Card className="border-primary/30">
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-        <CardDescription>
-          {job.status === "queued" && "Waiting for a worker machine to start."}
-          {job.attempts > 1 && ` Attempt ${job.attempts} of 3: the earlier machine was reclaimed by Google (spot machines can be).`}
-          {e?.stage === "preparing" &&
-            `Preparing: starting the machine and the data. Running for ${formatDuration(e.elapsedSeconds)}; the first epoch usually starts after about 4 min.`}
-          {e && e.stage !== "preparing" && `Epoch ${e.done} of ${e.total}, about ${formatDuration(e.secondsPerStep ?? 0)} per epoch.`}
-        </CardDescription>
-      </CardHeader>
-      {e && e.stage !== "preparing" && e.remainingSeconds !== null && e.finishAt !== null && (
-        <CardContent className="space-y-3">
-          <Progress value={e.percent} aria-label="Training progress" />
-          <div className="grid gap-2 text-sm sm:grid-cols-3">
-            <p>
-              <span className="text-muted-foreground">Done</span> {e.percent}%
-            </p>
-            <p>
-              <span className="text-muted-foreground">Running for</span> {formatDuration(e.elapsedSeconds)}
-            </p>
-            <p>
-              <span className="text-muted-foreground">About</span> {formatDuration(e.remainingSeconds)}{" "}
-              <span className="text-muted-foreground">left, finishing around</span> {clock(e.finishAt)}
-            </p>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            The last 2 minutes are spent measuring the new model on the golden set and saving it.
-          </p>
-        </CardContent>
-      )}
-    </Card>
+    <>
+      <span className="font-medium">{held.model_version === null ? "a removed model" : `v${held.model_version}`}</span> in release {held.release}
+      {type.chosen_not_released && <p className="text-xs text-amber-600">A newer model is chosen but not released.</p>}
+    </>
   );
 }

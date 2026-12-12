@@ -83,6 +83,8 @@ def test_the_digit_reader_is_not_trained_here_and_the_trial_is_not_in_a_release(
     assert types["plate_ocr"]["trained_here"] is True
     assert types["plate_ocr"]["in_bundle"] is False
     assert types["plate"]["train_job"] == "train"
+    assert types["plate"]["auto_train"] is True
+    assert types["plate_ocr"]["auto_train"] is False
     assert types["plate_ocr"]["train_job"] == "train_ocr"
 
 
@@ -167,7 +169,7 @@ def test_compare_needs_two_known_models_of_one_type(world: World) -> None:
     plate = _save(world, "plate", "a", score=0.5)
     front = _save(world, "truck_front", "a", score=0.5)
     call = world.call
-    assert call("GET", "/api/models/compare", query={"a": plate}).status == 422
+    assert call("GET", "/api/models/compare", query={}).status == 422
     assert call("GET", "/api/models/compare", query={"a": plate, "b": "no-such"}).status == 404
     assert call("GET", "/api/models/compare", query={"a": "bad id!", "b": plate}).status == 422
     assert call("GET", "/api/models/compare", query={"a": plate, "b": front}).status == 422
@@ -232,3 +234,10 @@ def test_putting_back_needs_a_replaced_model_and_no_run_going(world: World) -> N
 
 def test_put_back_needs_the_token(world: World) -> None:
     assert world.call("POST", "/api/models/x/put-back", token=None).status == 401
+
+
+def test_compare_without_a_chosen_model_judges_the_first_one(world: World) -> None:
+    reader = _save(world, "plate_ocr", "a", ModelStatus.CANDIDATE)
+    response = world.call("GET", "/api/models/compare", query={"a": reader})
+    assert response.status == 200
+    assert response.body["headline"] == "No golden-set score. Cannot be compared."  # type: ignore[index]

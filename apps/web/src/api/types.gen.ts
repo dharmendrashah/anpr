@@ -1619,6 +1619,7 @@ export interface ModelTypePage {
  */
 export interface ModelTypeSummary {
   auto_promote: boolean;
+  auto_train: boolean;
   chosen: ModelView | null;
   chosen_not_released: boolean;
   does: string;

@@ -8,6 +8,7 @@ import { Check } from "./pages/Check";
 import { Fleet } from "./pages/Fleet";
 import { GateDetail } from "./pages/GateDetail";
 import { NewGate } from "./pages/NewGate";
+import { ModelPage } from "./pages/ModelPage";
 import { Overview } from "./pages/Overview";
 import { Releases } from "./pages/Releases";
 import { Software } from "./pages/Software";
@@ -61,6 +62,7 @@ export const ROUTES: AppRoute[] = [
   { path: "/cameras/:gateId/:cameraId", title: "Camera", element: <CameraPage /> },
   { path: "/review", title: "Check", element: <ToCheck side="pictures" /> },
   { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
+  { path: "/training/:task", title: "Model", element: <ModelPage /> },
   { path: "/releases/:version?", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
 ];
 

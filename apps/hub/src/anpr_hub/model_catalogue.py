@@ -56,6 +56,7 @@ class ModelTypeSummary(BaseModel):
     trained_here: bool
     train_job: str | None
     in_bundle: bool
+    auto_train: bool
     auto_promote: bool
     score_label: str
     chosen: ModelView | None  # the best model the hub has; not necessarily on a gate
@@ -128,6 +129,7 @@ def _summary(spec: ModelType, views: list[ModelView], gates: Release | None) -> 
         trained_here=spec.train_job is not None,
         train_job=spec.train_job,
         in_bundle=spec.in_bundle,
+        auto_train=spec.auto_train,
         auto_promote=spec.auto_promote,
         score_label=spec.score_label,
         chosen=chosen_view,
@@ -178,9 +180,10 @@ class ModelCatalogue:
         return Response(200, page.model_dump(mode="json"))
 
     def _compare(self, request: Request) -> Response:
-        """`a` is judged against `b`, the model it would replace. Both ids are required."""
+        """`a` is judged against `b`, the one it would replace. Leave `b` out if none is chosen."""
         other = self._model(request.query.get("a"), "a")
-        base = self._model(request.query.get("b"), "b")
+        base_id = request.query.get("b")
+        base = None if base_id is None else self._model(base_id, "b")
         try:
             verdict: Verdict = compare(other, base)
         except ValueError as error:

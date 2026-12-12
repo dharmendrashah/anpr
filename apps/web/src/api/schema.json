@@ -4507,6 +4507,9 @@
         "auto_promote": {
           "type": "boolean"
         },
+        "auto_train": {
+          "type": "boolean"
+        },
         "chosen": {
           "anyOf": [
             {
@@ -4584,6 +4587,7 @@
       },
       "required": [
         "auto_promote",
+        "auto_train",
         "chosen",
         "chosen_not_released",
         "does",

@@ -717,6 +717,13 @@ class Hub:
     def _create_job(self, request: Request) -> Response:
         body = JobBody.model_validate(request.body)
         params = _PARAMS_FOR_KIND[body.kind].model_validate(body.params).model_dump(mode="json")
+        if body.kind is JobKind.TRAIN:
+            task = params["task"]
+            trained = (
+                isinstance(task, str) and known_task(task) and model_type(task).train_job == "train"
+            )
+            if not trained:
+                raise HttpError(422, f"the hub does not train {task!r} with a finder run")
         return self._start_job(body.kind, params)
 
     def _start_job(self, kind: JobKind, params: dict[str, JsonValue], note: str = "") -> Response:

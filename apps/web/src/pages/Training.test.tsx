@@ -1,9 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
-import type { ModelView } from "../api/types.gen";
-import { ApiContext } from "../ApiContext";
+import type { ModelTypeSummary, ModelView } from "../api/types.gen";
 import { renderAt } from "../test-utils";
 import { buildJob } from "./Training";
 
@@ -26,13 +25,24 @@ const candidate: ModelView = {
   released_in: [],
 };
 
+const summary = (task: string, label: string, over: Partial<ModelTypeSummary> = {}): ModelTypeSummary => ({
+  task, label, does: `${label} does its job`, kind: "finder", trained_here: true, train_job: "train", in_bundle: true, auto_train: true,
+  auto_promote: false, score_label: "Score", chosen: null, newest_candidate: null, ready_candidate: null, on_gates: null,
+  chosen_not_released: false, ...over,
+});
+
+const types = (over: Record<string, Partial<ModelTypeSummary>> = {}): ModelTypeSummary[] => [
+  summary("truck_front", "Vehicle front finder", over["truck_front"]),
+  summary("plate", "Plate finder", over["plate"]),
+  summary("plate_digits", "Digit reader", { kind: "reader", trained_here: false, train_job: null, auto_train: false, ...over["plate_digits"] }),
+  summary("plate_ocr", "Digit and letter reader", { kind: "reader", train_job: "train_ocr", in_bundle: false, auto_train: false, ...over["plate_ocr"] }),
+];
+
 function fakeApi(): Api {
   return {
     jobs: vi.fn(async () => ({ items: [] })),
-    models: vi.fn(async () => ({ items: [candidate] })),
+    modelTypes: vi.fn(async () => ({ items: types() })),
     createJob: vi.fn(async () => ({ job: { id: "j1" }, worker: "g2-standard-4 in asia-south1-b" })),
-    trainingTally: vi.fn(async () => ({ added_today: 4, waiting: 9, front_negatives: 40, front_negatives_needed: 75, exam_images: 25 })),
-    promote: vi.fn(async () => ({ promoted: false, reasons: ["no golden metrics"] })),
   } as unknown as Api;
 }
 
@@ -43,6 +53,7 @@ describe("buildJob", () => {
 
   it("builds the request for each kind", () => {
     expect(buildJob("train", form)).toEqual({ kind: "train", params: { task: "plate", epochs: 30 } });
+    expect(buildJob("train_ocr", form)).toEqual({ kind: "train_ocr", params: { epochs: 30 } });
     expect(buildJob("tidy", form)).toEqual({ kind: "tidy", params: {} });
     expect(buildJob("ingest", form)).toEqual({ kind: "ingest", params: { prefix: "gs://b/images/" } });
     expect(buildJob("prelabel", form)).toEqual({
@@ -52,12 +63,68 @@ describe("buildJob", () => {
   });
 });
 
+const finished = (result: Record<string, unknown>) => ({
+  id: "run3", kind: "train" as const, status: "succeeded" as const, params: { task: "plate", epochs: 50 },
+  created_at: "2026-12-05T20:51:00Z", started_at: null, finished_at: null, message: "", attempts: 1,
+  launched_at: null, progress: null, result,
+});
+
 describe("Training", () => {
-  it("starts a job and says where it runs", async () => {
+  it("lists the four models in the order a vehicle goes through them, each linking to its page", async () => {
+    show(fakeApi());
+    const rows = await screen.findAllByRole("link", { name: /finder|reader/ });
+    expect(rows.map((link) => link.textContent)).toEqual(["Vehicle front finder", "Plate finder", "Digit reader", "Digit and letter reader"]);
+    expect(rows[1]).toHaveAttribute("href", "/training/plate");
+  });
+
+  it("shows for each model what is chosen, the newest run, and what the gates run", async () => {
+    const api = fakeApi();
+    const chosen = { ...candidate, id: "plate-c", status: "champion" as const, version: 2, metrics: { golden_version: "g", images: 200, map50: 0.9, map50_95: 0.575, per_class_map50_95: {} } };
+    const newest = { ...candidate, version: 3, promotion: { promoted: false, reasons: ["gain too small"] }, metrics: { golden_version: "g", images: 200, map50: 0.9, map50_95: 0.537, per_class_map50_95: {} } };
+    api.modelTypes = vi.fn(async () => ({
+      items: types({ plate: { chosen, newest_candidate: newest, on_gates: { release: "1.2.0", model_id: "plate-a", model_version: 1 }, chosen_not_released: true } }),
+    }));
+    show(api);
+    const row = (await screen.findByRole("link", { name: "Plate finder" })).closest("tr");
+    expect(row).not.toBeNull();
+    const cells = within(row as HTMLElement);
+    expect(cells.getByText("Score 0.575")).toBeInTheDocument();
+    expect(cells.getByText(/v3:/)).toBeInTheDocument();
+    expect(cells.getByText("Not better yet")).toBeInTheDocument();
+    expect(cells.getByText(/in release 1.2.0/)).toBeInTheDocument();
+    expect(cells.getByText("A newer model is chosen but not released.")).toBeInTheDocument();
+  });
+
+  it("says a model that passed is better than the chosen one, and a model with nothing waiting says so", async () => {
+    const api = fakeApi();
+    const ready = { ...candidate, metrics: { golden_version: "g", images: 200, map50: 0.9, map50_95: 0.6, per_class_map50_95: {} }, promotion: { promoted: true, reasons: [] } };
+    api.modelTypes = vi.fn(async () => ({ items: types({ plate: { newest_candidate: ready } }) }));
+    show(api);
+    expect(await screen.findByText("Better than the chosen model")).toBeInTheDocument();
+    expect(screen.getAllByText("No run waiting").length).toBeGreaterThan(0);
+  });
+
+  it("says the digit reader is trained outside the hub and the trial reader is in no release", async () => {
+    show(fakeApi());
+    expect(await screen.findByText("Trained outside the hub for now")).toBeInTheDocument();
+    expect(screen.getByText("Trial. No gate runs it yet.")).toBeInTheDocument();
+    expect(screen.getByText("Not in a release. No gate runs it yet.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Train" })).toHaveLength(3);
+  });
+
+  it("has no Kind select and no train options: training is started on the model page", async () => {
+    show(fakeApi());
+    await screen.findByText("Data jobs");
+    expect(screen.queryByLabelText("Kind")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Epochs")).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Job")).getAllByRole("option")).toHaveLength(3);
+  });
+
+  it("starts a data job and says where it runs", async () => {
     const api = fakeApi();
     show(api);
     await userEvent.click(await screen.findByRole("button", { name: "Start" }));
-    expect(api.createJob).toHaveBeenCalledWith({ kind: "train", params: { task: "plate", epochs: 50 } });
+    expect(api.createJob).toHaveBeenCalledWith({ kind: "tidy", params: {} });
     expect(await screen.findByRole("status")).toHaveTextContent("Job j1 started on g2-standard-4 in asia-south1-b.");
   });
 
@@ -69,11 +136,20 @@ describe("Training", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("job x is still running");
   });
 
-  it("explains a refused promotion", async () => {
-    const api = fakeApi();
-    show(api);
-    await userEvent.click(await screen.findByRole("button", { name: "Promote" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Not promoted: no golden metrics"));
+  it("opens the data job form already set up from the address and ignores one it does not know", async () => {
+    show(fakeApi(), "/training?kind=ingest");
+    expect(await screen.findByLabelText("Job")).toHaveValue("ingest");
+  });
+
+  it("falls back to the tidy job for an unknown kind in the address", async () => {
+    show(fakeApi(), "/training?kind=bogus");
+    expect(await screen.findByLabelText("Job")).toHaveValue("tidy");
+  });
+
+  it("keeps the data job in the address", async () => {
+    show(fakeApi());
+    await userEvent.selectOptions(await screen.findByLabelText("Job"), "prelabel");
+    expect(screen.getByTestId("where")).toHaveTextContent("kind=prelabel");
   });
 
   it("shows a running training job with its progress, pace and expected finish", async () => {
@@ -94,7 +170,7 @@ describe("Training", () => {
     expect(await screen.findByText(/Epoch 27 of 40, about 20 s per epoch/)).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Training progress" })).toBeInTheDocument();
     expect(screen.getByText("68%")).toBeInTheDocument();
-    expect(screen.getByText(/Training the plate model/)).toBeInTheDocument();
+    expect(screen.getByText(/Train the plate finder \(run1\)/)).toBeInTheDocument();
     vi.useRealTimers();
   });
 
@@ -114,117 +190,16 @@ describe("Training", () => {
     expect(await screen.findByText(/Attempt 2 of 3: the earlier machine was reclaimed/)).toBeInTheDocument();
   });
 
-  it("tells the person how long a training run is expected to take", async () => {
-    show(fakeApi());
-    expect(await screen.findByText(/Estimated time: about 23 min/)).toBeInTheDocument(); // 4 min + 50 x 20 s + 2 min
-  });
-
-  it("starts a plate reader training job and estimates its time", async () => {
+  it("says in plain words what a finished run did", async () => {
     const api = fakeApi();
-    show(api);
-    await userEvent.selectOptions(await screen.findByLabelText("Kind"), "train_ocr");
-    expect(screen.getByText(/Estimated time: about 12 min/)).toBeInTheDocument(); // 4 min + 120 x 3 s + 2 min
-    await userEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(api.createJob).toHaveBeenCalledWith({ kind: "train_ocr", params: { epochs: 120 } });
-  });
-
-  it("shows how well a plate reader reads, not a detector score", async () => {
-    const api = fakeApi();
-    vi.mocked(api.models).mockResolvedValue({
-      items: [
-        {
-          ...candidate, id: "plate_ocr-abc", task: "plate_ocr", status: "candidate",
-          ocr: { golden_version: "g", images: 80, exact: 0.74, digits_exact: 0.91, letters_exact: 0.8, char_accuracy: 0.9, by_blur: {}, sure_reads: 0, sure_exact: 0 },
-        },
-      ],
-    });
-    show(api);
-    expect(await screen.findByText("74% of plates exact (digits 91%, letters 80%)")).toBeInTheDocument();
-  });
-
-  it("says in plain words what a finished run did and what each model's status means", async () => {
-    const api = fakeApi();
-    vi.mocked(api.jobs).mockResolvedValue({
-      items: [
-        {
-          id: "run3", kind: "train", status: "succeeded", params: { task: "plate", epochs: 50 },
-          created_at: "2026-12-05T20:51:00Z", started_at: null, finished_at: null, message: "", attempts: 1,
-          launched_at: null, progress: null,
-          result: { model_id: "plate-new", map50_95: 0.5371, gate: { promote: false, reasons: ["gain too small"] } },
-        },
-      ],
-    });
-    vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, status: "champion" }] });
+    vi.mocked(api.jobs).mockResolvedValue({ items: [finished({ model_id: "plate-new", map50_95: 0.5371, gate: { promote: false, reasons: ["gain too small"] } })] });
     show(api);
     expect(await screen.findByText(/New model plate-new, scored 0.537. Not better than the model in use: gain too small./)).toBeInTheDocument();
     expect(screen.getByText("Train the plate finder")).toBeInTheDocument();
-    expect(screen.getByText("In use")).toBeInTheDocument();
-    expect(screen.getAllByText("golden set", { selector: "abbr" })[0]).toHaveAttribute("title", expect.stringContaining("never learn from"));
   });
 
-  it("keeps the less common jobs under Advanced", async () => {
+  it("explains the golden set on hover", async () => {
     show(fakeApi());
-    const kind = await screen.findByLabelText("Kind");
-    const advanced = within(kind).getByRole("group", { name: "Advanced" });
-    expect(within(advanced).getAllByRole("option")).toHaveLength(4);
-  });
-
-  it("says when training starts by itself, or that it does not", async () => {
-    const api = fakeApi();
-    api.trainingTally = vi.fn(async () => ({ added_today: 0, waiting: 0, corrected: 0, checked_read: 0, front_negatives: 0, front_negatives_needed: 75, exam_images: 0, auto_train_min: 100 }));
-    show(api);
-    expect(await screen.findByTestId("auto-train")).toHaveTextContent("when 100 checked pictures are waiting, at most once a day");
-  });
-
-  it("says training does not start by itself when the rule is off", async () => {
-    show(fakeApi());
-    expect(await screen.findByTestId("auto-train")).toHaveTextContent("does not start by itself");
-  });
-
-  it("warns beside Start that a run takes the waiting checks out of the pool", async () => {
-    show(fakeApi());
-    expect(await screen.findByTestId("pool-warning")).toHaveTextContent(
-      "Up to 9 checked pictures are waiting. Starting a run takes them out of the pool for new golden and exam top-ups.",
-    );
-  });
-
-  it("shows before the click why a candidate cannot be promoted yet", async () => {
-    const api = fakeApi();
-    vi.mocked(api.models).mockResolvedValue({
-      items: [{ ...candidate, promotion: { promoted: false, reasons: ["mAP50-95 gain +0.0004 is below the required +0.0050"] } }],
-    });
-    show(api);
-    expect(await screen.findByText(/Not yet: mAP50-95 gain \+0.0004 is below the required \+0.0050/)).toBeInTheDocument();
-  });
-
-  it("says a candidate that passes the gate can be promoted", async () => {
-    const api = fakeApi();
-    vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, promotion: { promoted: true, reasons: [] } }] });
-    show(api);
-    expect(await screen.findByText("Ready to promote")).toBeInTheDocument();
-  });
-
-  it("only candidates can be promoted", async () => {
-    const api = fakeApi();
-    vi.mocked(api.models).mockResolvedValue({ items: [{ ...candidate, status: "champion" }] });
-    show(api);
-    await screen.findByText("plate-abc");
-    expect(screen.queryByRole("button", { name: "Promote" })).not.toBeInTheDocument();
-  });
-
-  it("opens the job form already set up from the address", async () => {
-    show(fakeApi(), "/training?kind=train_ocr");
-    expect(await screen.findByLabelText("Kind")).toHaveValue("train_ocr");
-  });
-
-  it("keeps the chosen job kind and task in the address and ignores ones it does not know", async () => {
-    show(fakeApi(), "/training?kind=bogus&task=bogus");
-    const kind = await screen.findByLabelText("Kind");
-    expect(kind).toHaveValue("train");
-    expect(screen.getByLabelText("Model")).toHaveValue("plate");
-    await userEvent.selectOptions(screen.getByLabelText("Model"), "truck_front");
-    expect(screen.getByTestId("where")).toHaveTextContent("task=truck_front");
-    await userEvent.selectOptions(kind, "tidy");
-    expect(screen.getByTestId("where")).toHaveTextContent("kind=tidy");
+    expect((await screen.findAllByText("golden set", { selector: "abbr" }))[0]).toHaveAttribute("title", expect.stringContaining("never learn from"));
   });
 });

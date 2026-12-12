@@ -33,6 +33,7 @@ describe("jobOutcome", () => {
 describe("names", () => {
   it("names a training run by its task and a model by its status", () => {
     expect(kindName(job("train", {}, "", { task: "truck_front" }))).toBe("Train the vehicle front finder");
-    expect(modelStatusName("champion")).toBe("In use");
+    expect(modelStatusName("champion")).toBe("Chosen");
+    expect(modelStatusName("retired")).toBe("Replaced");
   });
 });
