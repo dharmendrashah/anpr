@@ -227,3 +227,15 @@ def test_a_gate_row_is_confirmed_through_its_picture_record() -> None:
     image = picture("i", ReviewStatus.NEW, backend_digits="70765")
     assert gate_row(capture(), [], image, False).backend_confirmed
     assert not gate_row(capture(), [], None, False).backend_confirmed
+
+
+def test_needs_a_look_leaves_out_pictures_the_backend_confirmed() -> None:
+    records = [
+        picture("plain", ReviewStatus.NEW),
+        picture("sure", ReviewStatus.NEW, backend_digits="70765"),
+    ]
+    query = ImageQuery()
+    assert [r.id for r in pictures(records, "needs-look", query, None, None)] == ["plain"]
+    assert {r.id for r in pictures(records, "all", query, None, None)} == {"plain", "sure"}
+    assert {r.id for r in pictures(records, "needs-look", query, "new", None)} == {"plain", "sure"}
+    assert picture_counts(records, query, None)["needs-look"] == 1

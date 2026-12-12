@@ -267,7 +267,7 @@ function stateOf(item: CheckItem) {
     return (
       <div>
         <div className="text-sm">Confirmed by the backend</div>
-        <div className="text-xs text-muted-foreground">Used for training as it is. Check it to add the distance.</div>
+        <div className="text-xs text-muted-foreground">Used for training as it is.</div>
       </div>
     );
   }

@@ -75,7 +75,10 @@ def pictures(
     queue: str | None,
     window: tuple[datetime | None, datetime | None] | None,
 ) -> list[ImageRecord]:
-    """The standalone pictures a view holds. A `queue` wins over the view."""
+    """The standalone pictures a view holds. A `queue` wins over the view.
+
+    "Needs a look" leaves out a picture the backend confirmed: nobody has to check it to train it.
+    """
     own = [r for r in records if is_standalone(r) and _in_window(r, window)]
     if queue is not None:
         return select(own, query.model_copy(update={"status": queue}))
@@ -86,6 +89,8 @@ def pictures(
     for name in queues:
         for record in select(own, query.model_copy(update={"status": name})):
             chosen[record.id] = record
+    if view == "needs-look":  # the backend confirmed these and they train as they are
+        return [r for r in chosen.values() if not backend_confirmed(r)]
     return list(chosen.values())
 
 

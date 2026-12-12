@@ -362,3 +362,6 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Owner labelled many close or far pictures (near yes 259, no 197 in image records). Train job `57465719d832` (task `truck_front`, 50 epochs, spot GPU on `g2-standard-4`, asia-south1-b) started 17:26 UTC. A job cannot promote the model by itself; `truck_front` auto_promote is off.
 - Exam count now (sim2): near fronts 127 of 160 the chosen model keeps (61 more not yet run through it), false fronts 14 of 25, rejected 22 of 30. The exam is not frozen yet. This run is judged by the golden "not worse" check only and cannot pass the front gate until the exam is frozen and passed.
 - Not verified: how a two-class finder trains from the one-class chosen weights.
+
+## 12 Dec, night: backend-confirmed pictures
+- The "needs a look" view and its count leave out standalone pictures the backend confirmed and nobody checked (owner's yes). They show under "All" and in the Older pictures queues. Gate captures are unchanged on purpose: the new-captures runner (`/check/run?run=new`) needs them to collect close-or-far answers for the front exam.
