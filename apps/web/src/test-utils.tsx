@@ -50,7 +50,7 @@ export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView 
 
 export const checkItem = (over: Partial<CheckItem> = {}): CheckItem => ({
   kind: "gate", id: "evt-1", at: "2026-12-09T09:59:30Z", device: "gate-01", state: "needs_look", reasons: ["held"], plate: "56880", blind: false,
-  golden: false, exam: false, image_id: null, image_url: "https://signed.example/x.jpg", queue: null, event: capture(), ...over,
+  golden: false, exam: false, image_id: null, image_url: "https://signed.example/x.jpg", queue: null, backend_confirmed: false, event: capture(), ...over,
 });
 
 export const detail = (id = "evt-1", over: Partial<EventDetail> = {}): EventDetail => ({

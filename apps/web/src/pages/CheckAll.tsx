@@ -263,6 +263,14 @@ function stateOf(item: CheckItem) {
   }
   if (item.state === "checked") return <Badge variant="secondary">Checked</Badge>;
   if (item.state === "corrected") return <Badge variant="secondary">Corrected</Badge>;
+  if (item.backend_confirmed && item.reasons.length === 0) {
+    return (
+      <div>
+        <div className="text-sm">Confirmed by the backend</div>
+        <div className="text-xs text-muted-foreground">Used for training as it is. Check it to add the distance.</div>
+      </div>
+    );
+  }
   if (item.reasons.length === 0) return <span className="text-sm text-muted-foreground">Needs a look</span>;
   return (
     <div className="flex flex-wrap gap-1">
@@ -306,7 +314,7 @@ function Row({ item, searchFor, onOpen }: { item: CheckItem; searchFor: (item: C
             >
               {item.plate ?? "No plate"}
             </Link>
-            {item.plate !== null && item.state === "needs_look" && <div className="text-xs text-muted-foreground">read by the gate, not checked</div>}
+            {item.plate !== null && item.state === "needs_look" && !item.backend_confirmed && <div className="text-xs text-muted-foreground">read by the gate, not checked</div>}
           </>
         )}
       </TableCell>

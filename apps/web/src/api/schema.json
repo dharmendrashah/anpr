@@ -1457,6 +1457,10 @@
             }
           ]
         },
+        "backend_confirmed": {
+          "default": false,
+          "type": "boolean"
+        },
         "blind": {
           "type": "boolean"
         },
@@ -1550,6 +1554,7 @@
       },
       "required": [
         "at",
+        "backend_confirmed",
         "blind",
         "device",
         "event",

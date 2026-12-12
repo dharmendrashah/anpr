@@ -206,3 +206,24 @@ def test_a_picture_with_no_typed_plate_shows_what_the_gate_read() -> None:
     assert typed.plate == "1871"
     assert unreadable.plate is None
     assert picture_row(picture("x", ReviewStatus.NEW)).plate is None
+
+
+def test_a_row_says_when_the_backend_confirmed_it_and_nobody_checked() -> None:
+    assert picture_row(picture("n", ReviewStatus.NEW, backend_digits="70765")).backend_confirmed
+    assert picture_row(picture("p", backend_digits="70765")).backend_confirmed
+    assert not picture_row(picture("n", ReviewStatus.NEW)).backend_confirmed
+    assert not picture_row(
+        picture("r", ReviewStatus.REVIEWED, backend_digits="70765", plate_text="1")
+    ).backend_confirmed
+    assert not picture_row(
+        picture("g", ReviewStatus.NEW, backend_digits="70765", golden=True)
+    ).backend_confirmed
+    assert not picture_row(
+        picture("e", ReviewStatus.NEW, backend_digits="70765", exam=True)
+    ).backend_confirmed
+
+
+def test_a_gate_row_is_confirmed_through_its_picture_record() -> None:
+    image = picture("i", ReviewStatus.NEW, backend_digits="70765")
+    assert gate_row(capture(), [], image, False).backend_confirmed
+    assert not gate_row(capture(), [], None, False).backend_confirmed

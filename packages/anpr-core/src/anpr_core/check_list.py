@@ -13,6 +13,7 @@ from typing import Literal
 from anpr_core.edge import CaptureOutcome, EdgeEvent, parse_time
 from anpr_core.exam import taken_at
 from anpr_core.image_query import ImageQuery, select
+from anpr_core.rear_proposals import is_rear_proposal
 from anpr_core.records import ImageRecord, ReviewStatus, suggest_plate
 from pydantic import BaseModel
 
@@ -59,6 +60,7 @@ class CheckRow(BaseModel):
     image_id: str | None
     image_url: str | None = None
     queue: str | None = None  # a picture only: the image queue it sits in
+    backend_confirmed: bool = False  # nobody checked it, the backend confirmed the plate: it trains
 
 
 def is_standalone(record: ImageRecord) -> bool:
@@ -133,6 +135,19 @@ def picture_queue(record: ImageRecord) -> str:
     return "needs_plate" if picture_state(record) == "needs_look" else "reviewed"
 
 
+def backend_confirmed(record: ImageRecord | None) -> bool:
+    """True when no person checked the picture and the backend confirmed its digits.
+
+    Such a picture trains the finders as it is (golden and exam pictures never do).
+    """
+    return (
+        record is not None
+        and record.backend_digits is not None
+        and record.status in (ReviewStatus.PROPOSED, ReviewStatus.NEW)
+        and not (record.golden or record.exam or is_rear_proposal(record))
+    )
+
+
 def picture_plate(record: ImageRecord) -> str | None:
     """The typed plate, else the gate's read, as a gate capture row does. Unreadable has none."""
     if record.plate_text is not None or record.plate_unreadable:
@@ -156,6 +171,7 @@ def picture_row(record: ImageRecord) -> CheckRow:
         exam=record.exam,
         image_id=record.id,
         queue=picture_queue(record),
+        backend_confirmed=backend_confirmed(record),
     )
 
 
@@ -183,6 +199,7 @@ def gate_row(
         golden=bool(image and image.golden),
         exam=bool(image and image.exam),
         image_id=image.id if image else None,
+        backend_confirmed=backend_confirmed(image),
     )
 
 

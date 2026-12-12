@@ -42,6 +42,15 @@ describe("the joined list", () => {
     expect(within(table).getAllByText("read by the gate, not checked")).toHaveLength(1);
   });
 
+  it("says a picture the backend confirmed is used for training as it is", async () => {
+    renderAt("/check", listing([picture({ plate: "70765", queue: "new", backend_confirmed: true })]));
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByText("Confirmed by the backend")).toBeInTheDocument();
+    expect(within(table).getByText(/Used for training as it is/)).toBeInTheDocument();
+    expect(within(table).queryByText("Needs a look")).toBeNull();
+    expect(within(table).queryByText("read by the gate, not checked")).toBeNull();
+  });
+
   it("asks for what needs a look, newest first, with no time limit of its own", async () => {
     const api = listing();
     renderAt("/check", api);

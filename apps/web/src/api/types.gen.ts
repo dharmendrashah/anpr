@@ -813,6 +813,7 @@ export interface CheckCounts {
  */
 export interface CheckItem {
   at: string | null;
+  backend_confirmed: boolean;
   blind: boolean;
   device: string;
   event: EventView | null;
