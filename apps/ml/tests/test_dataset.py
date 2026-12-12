@@ -4,6 +4,7 @@ import pytest
 import yaml
 from anpr_core.boxes import Box
 from anpr_core.fakes import MemoryObjectStore
+from anpr_core.front_rules import REAR_SIDE
 from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.tasks import PLATE, TRUCK_FRONT
@@ -326,6 +327,23 @@ def test_a_confirmed_picture_trains_the_front_finder_with_the_front_the_gate_fou
     assert "seen" in manifest.image_ids["train"]
     label = (tmp_path / "ds" / "labels" / "train" / "seen.txt").read_text()
     assert label == "0 0.500000 0.500000 0.600000 0.700000\n"
+
+
+def test_a_rear_waiting_for_confirmation_never_trains_as_a_front(tmp_path: Path) -> None:
+    # Regression: its backend digits and stored front would make a rear train as a front.
+    records, store = _world()
+    rear = _verified(_rec("rear", status=ReviewStatus.PROPOSED, annotations=[]))
+    rear = rear.model_copy(
+        update={
+            "background": True,
+            "backend_front": Box(cx=0.5, cy=0.5, w=0.6, h=0.7),
+            "proposals": [Annotation(class_id=REAR_SIDE, box=Box(cx=0.5, cy=0.5, w=0.6, h=0.7))],
+        }
+    )
+    records.append(rear)
+    store.write_bytes(rear.uri, b"bytes-rear")
+    manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT)
+    assert "rear" not in manifest.image_ids["train"] + manifest.image_ids["val"]
 
 
 def test_a_confirmed_picture_without_a_stored_front_does_not_train_the_front_finder(

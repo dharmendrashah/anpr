@@ -117,7 +117,9 @@ export function checklist(
  */
 export function withDeviceBoxes(image: ImageView, event: Pick<EventView, "detections">): ImageView {
   const trusted = image.status === "reviewed" || image.status === "auto_accepted";
-  return trusted ? image : { ...image, proposals: [...event.detections] };
+  // A rear or side proposed from the device's own front box already is the device's box, relabelled.
+  const proposedRear = image.proposals.some((box) => box.class_id === REAR_SIDE);
+  return trusted || proposedRear ? image : { ...image, proposals: [...event.detections] };
 }
 
 /** The save for an image that has a capture: what the person said, and the boxes that go with it. */

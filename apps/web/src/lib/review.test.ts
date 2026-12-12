@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImageView } from "../api/types.gen";
-import { canAccept, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, rearOnFront, startingBoxes, toReviewBody } from "./review";
+import { withDeviceBoxes } from "./captureReview";
+import { canAccept, preAnswer, isRearOnly, isValidPlate, plateIsDecided, tidyPlate, hasOneTruckFront, isDoubtful, rearOnFront, startingBoxes, toReviewBody } from "./review";
 
 const annotation = (confidence: number | null, origin: "ai" | "human") => ({
   class_id: 0,
@@ -219,5 +220,22 @@ describe("plate numbers", () => {
       annotations: [],
       plate_unreadable: true,
     });
+  });
+});
+
+describe("a rear or side proposed from the gate's front box", () => {
+  const rear = { class_id: 2, box: { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3 }, confidence: null, origin: "ai" as const };
+  const front = { class_id: 1, box: { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3 }, confidence: 0.9, origin: "ai" as const };
+  const proposed = image({ status: "proposed", background: true, not_front_kind: "rear", proposals: [rear] });
+  it("opens with the rear box, not the gate's front box", () => {
+    const shown = withDeviceBoxes(proposed, { detections: [front] });
+    expect(startingBoxes(shown).map((box) => box.classId)).toEqual([2]);
+  });
+  it("opens as not a front with the kind a person gave", () => {
+    expect(preAnswer(proposed, false)).toEqual({ front: false, near: null, kind: "rear" });
+  });
+  it("leaves the normal capture picture starting from the gate's box", () => {
+    const plain = image({ status: "proposed", proposals: [] });
+    expect(withDeviceBoxes(plain, { detections: [front] }).proposals).toEqual([front]);
   });
 });

@@ -13,6 +13,7 @@ from anpr_core.front_rules import PLATE as PLATE_CLASS
 from anpr_core.front_rules import TRUCK_FRONT as FRONT_CLASS
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
+from anpr_core.rear_proposals import is_rear_proposal
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.splits import NOT_CHECKED, Split, place_records
 from anpr_core.tasks import PLATE as PLATE_TASK
@@ -64,6 +65,7 @@ def backend_trusted(records: Sequence[ImageRecord], task: Task) -> tuple[list[Im
     trusted: list[ImageRecord] = []
     for record in records:
         waiting = record.status in (ReviewStatus.PROPOSED, ReviewStatus.NEW)
+        waiting = waiting and not is_rear_proposal(record)  # a rear is never a front
         ai_accepted = record.status is ReviewStatus.AUTO_ACCEPTED
         box = None
         if record.backend_digits is not None:

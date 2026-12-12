@@ -67,6 +67,8 @@ Each pass stores `frames_seen`, the number of frames in which the vehicle was se
 - Replace 1.8.0 as the version to roll out. Trial on `gate-wb1-right` (160 not-fronts, so the effect shows fastest); the others stay on 1.7.0 or pin `min_front_area: 0.03` and `min_frames: 1`.
 
 **Step 3. The model learns the rear and the side (the remaining 33 to 40).**
+
+*Built 12 Dec (owner said yes): `tools/propose_rear_boxes.py` (dry run, `--apply`), `anpr_core/rear_proposals.py`, guards in tidy, prelabel, the dataset export and auto-train, and the review screen keeps the proposal. Dry run on the hub: 159 pictures would get a box; 101 have no kind and 10 are golden, exam or already boxed. Not yet applied: the web change must be live first. While a picture waits for a person it does not train as an empty-label example.*
 - Tool in `tools/` (dry run, `--apply`, safe to rerun): for each of the 250 pictures, copy the gate's own front box from its capture, relabel it rear or side from the person's mark, save as a proposal. The 101 with no kind need a person to say rear, side or other. First 30 boxes go to a person to measure how often the gate's box is right.
 - Before it runs: stop `tidy` undoing proposals; make the review screen show the tool's box (not the gate's); make sure a proposed picture with backend digits cannot train as a front; set the kind and "not a front" when only a rear/side proposal exists. Each needs a test and a lessons entry if a bug appears.
 - A person confirms the boxes on `/review?queue=proposed`.

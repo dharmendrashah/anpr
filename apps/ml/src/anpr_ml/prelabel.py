@@ -14,6 +14,7 @@ from anpr_core.front_rules import (
 )
 from anpr_core.labels import Annotation
 from anpr_core.ports import DetectionError, Detector, ObjectStore, RecordRepository
+from anpr_core.rear_proposals import is_rear_proposal
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.triage import can_auto_accept, is_audit_sample
 
@@ -62,7 +63,12 @@ def prelabel(
     flagged for a double check.
     """
     wanted = [ReviewStatus.NEW] + ([ReviewStatus.PROPOSED] if redo_proposed else [])
-    todo = [record for status in wanted for record in repo.list(status)]
+    todo = [
+        record
+        for status in wanted
+        for record in repo.list(status)
+        if not is_rear_proposal(record)  # waiting for a person to confirm a rear or side box
+    ]
     if limit is not None:
         todo = todo[: max(0, limit)]
 
@@ -128,6 +134,7 @@ def tidy(
         (status, record)
         for status in (ReviewStatus.PROPOSED, ReviewStatus.AUTO_ACCEPTED)
         for record in repo.list(status)
+        if not is_rear_proposal(record)
     ]
     for status, record in to_check:
         checked += 1

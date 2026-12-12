@@ -2,6 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from anpr_core.auto_train import AutoTrainRule, is_due, waiting_since
+from anpr_core.boxes import Box
+from anpr_core.front_rules import REAR_SIDE
+from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
 
 NOW = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
@@ -61,6 +64,16 @@ def test_a_capture_the_backend_confirmed_after_the_last_run_counts() -> None:
     ]
     assert waiting_since(records, "2026-12-12T09:00:00Z") == 1
     assert waiting_since(records[:3], "") == 2
+
+
+def test_a_rear_proposal_with_backend_digits_is_not_a_new_capture() -> None:
+    rear = confirmed("rear", "2026-12-12T10:00:00Z", ReviewStatus.PROPOSED).model_copy(
+        update={
+            "background": True,
+            "proposals": [Annotation(class_id=REAR_SIDE, box=Box(cx=0.5, cy=0.5, w=0.2, h=0.2))],
+        }
+    )
+    assert waiting_since([rear], "") == 0
 
 
 def test_not_due_below_the_threshold() -> None:

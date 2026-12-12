@@ -1,6 +1,7 @@
 import pytest
 from anpr_core.boxes import Box
 from anpr_core.fakes import MemoryObjectStore, MemoryRecordRepository
+from anpr_core.front_rules import REAR_SIDE
 from anpr_core.labels import Annotation
 from anpr_core.ports import DetectionError
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -234,6 +235,33 @@ def test_tidy_never_touches_what_a_person_decided() -> None:
     assert (report.checked, report.changed) == (0, 0)
     assert repo.get("r") == reviewed
     assert repo.get("u") == unusable
+
+
+def _rear_proposal(name: str) -> ImageRecord:
+    record = _stored(name, ReviewStatus.PROPOSED, [])
+    record.background = True
+    record.proposals = [
+        Annotation(class_id=REAR_SIDE, box=Box(cx=0.5, cy=0.5, w=0.4, h=0.3), origin="ai")
+    ]
+    return record
+
+
+def test_tidy_leaves_a_rear_proposal_for_a_person_instead_of_rejecting_it() -> None:
+    # Regression: it has no truck front, so tidy marked it unusable and dropped the box.
+    rear = _rear_proposal("rear")
+    repo, _ = _repo_with(rear)
+    report = tidy(repo, auto_accept_min_confidence=0.7, audit_fraction=0.0)
+    assert (report.checked, report.changed) == (0, 0)
+    assert repo.get("rear") == rear
+
+
+def test_prelabel_does_not_redo_a_rear_proposal() -> None:
+    rear = _rear_proposal("rear")
+    repo, store = _repo_with(rear)
+    detector = StubDetector({"gs://b/rear.jpg": [_truck()]})
+    prelabel(repo, store, detector, redo_proposed=True)
+    assert detector.seen == []
+    assert repo.get("rear") == rear
 
 
 def test_tidy_without_an_auto_accept_threshold_only_cleans() -> None:

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from anpr_core.edge import parse_time
 from anpr_core.model_types import MODEL_TYPES
+from anpr_core.rear_proposals import is_rear_proposal
 from anpr_core.records import ImageRecord, ReviewStatus
 
 AUTO_TRAIN_TASKS = tuple(t.task for t in MODEL_TYPES if t.auto_train)  # the finders
@@ -35,7 +36,7 @@ def _confirmed_after(record: ImageRecord, last_run: str) -> bool:
         ReviewStatus.NEW,
     ):
         return False
-    if record.captured_at is None:
+    if record.captured_at is None or is_rear_proposal(record):
         return False
     return not last_run or parse_time(record.captured_at) > parse_time(last_run)
 
