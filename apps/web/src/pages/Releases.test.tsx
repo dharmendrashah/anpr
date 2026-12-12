@@ -1,9 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
-import type { DeviceView, ModelRecord, ReleaseView } from "../api/types.gen";
-import { ApiContext } from "../ApiContext";
+import type { DeviceView, ModelRecord, ModelTypeSummary, ModelView, ReleaseView } from "../api/types.gen";
 import { renderAt } from "../test-utils";
 
 const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelRecord => ({
@@ -21,7 +20,7 @@ const release = (over: Partial<ReleaseView> = {}): ReleaseView => ({
 });
 
 function show(extra: Partial<Api> = {}, items: ReleaseView[] = [release()], models: ModelRecord[] = champions, url = "/releases") {
-  const api = { releases: vi.fn(async () => ({ items })), models: vi.fn(async () => ({ items: models })), edgeStats: vi.fn(async () => ({ hours: 720, events: 0, by_decision: {}, devices: [], releases: [] })), edgeDevices: vi.fn(async () => ({ items: [] })), ...extra } as unknown as Api;
+  const api = { releases: vi.fn(async () => ({ items })), models: vi.fn(async () => ({ items: models })), edgeStats: vi.fn(async () => ({ hours: 720, events: 0, by_decision: {}, devices: [], releases: [] })), edgeDevices: vi.fn(async () => ({ items: [] })), modelTypes: vi.fn(async () => ({ items: [] })), ...extra } as unknown as Api;
   renderAt(url, api);
   return api;
 }
@@ -88,7 +87,7 @@ describe("Releases page", () => {
     show({}, [release(), pilot]);
     const row = (await screen.findByRole("link", { name: "1.1.0" })).closest("tr") as HTMLElement;
     expect(within(row).getByRole("button", { name: "To all gates" })).toBeDisabled();
-    expect(within(row).getByText(/vehicle front finder must be promoted first/)).toBeInTheDocument();
+    expect(within(row).getByText(/vehicle front finder in it is not chosen. Choose one on the Models page first./)).toBeInTheDocument();
   });
 
   it("makes the all-gates draft with the same models, the next version and no pin", async () => {
@@ -123,23 +122,11 @@ describe("Releases page", () => {
     expect(screen.getByText("0 of 2 (0%)")).toBeInTheDocument();
   });
 
-  it("highlights the release named in the address", async () => {
-    show({}, [release(), release({ version: "0.9.0", is_current: false, status: "withdrawn" })], champions, "/releases/0.9.0");
-    const selected = (await screen.findByRole("link", { name: "0.9.0" })).closest("tr") as HTMLElement;
-    expect(selected).toHaveAttribute("aria-current", "true");
-    expect((await screen.findByRole("link", { name: "1.0.0" })).closest("tr")).not.toHaveAttribute("aria-current");
-  });
-
-  it("says so when the release in the address does not exist", async () => {
-    show({}, [release()], champions, "/releases/9.9.9");
-    expect(await screen.findByText("There is no release 9.9.9.")).toBeInTheDocument();
-  });
-
   it("suggests the next version and lists the champions it will bundle with their scores", async () => {
     show();
     expect(await screen.findByLabelText("Version")).toHaveValue("1.1.0");
-    expect(screen.getByText("80% exact on 150 golden plates")).toBeInTheDocument();
-    expect(screen.getAllByText("mAP50-95 0.500")).toHaveLength(2);
+    expect(screen.getByText("80% of digits read exactly")).toBeInTheDocument();
+    expect(screen.getAllByText("Score 0.500")).toHaveLength(2);
   });
 
   it("creates a draft from the champions and the typed notes", async () => {
@@ -165,7 +152,7 @@ describe("Releases page", () => {
 
   it("cannot make a release while a task has no champion, and says what to do", async () => {
     show({}, [], champions.slice(0, 2));
-    expect(await screen.findByText(/no model in use yet: promote one on the Training page/)).toBeInTheDocument();
+    expect(await screen.findByText(/no chosen model yet: choose one on the Models page/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create draft" })).toBeDisabled();
   });
 
@@ -175,9 +162,9 @@ describe("Releases page", () => {
   });
 
   it("shows the hub's reason when it refuses", async () => {
-    show({ createRelease: vi.fn(async () => Promise.reject(new Error("plate-1 is retired: only a champion can be released"))) });
+    show({ createRelease: vi.fn(async () => Promise.reject(new Error("plate-1 was replaced: only a chosen model can be released"))) });
     await userEvent.click(await screen.findByRole("button", { name: "Create draft" }));
-    expect(await screen.findByText(/only a champion can be released/)).toBeInTheDocument();
+    expect(await screen.findByText(/only a chosen model can be released/)).toBeInTheDocument();
   });
 
   it("releases a draft only after a second tap", async () => {
@@ -201,11 +188,70 @@ describe("Releases page", () => {
   it("warns when a model in a release has since been replaced", async () => {
     show({}, [release({ models: { ...release().models, plate: { model_id: "plate-1", sha256: "a", size_bytes: 1, status: "retired" } } })]);
     const row = (await screen.findByRole("link", { name: "1.0.0" })).closest("tr") as HTMLElement;
-    expect(within(row).getByText("now retired")).toBeInTheDocument();
+    expect(within(row).getByText("now replaced")).toBeInTheDocument();
   });
 
   it("shows an error from the hub instead of an empty page", async () => {
     show({ releases: vi.fn(async () => Promise.reject(new Error("HTTP 500"))) });
     expect(await screen.findByText("HTTP 500")).toBeInTheDocument();
+  });
+
+  describe("the proposal and the four models", () => {
+    const view = (id: string, version: number): ModelView => ({ id, version, released_in: [] }) as unknown as ModelView;
+    const type = (task: string, label: string, over: Partial<ModelTypeSummary> = {}): ModelTypeSummary =>
+      ({ task, label, in_bundle: true, chosen: null, on_gates: null, chosen_not_released: false, ...over }) as unknown as ModelTypeSummary;
+    const gate = (id: string, version: number) => ({ release: "1.0.0", model_id: id, model_version: version });
+    const types = (plateChosen = "plate-2"): ModelTypeSummary[] => [
+      type("truck_front", "Vehicle front finder", { chosen: view("truck_front-1", 1), on_gates: gate("truck_front-1", 1) }),
+      type("plate", "Plate finder", { chosen: view(plateChosen, 2), on_gates: gate("plate-1", 1), chosen_not_released: plateChosen !== "plate-1" }),
+      type("plate_digits", "Digit reader", { chosen: view("plate_digits-1", 1), on_gates: gate("plate_digits-1", 1) }),
+      type("plate_ocr", "Digit and letter reader", { in_bundle: false, chosen: null }),
+    ];
+    const fleetDraft = (plate: string) => release({ version: "1.1.0", status: "draft", is_current: false, released_at: null, models: { ...release().models, plate: { model_id: plate, sha256: "a", size_bytes: 1, status: "champion" } } });
+
+    it("lists the four models with what is chosen and what the gates run, the fourth in no release", async () => {
+      show({ modelTypes: vi.fn(async () => ({ items: types() })) });
+      const row = (await screen.findByRole("link", { name: "Plate finder" })).closest("tr") as HTMLElement;
+      expect(within(row).getByText("v2")).toBeInTheDocument();
+      expect(within(row).getByText("A newer model is chosen but not released.")).toBeInTheDocument();
+      const last = screen.getByRole("link", { name: "Digit and letter reader" }).closest("tr") as HTMLElement;
+      expect(within(last).getByText("Not in a release. No gate runs it yet.")).toBeInTheDocument();
+    });
+
+    it("proposes the next release in one click and creates the draft with the chosen models", async () => {
+      const createRelease = vi.fn(async () => release({ status: "draft" }));
+      show({ modelTypes: vi.fn(async () => ({ items: types() })), createRelease });
+      expect(await screen.findByText(/Release 1.1.0 would put these on every gate: Plate finder v2 \(was v1\)/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Create draft 1.1.0" }));
+      expect(createRelease).toHaveBeenCalledWith({
+        version: "1.1.0", notes: "Plate finder v2 (was v1)",
+        models: { truck_front: "truck_front-1", plate: "plate-2", plate_digits: "plate_digits-1" },
+      });
+    });
+
+    it("says nothing is to be released when the gates run the chosen models", async () => {
+      show({ modelTypes: vi.fn(async () => ({ items: types("plate-1") })) });
+      expect(await screen.findByText("The gates run the chosen models. Nothing to release.")).toBeInTheDocument();
+    });
+
+    it("points to a fresh draft and flags a stale one with Rebuild draft, which sets it aside and makes a new one", async () => {
+      const withdrawRelease = vi.fn(async () => release({ status: "withdrawn" }));
+      const createRelease = vi.fn(async () => release({ status: "draft" }));
+      show({ modelTypes: vi.fn(async () => ({ items: types() })), withdrawRelease, createRelease }, [release(), fleetDraft("plate-1")]);
+      expect(await screen.findByText(/Draft 1.1.0 is out of date/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Rebuild draft" }));
+      await waitFor(() => expect(createRelease).toHaveBeenCalled());
+      expect(withdrawRelease).toHaveBeenCalledWith("1.1.0");
+      expect(createRelease).toHaveBeenCalledWith({
+        version: "1.2.0", notes: "first",
+        models: { truck_front: "truck_front-1", plate: "plate-2", plate_digits: "plate_digits-1" },
+      });
+    });
+
+    it("links a draft that holds the chosen models", async () => {
+      show({ modelTypes: vi.fn(async () => ({ items: types() })) }, [release(), fleetDraft("plate-2")]);
+      expect(await screen.findByText(/Draft 1.1.0 holds the chosen models/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute("href", "/releases/1.1.0");
+    });
   });
 });

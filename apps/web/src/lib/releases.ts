@@ -1,4 +1,4 @@
-import type { ModelRecord, ReleaseView } from "../api/types.gen";
+import type { ModelRecord, ModelTypeSummary, ReleaseView } from "../api/types.gen";
 import { modelLabel } from "./modelTypes";
 
 /** The tasks every release needs a model for, in the order a vehicle goes through them. */
@@ -51,13 +51,6 @@ export function candidatesOf(models: ModelRecord[], task: BundleTask): ModelReco
   return models.filter((m) => m.task === task && m.status === "candidate");
 }
 
-/** One line about how good a model is, from whatever was measured on the golden set. */
-export function modelScore(model: ModelRecord): string {
-  if (model.metrics) return `mAP50-95 ${model.metrics.map50_95.toFixed(3)}`;
-  if (model.ocr) return `${Math.round(model.ocr.exact * 100)}% exact on ${model.ocr.images} golden plates`;
-  return "not measured";
-}
-
 export type ReleaseWord = "Draft" | "On one gate" | "On all gates" | "Replaced" | "Withdrawn";
 
 /** The release's state in words. A pilot is "On one gate" only while it is the newest released pilot for its gate. */
@@ -74,7 +67,7 @@ export function releaseWord(release: ReleaseView, all: ReleaseView[]): ReleaseWo
 export function allGatesProblem(release: ReleaseView): string | null {
   const behind = BUNDLE_TASKS.filter((task) => release.models[task]?.status !== "champion");
   if (behind.length === 0) return null;
-  return `The ${behind.map((task) => modelLabel(task).toLowerCase()).join(" and ")} must be promoted first (Training page).`;
+  return `The ${behind.map((task) => modelLabel(task).toLowerCase()).join(" and ")} in it ${behind.length === 1 ? "is" : "are"} not chosen. Choose ${behind.length === 1 ? "one" : "them"} on the Models page first.`;
 }
 
 /** A front finder that has not been promoted but passed the exam may be piloted on one gate. */
@@ -90,6 +83,38 @@ export function nextStep(releases: ReleaseView[], models: ModelRecord[]): string
   const first = pilots[0];
   if (first) return `Pilot ${first.version} is on ${first.pinned_to.join(", ")}. Watch it below, then press To all gates, or withdraw it.`;
   if (pilotFrontFinders(models).some((m) => m.status === "candidate")) return "A front finder passed the exam. Tick Pilot on one gate to try it on one gate.";
-  if (BUNDLE_TASKS.some((task) => candidatesOf(models, task).length > 0)) return "Candidates are waiting. Promote one on the Training page, then make a release for every gate.";
-  return "Nothing is waiting. Make a release when a model in use changes.";
+  if (BUNDLE_TASKS.some((task) => candidatesOf(models, task).length > 0)) return "A new model is waiting. Choose it on the Models page, then make a release for every gate.";
+  return "Nothing is waiting. Make a release when a chosen model changes.";
+}
+
+export type Proposal =
+  | { kind: "nothing"; text: string }
+  | { kind: "create"; version: string; notes: string; models: Record<string, string>; changes: string[] }
+  | { kind: "draft"; release: ReleaseView; stale: boolean };
+
+/** A draft for every gate is out of date when a model in it is no longer the chosen one. */
+export function draftIsStale(draft: ReleaseView, types: ModelTypeSummary[]): boolean {
+  return types.some((type) => type.in_bundle && (type.chosen === null || draft.models[type.task]?.model_id !== type.chosen.id));
+}
+
+/** What to do next for the whole fleet: finish a draft, make one from the chosen models, or leave things as they are. */
+export function proposeRelease(types: ModelTypeSummary[], releases: ReleaseView[]): Proposal {
+  const bundle = types.filter((type) => type.in_bundle);
+  const draft = releases.find((r) => r.status === "draft" && r.pinned_to.length === 0);
+  if (draft) {
+    return { kind: "draft", release: draft, stale: draftIsStale(draft, types) };
+  }
+  const missing = bundle.find((type) => type.chosen === null);
+  if (missing) return { kind: "nothing", text: `The ${missing.label.toLowerCase()} has no chosen model yet, so no release can be made.` };
+  const models: Record<string, string> = {};
+  const changes: string[] = [];
+  for (const type of bundle) {
+    if (type.chosen === null || type.on_gates?.model_id === type.chosen.id) continue;
+    models[type.task] = type.chosen.id;
+    const was = type.on_gates?.model_version;
+    changes.push(`${type.label} v${type.chosen.version}${was === null || was === undefined ? "" : ` (was v${was})`}`);
+  }
+  if (changes.length === 0) return { kind: "nothing", text: "The gates run the chosen models. Nothing to release." };
+  for (const type of bundle) if (type.chosen !== null) models[type.task] = type.chosen.id;
+  return { kind: "create", version: suggestVersion(releases), notes: changes.join("; "), models, changes };
 }

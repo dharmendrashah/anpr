@@ -10,6 +10,7 @@ import { GateDetail } from "./pages/GateDetail";
 import { NewGate } from "./pages/NewGate";
 import { ModelPage } from "./pages/ModelPage";
 import { Overview } from "./pages/Overview";
+import { ReleasePage } from "./pages/ReleasePage";
 import { Releases } from "./pages/Releases";
 import { Software } from "./pages/Software";
 import { Training } from "./pages/Training";
@@ -63,7 +64,8 @@ export const ROUTES: AppRoute[] = [
   { path: "/review", title: "Check", element: <ToCheck side="pictures" /> },
   { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
   { path: "/training/:task", title: "Model", element: <ModelPage /> },
-  { path: "/releases/:version?", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
+  { path: "/releases/:version", title: "Releases", element: <ReleasePage /> },
+  { path: "/releases", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
 ];
 
 export function titleFor(pathname: string): string {

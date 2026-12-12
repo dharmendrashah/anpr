@@ -209,10 +209,16 @@ class ReleaseService:
                     409, f"{model_id} has not passed the front exam, so it cannot pilot"
                 )
             return record
+        if record.status is ModelStatus.RETIRED:
+            raise HttpError(
+                409,
+                f"{model_id} was replaced: only a chosen model can be released. "
+                "Put it back in use on its model page, or use the chosen one.",
+            )
         raise HttpError(
             409,
-            f"{model_id} is {record.status.value}: only a champion can be released "
-            "(promote it first, which checks it on the golden set)",
+            f"{model_id} is a candidate: only a chosen model can be released. "
+            "Promote it on its model page first.",
         )
 
     def _describe(self, record: ModelRecord) -> ReleasedModel:

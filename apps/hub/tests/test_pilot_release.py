@@ -122,7 +122,7 @@ def test_a_passing_candidate_still_cannot_go_to_every_gate(world: World) -> None
     candidate = _model(world, "truck_front", "new", ModelStatus.CANDIDATE, _result(passed=True))
     refused = _release(world, "1.0.0", _bundle(world, candidate))
     assert refused.status == 409
-    assert "only a champion" in refused.body["error"]
+    assert "only a chosen model" in refused.body["error"]
 
 
 def test_a_pilot_may_not_carry_a_candidate_for_another_model(world: World) -> None:

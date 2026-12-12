@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Play } from "lucide-react";
+import { GatesCell } from "../components/GatesCell";
 import { RunningJob } from "../components/RunningJob";
 import { isTrial, TRIAL_NOTE } from "../lib/modelTypes";
 import { oneOf, useQueryState } from "../lib/urlState";
@@ -143,7 +144,7 @@ export function Training() {
                     {type.newest_candidate ? <span className="font-medium">v{type.newest_candidate.version}: </span> : null}
                     {runVerdict(type.newest_candidate)}
                   </TableCell>
-                  <TableCell className="text-sm">{gatesCell(type)}</TableCell>
+                  <TableCell className="text-sm"><GatesCell type={type} /></TableCell>
                   <TableCell className="text-right">
                     {type.trained_here ? (
                       <Button asChild size="sm" variant="outline">
@@ -247,17 +248,5 @@ export function Training() {
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function gatesCell(type: ModelTypeSummary) {
-  if (!type.in_bundle) return <span className="text-muted-foreground">Not in a release. No gate runs it yet.</span>;
-  if (type.on_gates === null) return <span className="text-muted-foreground">Nothing released</span>;
-  const held = type.on_gates;
-  return (
-    <>
-      <span className="font-medium">{held.model_version === null ? "a removed model" : `v${held.model_version}`}</span> in release {held.release}
-      {type.chosen_not_released && <p className="text-xs text-amber-600">A newer model is chosen but not released.</p>}
-    </>
   );
 }

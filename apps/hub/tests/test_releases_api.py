@@ -95,8 +95,10 @@ def test_only_a_champion_can_be_released(world: World, status: ModelStatus) -> N
     models["plate_digits"] = _model(world, "plate_digits", "weak", status)
     refused = _draft(world, models=models)
     assert refused.status == 409
-    assert "only a champion can be released" in refused.body["error"]
-    assert "promote" in refused.body["error"]
+    assert "only a chosen model can be released" in refused.body["error"]
+    advice = "Put it back in use" if status is ModelStatus.RETIRED else "Promote it"
+    assert advice in refused.body["error"]
+    assert ("was replaced" in refused.body["error"]) is (status is ModelStatus.RETIRED)
 
 
 def test_a_model_whose_file_has_gone_cannot_be_released(world: World) -> None:
@@ -154,7 +156,7 @@ def test_a_draft_goes_stale_when_a_newer_champion_replaces_one_of_its_models(wor
     world.models.save(old.model_copy(update={"status": ModelStatus.RETIRED}))
     refused = api(world, "POST", "/api/releases/1.0.0/release")
     assert refused.status == 409
-    assert "champion" in refused.body["error"]
+    assert "was replaced" in refused.body["error"]
     stored = world.releases.get("1.0.0")
     assert stored is not None
     assert stored.status is ReleaseStatus.DRAFT
