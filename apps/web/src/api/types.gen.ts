@@ -1856,6 +1856,7 @@ export interface TrainJobParams {
   negative_repeat?: number;
   seed?: number;
   task: string;
+  train_on_auto_accepted?: boolean;
   val_fraction?: number;
 }
 /**

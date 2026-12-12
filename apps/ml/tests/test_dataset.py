@@ -283,3 +283,20 @@ def test_the_manifest_counts_the_checked_pictures_the_rules_left_out(tmp_path: P
     manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=[gold.id])
     assert manifest.left_out == {"touches_golden": 1}
     assert twin.id not in manifest.image_ids["train"] + manifest.image_ids["val"]
+
+
+def test_auto_accepted_pictures_can_be_left_out_of_training_only(tmp_path: Path) -> None:
+    records, store = _world()
+    auto = [r.model_copy(update={"status": ReviewStatus.AUTO_ACCEPTED}) for r in records[:20]]
+    records = auto + records[20:]
+    on = export_dataset(records, store, tmp_path / "on", PLATE)
+    off = export_dataset(records, store, tmp_path / "off", PLATE, train_on_auto_accepted=False)
+    auto_ids = {r.id for r in auto}
+    auto_in_train = auto_ids & set(on.image_ids["train"])
+    assert auto_in_train
+    assert not auto_ids & set(off.image_ids["train"])
+    assert off.left_out == {"auto_accepted_off": len(auto_in_train)}
+    # nothing else moves, so the two runs differ only in those pictures
+    assert set(off.image_ids["train"]) == set(on.image_ids["train"]) - auto_ids
+    assert off.image_ids["val"] == on.image_ids["val"]
+    assert off.version != on.version

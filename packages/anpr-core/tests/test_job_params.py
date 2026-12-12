@@ -50,3 +50,10 @@ def test_a_training_run_defaults_to_no_repeats_and_seed_zero() -> None:
     train = TrainJobParams(task="truck_front")
     assert (train.seed, train.negative_repeat) == (0, 0)
     assert TrainJobParams(task="truck_front", seed=7, negative_repeat=5).seed == 7
+
+
+def test_a_training_run_trains_on_auto_accepted_pictures_unless_told_not_to() -> None:
+    assert TrainJobParams(task="plate").train_on_auto_accepted is True
+    assert (
+        TrainJobParams(task="plate", train_on_auto_accepted=False).train_on_auto_accepted is False
+    )

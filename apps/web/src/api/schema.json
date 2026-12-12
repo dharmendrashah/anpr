@@ -5862,6 +5862,10 @@
         "task": {
           "type": "string"
         },
+        "train_on_auto_accepted": {
+          "default": true,
+          "type": "boolean"
+        },
         "val_fraction": {
           "default": 0.15,
           "exclusiveMaximum": 1.0,

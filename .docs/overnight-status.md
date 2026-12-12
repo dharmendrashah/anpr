@@ -327,3 +327,7 @@ Not verified:
 
 ## Digit and letter reader left as a trial, 12 Dec
 - Owner's decision: leave `plate_ocr` as a trial and rely on the Digit reader. Reason and numbers are at the end of doc 26. The trial note on the pages now says the gates read plates with the Digit reader. Nothing else changed; no run was started.
+
+## Rule from the owner (12 Dec): model quality only
+
+No new hub features. Work only on what blocks or improves model quality: labelling, reviewing, deployment, training. Anything else waits.

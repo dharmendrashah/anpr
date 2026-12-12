@@ -11,7 +11,7 @@ import yaml
 from anpr_core.exam import leaks_exam
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
-from anpr_core.records import ImageRecord
+from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.splits import NOT_CHECKED, Split, place_records
 from anpr_core.tasks import TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
@@ -59,6 +59,7 @@ def export_dataset(
     val_fraction: float = 0.15,
     seed: str = "v2",
     negative_repeat: int = 0,
+    train_on_auto_accepted: bool = True,
 ) -> DatasetManifest:
     """Write images, YOLO labels and the yaml files for one task.
 
@@ -67,7 +68,9 @@ def export_dataset(
     is *not* a plate. With `negative_repeat`, the front task also gets that many extra copies of
     every not-front picture in the train split, so the few hard negatives are seen more often (the
     copies are not new pictures; the manifest counts them apart). The golden images get their
-    own yaml (`golden.yaml`) for evaluation.
+    own yaml (`golden.yaml`) for evaluation. With `train_on_auto_accepted` off, auto-accepted
+    pictures are left out of training only; the split of every other picture stays the same, so two
+    runs that differ in this flag can be compared.
     """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetError(f"output folder is not empty: {out_dir}")
@@ -84,6 +87,13 @@ def export_dataset(
     used = [
         r for r in records if splits[r.id] != "excluded" and not (skip_not_fronts and r.background)
     ]
+    if not train_on_auto_accepted:
+        auto = {
+            r.id for r in used if r.status is ReviewStatus.AUTO_ACCEPTED and splits[r.id] == "train"
+        }
+        used = [r for r in used if r.id not in auto]
+        if auto:
+            left_out["auto_accepted_off"] = len(auto)
     leaked = leaks_exam(records, [r.id for r in used])
     if leaked:  # the split already keeps them out, so this is a guard against a future change
         raise DatasetError(f"exam images would be trained on: {leaked}")

@@ -68,5 +68,7 @@ class TrainJobParams(_Params):
     seed: int = Field(default=0, ge=0)  # training randomness only; the image split never changes
     # Extra copies of each "not a front" picture in the training set (front task only). 0: none.
     negative_repeat: int = Field(default=0, ge=0, le=5)
+    # Off: pictures the AI accepted by itself are left out of training.
+    train_on_auto_accepted: bool = True
     # Choose the new model if it clears the stricter bar. Only the hub sets it.
     auto_promote: bool = False

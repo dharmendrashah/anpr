@@ -111,3 +111,25 @@ Adding golden pictures leaves out more pictures. Each added golden picture takes
 ## Done: the check of 150 random auto-accepted pictures (12 Dec)
 
 `tools/flag_audit_sample.py --apply` put a seeded random 150 of the 1,482 auto-accepted pictures into the audit queue (stats show 150 waiting). Nothing else changed. A person opens the Audit queue on the Check page, types each plate blind and corrects the boxes if they are wrong. A save keeps the AI's original boxes in `proposals`, so afterwards: share with a moved plate box, share with a moved truck front, and plate text against the device read. Decision rule (A4): more than 3% wrong boxes means raise the auto-accept bar and run `tidy`. Fewer than 3% means keep them and run the human-only against human-plus-auto training pair (A3).
+
+## Result of the 150-picture check (12 Dec)
+
+A person checked all 150 (149 saved, 1 marked unusable). Against the AI's original boxes:
+
+| | pictures |
+|---|---|
+| Plate box on the wrong thing (no overlap) | 4 |
+| Plate box moved a little (overlap 0.71) | 1 |
+| Picture unusable | 1 |
+| Front box changed | 0 |
+| Plate unreadable (box fine) | 19 |
+
+Wrong or unusable: 5 of 150 = 3.3% (a 95% range of about 1% to 8%). That is just over the 3% line, and with 150 pictures it cannot be told from 3% or from 5%. All auto-accepted pictures have plate confidence between 0.7 and 0.85 (the bar of 0.85 in this plan would remove all but one of 1,332). Not done: raising the bar and `tidy`; the test below answers whether these pictures help at all.
+
+## Done: a new golden slice from live gates (12 Dec)
+
+`tools/sample_live_golden.py --per-cell 10 --apply` marked 80 pictures golden: 10 for each of the four gates, day and night (07:00 to 17:00 Oman time is day). Checked by a person, with a plate and a front box, one per vehicle, not exam, not background. The set is now 282 (202 old right-gate imports, 80 live). Cost: about 170 training pictures left out because they touch the new golden (left gates lost the most). Models trained before today, including the chosen plate finder, saw these pictures in training, so their score on the new slice is too good. A run that leaves them out is the fair baseline. Every training job re-measures the chosen model on the current golden, so nothing else is needed.
+
+## Built: `train_on_auto_accepted` (default on)
+
+Off means pictures the AI accepted by itself are not trained on; every other picture keeps its split, so two runs that differ only in this flag compare cleanly. Used by the two plate finder runs (step A3).
