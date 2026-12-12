@@ -1451,6 +1451,153 @@
       ],
       "type": "object"
     },
+    "CheckCounts": {
+      "description": "How many rows each view holds, for the other filters already applied.",
+      "properties": {
+        "all": {
+          "type": "integer"
+        },
+        "audit": {
+          "type": "integer"
+        },
+        "checked": {
+          "type": "integer"
+        },
+        "needs_look": {
+          "type": "integer"
+        },
+        "wrong": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "all",
+        "audit",
+        "checked",
+        "needs_look",
+        "wrong"
+      ],
+      "type": "object"
+    },
+    "CheckPage": {
+      "properties": {
+        "counts": {
+          "$ref": "#/$defs/CheckCounts"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CheckRow"
+          },
+          "type": "array"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "counts",
+        "items",
+        "total"
+      ],
+      "type": "object"
+    },
+    "CheckRow": {
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blind": {
+          "type": "boolean"
+        },
+        "device": {
+          "type": "string"
+        },
+        "exam": {
+          "type": "boolean"
+        },
+        "golden": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "image_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "enum": [
+            "gate",
+            "picture"
+          ],
+          "type": "string"
+        },
+        "plate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "needs_look",
+            "checked",
+            "corrected",
+            "rejected"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "blind",
+        "device",
+        "exam",
+        "golden",
+        "id",
+        "image_id",
+        "image_url",
+        "kind",
+        "plate",
+        "reasons",
+        "state"
+      ],
+      "type": "object"
+    },
     "Command": {
       "properties": {
         "created_at": {
@@ -5909,6 +6056,9 @@
     "CaptureReviewBody": {
       "$ref": "#/$defs/CaptureReviewBody"
     },
+    "CheckPage": {
+      "$ref": "#/$defs/CheckPage"
+    },
     "CommandBody": {
       "$ref": "#/$defs/CommandBody"
     },
@@ -6049,6 +6199,7 @@
     }
   },
   "required": [
+    "CheckPage",
     "AgentDetail",
     "HealthPage",
     "CameraSave",

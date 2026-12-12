@@ -71,6 +71,7 @@ export interface ApiContract {
   CameraReset: CameraReset;
   CameraSave: CameraSave;
   CaptureReviewBody: CaptureReviewBody;
+  CheckPage: CheckPage;
   CommandBody: CommandBody;
   CommandPage: CommandPage;
   DeviceCreate: DeviceCreate;
@@ -777,6 +778,46 @@ export interface Box {
   cy: number;
   h: number;
   w: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CheckPage".
+ */
+export interface CheckPage {
+  counts: CheckCounts;
+  items: CheckRow[];
+  total: number;
+}
+/**
+ * How many rows each view holds, for the other filters already applied.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CheckCounts".
+ */
+export interface CheckCounts {
+  all: number;
+  audit: number;
+  checked: number;
+  needs_look: number;
+  wrong: number;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "CheckRow".
+ */
+export interface CheckRow {
+  at: string | null;
+  blind: boolean;
+  device: string;
+  exam: boolean;
+  golden: boolean;
+  id: string;
+  image_id: string | null;
+  image_url: string | null;
+  kind: "gate" | "picture";
+  plate: string | null;
+  reasons: string[];
+  state: "needs_look" | "checked" | "corrected" | "rejected";
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

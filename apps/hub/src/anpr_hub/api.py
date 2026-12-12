@@ -54,6 +54,7 @@ from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.auto_train import AutoTrain
 from anpr_hub.camera_api import CameraService
+from anpr_hub.check_api import CheckService
 from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService, check_review, guard_exam
 from anpr_hub.http import HttpError, Request, Response
@@ -338,6 +339,7 @@ class Hub:
         ]
         if deps.edge is not None:
             self._routes += deps.edge.routes()
+            self._routes += CheckService(deps.edge).routes()
         if deps.releases is not None:
             if deps.edge is None:
                 raise ValueError("releases are offered to devices, so the edge service is needed")

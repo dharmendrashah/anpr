@@ -29,6 +29,7 @@ import type {
   EdgeDecision,
   EdgeStats,
   EventPage,
+  CheckPage,
   GoldenBody,
   HealthPage,
   GoldenSampleBody,
@@ -99,6 +100,13 @@ export interface EventQuery {
   offset?: number;
 }
 
+/** The one list: every capture filter, plus the source and the picture-only ones. */
+export interface CheckQuery extends EventQuery {
+  source?: "gate" | "pictures";
+  queue?: string;
+  rear?: "true";
+}
+
 /** What the analytics page asks for: a named range or Oman dates, and the filters that narrow it. */
 export interface AnalyticsQuery {
   range?: string;
@@ -135,6 +143,7 @@ export interface Api {
   setDeviceEnabled(id: string, enabled: boolean): Promise<DeviceView>;
   rotateDeviceToken(id: string): Promise<DeviceCreated>;
   edgeEvents(query?: EventQuery): Promise<EventPage>;
+  check(query?: CheckQuery): Promise<CheckPage>;
   edgeEvent(id: string, query?: EventQuery): Promise<EventDetail>;
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
   videoPlan(query: VideoQuery): Promise<VideoPlan>;
@@ -254,6 +263,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     videoPlan: (query) => call("GET", `/api/edge/video${queryString(query)}`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
+    check: (query = {}) => call("GET", `/api/edge/check${queryString(query)}`),
     cameras: () => call("GET", "/api/edge/cameras"),
     camera: (device, camera) => call("GET", cameraPath(device, camera)),
     saveCamera: (device, camera, body) => call("POST", cameraPath(device, camera), body),

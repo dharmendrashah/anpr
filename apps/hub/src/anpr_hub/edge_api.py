@@ -724,18 +724,18 @@ class EdgeService:
             raise HttpError(404, f"unknown capture {event_id!r}")
         if request.query.get("neighbours") == "0":  # a light read: no list is built
             alone = EventDetail(
-                **self._event_view(event).model_dump(),
+                **self.event_view(event).model_dump(),
                 previous_id=None,
                 next_id=None,
                 position=None,
                 of=0,
             )
             return Response(200, alone.model_dump(mode="json"))
-        selected, _, twins = self._select(request.query)
+        selected, _, twins = self.select_events(request.query)
         ids = [e.id for e in selected]
         position = ids.index(event_id) if event_id in ids else None
         detail = EventDetail(
-            **self._event_view(event, twins).model_dump(),
+            **self.event_view(event, twins).model_dump(),
             previous_id=ids[position - 1] if position else None,
             next_id=ids[position + 1] if position is not None and position + 1 < len(ids) else None,
             position=None if position is None else position + 1,
@@ -813,7 +813,7 @@ class EdgeService:
         event = self.events.get(event_id)
         if event is None:
             raise HttpError(404, f"unknown capture {event_id!r}")
-        return Response(200, self._event_view(self._read_plate(event)).model_dump(mode="json"))
+        return Response(200, self.event_view(self._read_plate(event)).model_dump(mode="json"))
 
     def _propose_batch(self, request: Request) -> Response:
         """Read the newest captures that have a plate box, a picture and no suggestion yet."""
@@ -856,7 +856,7 @@ class EdgeService:
         body = CaptureReviewBody.model_validate(request.body)
         event, records = self._capture_for_review(event_id)
         saved = self._apply_review(event, body.answer(), records, "gate")
-        return Response(200, self._event_view(saved).model_dump(mode="json"))
+        return Response(200, self.event_view(saved).model_dump(mode="json"))
 
     def _apply_review(
         self,
@@ -978,7 +978,7 @@ class EdgeService:
                 record.reviewed_at = self.clock()
                 records.save(record)
         event = self.clear_capture_review(event)
-        return Response(200, self._event_view(event).model_dump(mode="json"))
+        return Response(200, self.event_view(event).model_dump(mode="json"))
 
     def _image_for(self, event: EdgeEvent, records: RecordRepository) -> ImageRecord:
         """The hub image for a capture's picture: the one the import already made, or a new one."""
@@ -1003,7 +1003,7 @@ class EdgeService:
             group=group_key(event.device_id, name),
         )
 
-    def _select(
+    def select_events(
         self, query: Mapping[str, str]
     ) -> tuple[list[EdgeEvent], EventCounts, dict[str, str]]:
         """The captures a list shows, in order, and how many each view holds."""
@@ -1027,7 +1027,7 @@ class EdgeService:
         return ordered, found.counts, found.twins
 
     def _list_events(self, request: Request) -> Response:
-        events, counts, twins = self._select(request.query)
+        events, counts, twins = self.select_events(request.query)
         try:
             limit = int(request.query.get("limit", str(MAX_EVENT_PAGE)))
             offset = int(request.query.get("offset", "0"))
@@ -1039,13 +1039,13 @@ class EdgeService:
         with ThreadPoolExecutor(max_workers=SIGNING_THREADS) as pool:
             items = list(
                 pool.map(
-                    lambda e: self._event_view(e, twins, known), events[offset : offset + limit]
+                    lambda e: self.event_view(e, twins, known), events[offset : offset + limit]
                 )
             )
         page = EventPage(items=items, total=len(events), counts=counts)
         return Response(200, page.model_dump(mode="json"))
 
-    def _event_view(
+    def event_view(
         self,
         event: EdgeEvent,
         twins: Mapping[str, str] | None = None,

@@ -1,0 +1,176 @@
+"""One list of things to check: gate captures and training pictures that came from no capture.
+
+A picture that was made from a gate capture is shown through the capture, so it is not listed twice.
+The picture side reuses the image queues; this module only decides which queues a view means.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from datetime import datetime
+from typing import Literal
+
+from anpr_core.edge import CaptureOutcome, EdgeEvent, parse_time
+from anpr_core.exam import taken_at
+from anpr_core.image_query import ImageQuery, select
+from anpr_core.records import ImageRecord, ReviewStatus
+from pydantic import BaseModel
+
+Source = Literal["all", "gate", "pictures"]
+SOURCES: tuple[Source, ...] = ("all", "gate", "pictures")
+
+# What each capture view means for a picture. "wrong" has no picture meaning: nothing compares a
+# picture with a device read.
+VIEW_QUEUES: dict[str, tuple[str, ...] | None] = {
+    "needs-look": ("proposed", "new", "needs_plate"),
+    "checked": ("reviewed",),
+    "wrong": (),
+    "audit": ("audit",),
+    "all": None,
+}
+
+# Filters that only mean something for a gate capture, and for a picture.
+GATE_ONLY = (
+    "camera",
+    "decision",
+    "backend",
+    "version",
+    "release",
+    "reason",
+    "near",
+    "exam",
+    "dedupe",
+)
+GATE_ONLY_SORTS = ("least-sure", "random")
+PICTURE_ONLY = ("queue", "rear")
+
+
+class CheckRow(BaseModel):
+    kind: Literal["gate", "picture"]
+    id: str  # the capture id or the image id: what the popup opens
+    at: str | None  # when the picture was taken
+    device: str
+    state: Literal["needs_look", "checked", "corrected", "rejected"]
+    reasons: list[str]  # why a person should look; a gate capture only
+    plate: str | None  # the typed plate, else what the gate read; hidden for a blind check
+    blind: bool  # the plate is typed without seeing the read, so it is not shown
+    golden: bool
+    exam: bool
+    image_id: str | None
+    image_url: str | None = None
+
+
+def is_standalone(record: ImageRecord) -> bool:
+    """A picture no gate capture explains, so the list has to show it itself."""
+    return record.event_id is None
+
+
+def pictures(
+    records: Iterable[ImageRecord],
+    view: str,
+    query: ImageQuery,
+    queue: str | None,
+    window: tuple[datetime | None, datetime | None] | None,
+) -> list[ImageRecord]:
+    """The standalone pictures a view holds. A `queue` wins over the view."""
+    own = [r for r in records if is_standalone(r) and _in_window(r, window)]
+    if queue is not None:
+        return select(own, query.model_copy(update={"status": queue}))
+    queues = VIEW_QUEUES[view]
+    if queues is None:
+        return select(own, query.model_copy(update={"status": None}))
+    chosen: dict[str, ImageRecord] = {}
+    for name in queues:
+        for record in select(own, query.model_copy(update={"status": name})):
+            chosen[record.id] = record
+    return list(chosen.values())
+
+
+def picture_counts(
+    records: Sequence[ImageRecord],
+    query: ImageQuery,
+    window: tuple[datetime | None, datetime | None] | None,
+) -> dict[str, int]:
+    return {view: len(pictures(records, view, query, None, window)) for view in VIEW_QUEUES}
+
+
+def _in_window(record: ImageRecord, window: tuple[datetime | None, datetime | None] | None) -> bool:
+    if window is None:
+        return True
+    start, end = window
+    taken = taken_at(record)
+    if taken is None:
+        return False
+    return (start is None or taken >= start) and (end is None or taken < end)
+
+
+def picture_state(record: ImageRecord) -> Literal["needs_look", "checked", "rejected"]:
+    if record.status is ReviewStatus.UNUSABLE:
+        return "rejected"
+    if record.status in (ReviewStatus.PROPOSED, ReviewStatus.NEW):
+        return "needs_look"
+    needs_plate = (
+        record.status is ReviewStatus.REVIEWED
+        and record.plate_text is None
+        and not record.plate_unreadable
+        and not record.background
+        and not record.exam
+    )
+    return "needs_look" if needs_plate or record.audit_pending else "checked"
+
+
+def picture_row(record: ImageRecord) -> CheckRow:
+    taken = taken_at(record)
+    hidden = record.exam or record.audit_pending  # typed blind: never shown in a list
+    return CheckRow(
+        kind="picture",
+        id=record.id,
+        at=taken.isoformat() if taken else None,
+        device=record.device,
+        state=picture_state(record),
+        reasons=[],
+        plate=None if hidden else record.plate_text,
+        blind=hidden,
+        golden=record.golden,
+        exam=record.exam,
+        image_id=record.id,
+    )
+
+
+def gate_row(
+    event: EdgeEvent,
+    reasons: list[str],
+    image: ImageRecord | None,
+    blind: bool,
+) -> CheckRow:
+    review = event.review
+    state: Literal["needs_look", "checked", "corrected"] = "needs_look"
+    if review is not None:
+        state = "checked" if review.outcome is CaptureOutcome.RIGHT else "corrected"
+    read = f"{event.digits}{event.letters or ''}" if event.digits else None
+    plate = None if blind else (review.plate if review and review.plate else read)
+    return CheckRow(
+        kind="gate",
+        id=event.id,
+        at=event.captured_at,
+        device=event.device_id,
+        state=state,
+        reasons=reasons,
+        plate=plate,
+        blind=blind,
+        golden=bool(image and image.golden),
+        exam=bool(image and image.exam),
+        image_id=image.id if image else None,
+    )
+
+
+def merged(rows: Iterable[CheckRow], oldest_first: bool) -> list[CheckRow]:
+    """By the time of the picture; a row with no time goes last in both directions."""
+
+    def key(row: CheckRow) -> tuple[bool, float, str]:
+        if row.at is None:
+            return (True, 0.0, row.id)
+        seconds = parse_time(row.at).timestamp()
+        return (False, seconds if oldest_first else -seconds, row.id)
+
+    return sorted(rows, key=key)
