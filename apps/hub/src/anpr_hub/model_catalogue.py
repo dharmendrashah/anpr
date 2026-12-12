@@ -14,7 +14,7 @@ from anpr_core.model_types import MODEL_TYPES, ModelType, known_task
 from anpr_core.model_versions import version_numbers
 from anpr_core.models import ModelRecord, ModelStatus
 from anpr_core.ports import ModelRepository, ReleaseRepository
-from anpr_core.registry import check_promotion
+from anpr_core.registry import check_promotion, newest_chosen
 from anpr_core.releases import Release, ReleaseStatus, current_release
 from anpr_core.verdict import Verdict, compare
 from anpr_hub.http import HttpError, Request, Response
@@ -69,12 +69,6 @@ class ModelTypePage(BaseModel):
     items: list[ModelTypeSummary]
 
 
-def _chosen(models: Iterable[ModelRecord]) -> ModelRecord | None:
-    chosen = [m for m in models if m.status is ModelStatus.CHAMPION]
-    # Two at once should not happen. The page stays up and shows the newest.
-    return max(chosen, key=lambda m: (m.created_at, m.id)) if chosen else None
-
-
 def _released_in(releases: Iterable[Release]) -> dict[str, list[str]]:
     held: dict[str, list[str]] = {}
     for release in releases:
@@ -88,7 +82,9 @@ def _released_in(releases: Iterable[Release]) -> dict[str, list[str]]:
 def build_views(models: list[ModelRecord], releases: list[Release]) -> list[ModelView]:
     numbers = version_numbers(models)
     held = _released_in(releases)
-    chosen = {task.task: _chosen(m for m in models if m.task == task.task) for task in MODEL_TYPES}
+    chosen = {
+        task.task: newest_chosen(m for m in models if m.task == task.task) for task in MODEL_TYPES
+    }
     views: list[ModelView] = []
     for model in models:
         promotion = None
@@ -115,7 +111,7 @@ def build_summaries(models: list[ModelRecord], releases: list[Release]) -> list[
 
 
 def _summary(spec: ModelType, views: list[ModelView], gates: Release | None) -> ModelTypeSummary:
-    chosen = _chosen(views)
+    chosen = newest_chosen(views)
     chosen_view = next((v for v in views if chosen is not None and v.id == chosen.id), None)
     candidates = sorted(
         (v for v in views if v.status is ModelStatus.CANDIDATE),

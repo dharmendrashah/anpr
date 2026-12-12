@@ -3,7 +3,7 @@ import type { ModelRecord, ReleaseView } from "../api/types.gen";
 import { allGatesProblem, candidatesOf, championOf, compareVersions, modelScore, newestVersion, nextStep, releaseWord, suggestVersion, versionProblem } from "./releases";
 
 const release = (version: string): ReleaseView => ({ version, notes: "", status: "released", created_at: "t", released_at: "t", withdrawn_at: null, pinned_to: [], is_current: false, models: {} });
-const model = (over: Partial<ModelRecord>): ModelRecord => ({ id: "m", task: "plate", status: "champion", created_at: "t", dataset_version: null, metrics: null, ocr: null, front_exam: null, front_exam_ref: null, parent_id: null, weights_uri: "u", ...over });
+const model = (over: Partial<ModelRecord>): ModelRecord => ({ id: "m", task: "plate", status: "champion", created_at: "t", dataset_version: null, metrics: null, ocr: null, front_exam: null, front_exam_ref: null, promoted_at: null, promoted_by: null, parent_id: null, weights_uri: "u", ...over });
 
 describe("versions", () => {
   it("compare by number, not by text", () => {

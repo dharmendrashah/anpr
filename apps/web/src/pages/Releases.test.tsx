@@ -7,7 +7,7 @@ import { ApiContext } from "../ApiContext";
 import { renderAt } from "../test-utils";
 
 const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelRecord => ({
-  id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null,
+  id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null, promoted_at: null, promoted_by: null,
   metrics: task === "plate_digits" ? null : { golden_version: "g", images: 100, map50: 0.9, map50_95: 0.5, per_class_map50_95: {} },
   ocr: task === "plate_digits" ? { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0 } : null,
 });

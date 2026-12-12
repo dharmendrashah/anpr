@@ -21,6 +21,8 @@ from anpr_core.ocr import (
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.registry import promote_if_better, register_ocr_model
 
+NOW = "2026-12-12T09:00:00Z"
+
 
 def test_text_survives_encoding_and_the_blank_is_skipped() -> None:
     assert decode(encode("625AK")) == "625AK"
@@ -217,13 +219,13 @@ def test_registering_and_promoting_a_plate_reader_through_the_registry() -> None
         store,
         weights=b"reader-1",
         models_prefix="gs://hub/models",
-        created_at="t",
+        created_at="2026-12-01T00:00:00Z",
         ocr=_metrics(0.6),
     )
     assert first.task == OCR_TASK
     assert first.status is ModelStatus.CANDIDATE
     assert store.read_bytes(first.weights_uri) == b"reader-1"
-    assert promote_if_better(models, first.id).promote  # nothing to beat yet
+    assert promote_if_better(models, first.id, now=NOW, by="person").promote  # nothing to beat yet
     assert models.get(first.id).status is ModelStatus.CHAMPION  # type: ignore[union-attr]
 
     second = register_ocr_model(
@@ -231,13 +233,15 @@ def test_registering_and_promoting_a_plate_reader_through_the_registry() -> None
         store,
         weights=b"reader-2",
         models_prefix="gs://hub/models",
-        created_at="t",
+        created_at="2026-12-01T00:00:00Z",
         ocr=_metrics(0.7),
         parent_id=first.id,
     )
-    assert promote_if_better(models, second.id).promote
+    assert promote_if_better(models, second.id, now="2026-12-12T09:00:01Z", by="person").promote
     assert models.get(first.id).status is ModelStatus.RETIRED  # type: ignore[union-attr]
     third = register_ocr_model(
         models, store, weights=b"reader-3", models_prefix="gs://hub/models", created_at="t"
     )
-    assert promote_if_better(models, third.id).reasons == ("the reader needs a golden-set score",)
+    assert promote_if_better(models, third.id, now=NOW, by="person").reasons == (
+        "the reader needs a golden-set score",
+    )

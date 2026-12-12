@@ -804,7 +804,17 @@ def test_a_candidate_without_metrics_is_refused_with_reasons(world: World) -> No
 def test_promotion_errors(world: World) -> None:
     world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
     assert world.call("POST", "/api/models/ghost/promote").status == 404
-    assert world.call("POST", "/api/models/old/promote").status == 409
+    world.models.save(_model("gone", ModelStatus.RETIRED, 0.50))
+    refused = world.call("POST", "/api/models/gone/promote")
+    assert refused.status == 409
+    assert "put it back in use" in refused.body["error"]  # type: ignore[index]
+
+
+def test_choosing_the_model_that_is_already_chosen_is_not_an_error(world: World) -> None:
+    world.models.save(_model("old", ModelStatus.CHAMPION, 0.60))
+    response = world.call("POST", "/api/models/old/promote")
+    assert response.status == 200
+    assert response.body == {"promoted": True, "reasons": []}
 
 
 def test_models_can_be_listed_by_task(world: World) -> None:

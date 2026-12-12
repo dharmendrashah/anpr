@@ -14,6 +14,8 @@ from anpr_core.releases import (
 )
 from pydantic import ValidationError
 
+NOW = "2026-12-12T09:00:00Z"
+
 
 def _models(**changes: ReleasedModel) -> dict[str, ReleasedModel]:
     base = {
@@ -143,7 +145,7 @@ def _reader(model_id: str, exact: float, status: ModelStatus) -> ModelRecord:
         parent_id=None,
         dataset_version=None,
         weights_uri=f"gs://b/{model_id}",
-        created_at="t",
+        created_at="2026-12-01T00:00:00Z",
         status=status,
         ocr=metrics,
     )
@@ -153,7 +155,7 @@ def test_a_better_digit_reader_replaces_the_champion_through_the_gate() -> None:
     models = MemoryModelRepository()
     models.save(_reader("old", 0.71, ModelStatus.CHAMPION))
     models.save(_reader("tuned", 0.80, ModelStatus.CANDIDATE))
-    assert promote_if_better(models, "tuned").promote is True
+    assert promote_if_better(models, "tuned", now=NOW, by="person").promote is True
     champion = champion_of(models, DIGITS_TASK)
     assert champion is not None
     assert champion.id == "tuned"
@@ -166,7 +168,7 @@ def test_a_digit_reader_that_is_not_better_is_not_promoted() -> None:
     models = MemoryModelRepository()
     models.save(_reader("old", 0.71, ModelStatus.CHAMPION))
     models.save(_reader("same", 0.71, ModelStatus.CANDIDATE))
-    decision = promote_if_better(models, "same")
+    decision = promote_if_better(models, "same", now=NOW, by="person")
     assert decision.promote is False
     champion = champion_of(models, DIGITS_TASK)
     assert champion is not None

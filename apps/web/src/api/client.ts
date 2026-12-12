@@ -41,6 +41,8 @@ import type {
   JobCreated,
   JobPage,
   ModelPage,
+  ModelTypePage,
+  Verdict,
   Promotion,
   QueueCounts,
   ReleaseCreate,
@@ -136,6 +138,9 @@ export interface Api {
   createJob(body: JobBody): Promise<JobCreated>;
   models(task?: string): Promise<ModelPage>;
   promote(modelId: string): Promise<Promotion>;
+  putBack(modelId: string): Promise<Promotion>;
+  modelTypes(): Promise<ModelTypePage>;
+  compareModels(other: string, base: string): Promise<Verdict>;
   edgeDevices(): Promise<DevicePage>;
   agentHealth(): Promise<HealthPage>;
   agentDevice(id: string): Promise<AgentDetail>;
@@ -244,6 +249,10 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     createJob: (body) => call("POST", "/api/jobs", body),
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),
     promote: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/promote`),
+    putBack: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/put-back`),
+    modelTypes: () => call("GET", "/api/model-types"),
+    compareModels: (other, base) =>
+      call("GET", `/api/models/compare?a=${encodeURIComponent(other)}&b=${encodeURIComponent(base)}`),
     edgeDevices: () => call("GET", "/api/edge/devices"),
     agentHealth: () => call("GET", "/api/agent/health"),
     agentDevice: (id) => call("GET", `/api/agent/devices/${encodeURIComponent(id)}`),

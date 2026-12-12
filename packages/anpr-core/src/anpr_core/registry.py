@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Iterable
+from typing import Literal
 
 from anpr_core.gate import Decision, GateConfig, Metrics, decide
 from anpr_core.models import ModelRecord, ModelStatus
@@ -124,11 +126,19 @@ def _register(
     return record
 
 
+def newest_chosen(models: Iterable[ModelRecord]) -> ModelRecord | None:
+    """The chosen model. Two at once should not happen; the one chosen last wins."""
+    chosen = [m for m in models if m.status is ModelStatus.CHAMPION]
+    return max(chosen, key=_chosen_order) if chosen else None
+
+
+def _chosen_order(model: ModelRecord) -> tuple[str, bool, str]:
+    # At the same second, a model with a recorded choice beats one that has none.
+    return (model.promoted_at or model.created_at, model.promoted_at is not None, model.id)
+
+
 def champion_of(models: ModelRepository, task_name: str) -> ModelRecord | None:
-    champions = [m for m in models.list(task_name) if m.status is ModelStatus.CHAMPION]
-    if len(champions) > 1:
-        raise RuntimeError(f"task {task_name!r} has {len(champions)} champions; expected one")
-    return champions[0] if champions else None
+    return newest_chosen(models.list(task_name))
 
 
 def check_promotion(
@@ -154,19 +164,59 @@ def _check_reader(candidate: ModelRecord, champion: ModelRecord | None) -> Decis
 
 
 def promote_if_better(
-    models: ModelRepository, candidate_id: str, config: GateConfig | None = None
+    models: ModelRepository,
+    candidate_id: str,
+    *,
+    now: str,
+    by: Literal["run", "person"],
+    config: GateConfig | None = None,
 ) -> Decision:
-    """Make the candidate the champion only if it passes the gate. Otherwise change nothing."""
+    """Make the candidate the chosen model only if it passes the gate. Otherwise change nothing.
+
+    Safe to repeat: choosing a model that is already chosen changes nothing, and a run that was cut
+    off between its two writes is finished by running it again.
+    """
     candidate = models.get(candidate_id)
     if candidate is None:
         raise KeyError(f"unknown model {candidate_id!r}")
+    if candidate.status is ModelStatus.CHAMPION:
+        _settle(models, candidate.task)
+        return Decision(promote=True, reasons=())
     if candidate.status is not ModelStatus.CANDIDATE:
-        raise ValueError(f"model {candidate_id!r} is {candidate.status.value}, not a candidate")
+        raise ValueError(f"model {candidate_id!r} was replaced; put it back in use instead")
 
-    champion = champion_of(models, candidate.task)
-    decision = check_promotion(candidate, champion, config)
+    decision = check_promotion(candidate, champion_of(models, candidate.task), config)
     if decision.promote:
-        if champion is not None:
-            models.save(champion.model_copy(update={"status": ModelStatus.RETIRED}))
-        models.save(candidate.model_copy(update={"status": ModelStatus.CHAMPION}))
+        _choose(models, candidate, now, by)
     return decision
+
+
+def put_back_in_use(models: ModelRepository, model_id: str, *, now: str) -> None:
+    """A person makes a replaced model the chosen one again. No gate: this is their decision."""
+    model = models.get(model_id)
+    if model is None:
+        raise KeyError(f"unknown model {model_id!r}")
+    if model.status is not ModelStatus.RETIRED:
+        raise ValueError(f"model {model_id!r} is not a replaced model")
+    _choose(models, model, now, "person")
+
+
+def _choose(
+    models: ModelRepository, model: ModelRecord, now: str, by: Literal["run", "person"]
+) -> None:
+    # The new model is written first, so a cut-off leaves two chosen models and never none.
+    models.save(
+        model.model_copy(
+            update={"status": ModelStatus.CHAMPION, "promoted_at": now, "promoted_by": by}
+        )
+    )
+    _settle(models, model.task)
+
+
+def _settle(models: ModelRepository, task_name: str) -> None:
+    """Keep the model chosen last and replace the others."""
+    everything = models.list(task_name)
+    keep = newest_chosen(everything)
+    for model in everything:
+        if model.status is ModelStatus.CHAMPION and keep is not None and model.id != keep.id:
+            models.save(model.model_copy(update={"status": ModelStatus.RETIRED}))

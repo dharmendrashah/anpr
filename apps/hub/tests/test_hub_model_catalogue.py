@@ -176,3 +176,59 @@ def test_compare_needs_two_known_models_of_one_type(world: World) -> None:
 def test_the_new_routes_need_the_token(world: World) -> None:
     for path in ("/api/model-types", "/api/models/compare", "/api/models"):
         assert world.call("GET", path, token=None).status == 401
+
+
+def test_a_promote_by_a_person_is_stamped_with_the_time_and_the_person(world: World) -> None:
+    _save(world, "plate", "old", score=0.55)
+    new = _save(world, "plate", "new", ModelStatus.CANDIDATE, score=0.60, created_at="2026-12-02")
+    assert world.call("POST", f"/api/models/{new}/promote").status == 200
+    saved = world.models.get(new)
+    assert saved is not None
+    assert saved.promoted_by == "person"
+    assert saved.promoted_at == world.now
+
+
+def test_a_run_of_the_same_model_stops_a_promote_until_it_is_over(world: World) -> None:
+    _save(world, "plate", "old", score=0.55)
+    new = _save(world, "plate", "new", ModelStatus.CANDIDATE, score=0.60, created_at="2026-12-02")
+    assert (
+        world.call("POST", "/api/jobs", {"kind": "train", "params": {"task": "plate"}}).status
+        == 201
+    )
+    blocked = world.call("POST", f"/api/models/{new}/promote")
+    assert blocked.status == 409
+    assert "plate finder run is still going" in blocked.body["error"]  # type: ignore[index]
+    saved = world.models.get(new)
+    assert saved is not None
+    assert saved.status is ModelStatus.CANDIDATE
+
+
+def test_a_run_of_another_model_does_not_stop_a_promote(world: World) -> None:
+    _save(world, "plate", "old", score=0.55)
+    new = _save(world, "plate", "new", ModelStatus.CANDIDATE, score=0.60, created_at="2026-12-02")
+    front = {"kind": "train", "params": {"task": "truck_front"}}
+    assert world.call("POST", "/api/jobs", front).status == 201
+    assert world.call("POST", f"/api/models/{new}/promote").status == 200
+
+
+def test_a_replaced_model_can_be_put_back_in_use(world: World) -> None:
+    old = _save(world, "plate", "old", ModelStatus.RETIRED, created_at="2026-12-01")
+    current = _save(world, "plate", "cur", created_at="2026-12-02")
+    assert world.call("POST", f"/api/models/{old}/put-back").status == 200
+    assert world.models.get(old).status is ModelStatus.CHAMPION  # type: ignore[union-attr]
+    assert world.models.get(current).status is ModelStatus.RETIRED  # type: ignore[union-attr]
+    assert world.models.get(old).promoted_by == "person"  # type: ignore[union-attr]
+
+
+def test_putting_back_needs_a_replaced_model_and_no_run_going(world: World) -> None:
+    chosen = _save(world, "plate", "cur")
+    old = _save(world, "plate", "old", ModelStatus.RETIRED, created_at="2026-11-01")
+    call = world.call
+    assert call("POST", f"/api/models/{chosen}/put-back").status == 409
+    assert call("POST", "/api/models/ghost/put-back").status == 404
+    assert call("POST", "/api/jobs", {"kind": "train", "params": {"task": "plate"}}).status == 201
+    assert call("POST", f"/api/models/{old}/put-back").status == 409
+
+
+def test_put_back_needs_the_token(world: World) -> None:
+    assert world.call("POST", "/api/models/x/put-back", token=None).status == 401

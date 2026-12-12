@@ -1506,6 +1506,8 @@ export interface ModelView {
   metrics: Metrics | null;
   ocr: OcrMetrics | null;
   parent_id: string | null;
+  promoted_at: string | null;
+  promoted_by: ("run" | "person") | null;
   promotion: Promotion | null;
   released_in: string[];
   status: "candidate" | "champion" | "retired";
@@ -1598,6 +1600,8 @@ export interface ModelRecord {
   metrics: Metrics | null;
   ocr: OcrMetrics | null;
   parent_id: string | null;
+  promoted_at: string | null;
+  promoted_by: ("run" | "person") | null;
   status: "candidate" | "champion" | "retired";
   task: string;
   weights_uri: string;

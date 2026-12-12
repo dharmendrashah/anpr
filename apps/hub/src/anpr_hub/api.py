@@ -36,6 +36,7 @@ from anpr_core.job_params import (
 )
 from anpr_core.jobs import TRAIN_KINDS, JobKind, JobRecord, JobStatus, newest_training_job
 from anpr_core.labels import Annotation
+from anpr_core.model_types import known_task, model_type
 from anpr_core.ocr import DIGITS_TASK, OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import (
@@ -45,7 +46,7 @@ from anpr_core.records import (
     normalize_plate,
     suggest_plate,
 )
-from anpr_core.registry import champion_of, promote_if_better
+from anpr_core.registry import champion_of, promote_if_better, put_back_in_use
 from anpr_core.review_rules import ReviewAnswer, apply_answer
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES, TASKS
@@ -318,6 +319,12 @@ class Hub:
                 "POST",
                 re.compile(rf"/api/models/(?P<model_id>{_ID})/promote"),
                 self._promote,
+                "admin",
+            ),
+            (
+                "POST",
+                re.compile(rf"/api/models/(?P<model_id>{_ID})/put-back"),
+                self._put_back,
                 "admin",
             ),
         ]
@@ -690,13 +697,18 @@ class Hub:
             return False
         return response.status == 201
 
-    def _blocking_job(self, kind: JobKind, params: dict[str, JsonValue]) -> JobRecord | None:
+    def _live_jobs(self) -> list[JobRecord]:
         self._reconcile_jobs()
         now = _parse_time(self._deps.clock())
-        for job in self._deps.jobs.list():
-            fresh = now - _parse_time(job.created_at) < STALE_JOB_AFTER
-            if job.status in _FINAL_STATES or not fresh:
-                continue
+        return [
+            job
+            for job in self._deps.jobs.list()
+            if job.status not in _FINAL_STATES
+            and now - _parse_time(job.created_at) < STALE_JOB_AFTER
+        ]
+
+    def _blocking_job(self, kind: JobKind, params: dict[str, JsonValue]) -> JobRecord | None:
+        for job in self._live_jobs():
             both_training = _is_training(kind) and _is_training(job.kind)
             if not both_training or _lane(kind, params) == _lane(job.kind, job.params):
                 return job
@@ -739,15 +751,41 @@ class Hub:
 
     # --- models and stats ---------------------------------------------------------------
 
+    def _refuse_while_training(self, model_id: str) -> None:
+        """A run of the same model may still add a better one; a choice now could be out of date."""
+        model = self._deps.models.get(model_id)
+        if model is None:
+            raise HttpError(404, f"unknown model {model_id!r}")
+        if not known_task(model.task) or model_type(model.task).train_job is None:
+            return
+        spec = model_type(model.task)
+        lane = _lane(JobKind(spec.train_job), {"task": model.task})
+        for job in self._live_jobs():
+            if _is_training(job.kind) and _lane(job.kind, job.params) == lane:
+                raise HttpError(409, f"a {spec.label.lower()} run is still going")
+
     def _promote(self, request: Request, model_id: str) -> Response:
+        self._refuse_while_training(model_id)
         try:
-            decision = promote_if_better(self._deps.models, model_id)
+            decision = promote_if_better(
+                self._deps.models, model_id, now=self._deps.clock(), by="person"
+            )
         except KeyError as error:
             raise HttpError(404, f"unknown model {model_id!r}") from error
         except ValueError as error:
             raise HttpError(409, str(error)) from error
         promotion = Promotion(promoted=decision.promote, reasons=list(decision.reasons))
         return Response(200, promotion.model_dump(mode="json"))
+
+    def _put_back(self, request: Request, model_id: str) -> Response:
+        self._refuse_while_training(model_id)
+        try:
+            put_back_in_use(self._deps.models, model_id, now=self._deps.clock())
+        except KeyError as error:
+            raise HttpError(404, f"unknown model {model_id!r}") from error
+        except ValueError as error:
+            raise HttpError(409, str(error)) from error
+        return Response(200, Promotion(promoted=True, reasons=[]).model_dump(mode="json"))
 
     def _health(self, request: Request) -> Response:
         return Response(200, {"ok": True})

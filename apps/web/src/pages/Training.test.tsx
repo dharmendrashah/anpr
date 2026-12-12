@@ -19,6 +19,8 @@ const candidate: ModelView = {
   ocr: null,
   front_exam: null,
   front_exam_ref: null,
+  promoted_at: null,
+  promoted_by: null,
   promotion: null,
   version: 1,
   released_in: [],

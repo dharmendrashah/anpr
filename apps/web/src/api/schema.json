@@ -4426,6 +4426,32 @@
             }
           ]
         },
+        "promoted_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "promoted_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "run",
+                "person"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "status": {
           "$ref": "#/$defs/ModelStatus",
           "default": "candidate"
@@ -4446,6 +4472,8 @@
         "metrics",
         "ocr",
         "parent_id",
+        "promoted_at",
+        "promoted_by",
         "status",
         "task",
         "weights_uri"
@@ -4645,6 +4673,32 @@
             }
           ]
         },
+        "promoted_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "promoted_by": {
+          "anyOf": [
+            {
+              "enum": [
+                "run",
+                "person"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "promotion": {
           "anyOf": [
             {
@@ -4685,6 +4739,8 @@
         "metrics",
         "ocr",
         "parent_id",
+        "promoted_at",
+        "promoted_by",
         "promotion",
         "released_in",
         "status",

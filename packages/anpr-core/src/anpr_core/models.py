@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import Literal
 
 from anpr_core.front_exam import FrontExamResult
 from anpr_core.gate import Metrics
@@ -32,3 +33,6 @@ class ModelRecord(BaseModel):
     # (for example `front-v1 vs truck_front-34e7fa900e`). A pass lets it ride to one pilot gate.
     front_exam: FrontExamResult | None = None
     front_exam_ref: str | None = None
+    # When it was made the chosen model and by whom. Empty for models chosen before this was kept.
+    promoted_at: str | None = None
+    promoted_by: Literal["run", "person"] | None = None
