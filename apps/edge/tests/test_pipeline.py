@@ -72,6 +72,27 @@ def test_a_vehicle_too_far_away_is_not_a_vehicle_at_the_gate() -> None:
     assert _pipeline([FAR_TRUCK], [ITS_PLATE]).observe(frame()) is None
 
 
+def test_a_front_under_a_tenth_of_the_frame_is_too_far_to_read_and_nothing_runs() -> None:
+    middling = box(TRUCK_FRONT, 0.5, 0.5, 0.25, 0.3)  # 7.5% of the frame
+    plates, reader = FakeDetector(ITS_PLATE), FakeReader(PlateRead("1871", 0.93))
+    pipeline = FramePipeline(FakeDetector(middling), plates, reader, timer=FakeTimer())
+    assert pipeline.observe(frame()) is None
+    assert plates.calls == 0
+    assert reader.calls == 0
+
+
+def test_the_minimum_front_size_can_be_lowered_for_one_gate() -> None:
+    middling = box(TRUCK_FRONT, 0.5, 0.5, 0.25, 0.3)
+    pipeline = FramePipeline(
+        FakeDetector(middling),
+        FakeDetector(ITS_PLATE),
+        FakeReader(PlateRead("1871", 0.93)),
+        timer=FakeTimer(),
+        min_front_area=0.03,
+    )
+    assert pipeline.observe(frame()) is not None
+
+
 def test_plate_shaped_things_off_the_truck_are_ignored_and_never_read() -> None:
     reader = FakeReader(PlateRead("0000", 0.99))
     observation = _pipeline([NEAR_TRUCK], [KERB_MARK], reader).observe(frame())

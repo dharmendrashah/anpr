@@ -93,6 +93,7 @@ def build_pipeline(
         DigitReader(files["plate_digits"], device),
         models=models,
         release_version=release_version,
+        min_front_area=config.min_front_area,
     )
     pipeline.warm_up()
     return pipeline

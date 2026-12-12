@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping
 from typing import Protocol
 
 from anpr_core.front_rules import (
+    MIN_READABLE_FRONT_AREA,
     PLATE,
     TRUCK_FRONT,
     accept_front,
@@ -45,7 +46,9 @@ class FramePipeline:
         timer: Callable[[], float] = time.perf_counter,
         models: Mapping[str, str] | None = None,
         release_version: str = "",
+        min_front_area: float = MIN_READABLE_FRONT_AREA,
     ) -> None:
+        self._min_front_area = min_front_area
         self._vehicles = vehicles
         self._plates = plates
         self._reader = reader
@@ -69,7 +72,9 @@ class FramePipeline:
         after_vehicles = self._timer()
         trucks = sum(box.class_id == TRUCK_FRONT for box in vehicles)
         # the same rules the hub applies when it labels: the nearest vehicle only, its plate only
-        front = accept_front(vehicles, threshold=0.0)  # the detector applied its own floor
+        front = accept_front(
+            vehicles, threshold=0.0, min_area=self._min_front_area
+        )  # the detector applied its own floor
         if front is None:
             return None  # no front kept: the plate finder, the reader and the backend never run
         nearest = [front]

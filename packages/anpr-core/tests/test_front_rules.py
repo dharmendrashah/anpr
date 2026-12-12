@@ -140,6 +140,13 @@ def test_a_rear_box_below_the_threshold_does_not_count() -> None:
     assert accept_front([TRUCK, weak_rear], threshold=0.0) is None
 
 
+def test_a_front_under_a_tenth_of_the_frame_is_too_far_to_read() -> None:
+    middling = _ann(TRUCK_FRONT, 0.5, 0.5, 0.25, 0.3)  # 7.5%
+    assert accept_front([middling], threshold=0.0) is None
+    assert accept_front([middling], threshold=0.0, min_area=0.03) is middling
+    assert keep_nearest_vehicle([middling]) == [middling]  # labelling still keeps it
+
+
 def test_a_rear_alone_is_no_front() -> None:
     assert accept_front([_ann(REAR_SIDE, 0.5, 0.5, 0.4, 0.4)], threshold=0.0) is None
 

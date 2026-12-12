@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from anpr_core.edge import ID_PATTERN
-from anpr_core.front_rules import VEHICLE_CONF, VEHICLE_IMGSZ
+from anpr_core.front_rules import MIN_READABLE_FRONT_AREA, VEHICLE_CONF, VEHICLE_IMGSZ
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from anpr_edge import __version__
@@ -68,6 +68,8 @@ class EdgeConfig(BaseModel):
     device: str = "auto"  # "auto", "cpu" or a GPU number
     vehicle_conf: float = Field(default=VEHICLE_CONF, gt=0.0, le=1.0)
     plate_conf: float = Field(default=0.25, gt=0.0, le=1.0)
+    # A front smaller than this share of the frame is too far to read: nothing runs on it.
+    min_front_area: float = Field(default=MIN_READABLE_FRONT_AREA, gt=0.0, lt=1.0)
     vehicle_imgsz: int = Field(default=VEHICLE_IMGSZ, gt=0)
     plate_imgsz: int = Field(default=640, gt=0)
     read_confidence: float = Field(default=0.85, gt=0.0, le=1.0)

@@ -27,6 +27,11 @@ VEHICLE_IMGSZ = 960
 # Trucks far behind it cover 0.4% to 2%, even when the detector is 95% sure of them.
 MIN_FRONT_AREA = 0.03
 
+# What the gate and the exam ask of a front before reading its plate. People marked 251 fronts
+# "close enough" or "too far to read": the far ones fill 4% in the middle. At 10% the gate stops
+# 87 of the 91 far ones and loses 15 of the 160 close ones.
+MIN_READABLE_FRONT_AREA = 0.10
+
 # A rear or side box this much on top of the kept front says the front is not one.
 REAR_VETO_IOU = 0.5
 
@@ -67,7 +72,7 @@ def accept_front(
     vehicles: Sequence[Annotation],
     *,
     threshold: float = VEHICLE_CONF,
-    min_area: float = MIN_FRONT_AREA,
+    min_area: float = MIN_READABLE_FRONT_AREA,
 ) -> Annotation | None:
     """The one front a gate keeps from a frame, or None. The exam scorer and the edge share this.
 
