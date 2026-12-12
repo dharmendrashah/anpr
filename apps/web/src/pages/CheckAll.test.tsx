@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { reviewImage } from "../reviewFixtures";
 import { checkItem, fakeApi, renderAt } from "../test-utils";
 
 const where = () => screen.getByTestId("where").textContent;
@@ -30,7 +31,7 @@ describe("the joined list", () => {
     const table = await screen.findByRole("table");
     expect(await within(table).findByText("56880")).toBeInTheDocument();
     expect(within(table).getByText("1871")).toBeInTheDocument();
-    expect(within(table).getByText("Older picture")).toBeInTheDocument();
+    expect(within(table).getByText("Picture only")).toBeInTheDocument();
     expect(within(table).getByText("WB01 in")).toBeInTheDocument();
   });
 
@@ -77,10 +78,36 @@ describe("the joined list", () => {
     await waitFor(() => expect(api.edgeEvent).toHaveBeenCalledWith("evt-1", expect.anything()));
   });
 
-  it("sends a picture to its own list, in the queue that holds it, with the popup open", async () => {
-    renderAt("/check", listing());
+  it("opens a picture over this list, with no move to the older pictures side", async () => {
+    const api = listing();
+    api.image = vi.fn(async () => ({ ...reviewImage("img-1"), previous_id: null, next_id: null, in_list: false })) as never;
+    renderAt("/check", api);
     await userEvent.click(await screen.findByRole("link", { name: "1871" }));
-    expect(where()).toBe("/check?side=pictures&queue=needs_plate&open=img-1");
+    expect(where()).toBe("/check?picture=img-1&queue=needs_plate");
+    expect(await screen.findByRole("button", { name: /Accept/ })).toBeInTheDocument();
+    expect(api.image).toHaveBeenCalledWith("img-1", { status: "needs_plate" });
+    expect(screen.getByRole("table", { hidden: true })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+  });
+
+  it("opens a picture from a click on its row, and by its address", async () => {
+    const api = listing();
+    api.image = vi.fn(async () => ({ ...reviewImage("img-1"), previous_id: null, next_id: null, in_list: false })) as never;
+    const first = renderAt("/check", api);
+    await userEvent.click((await screen.findByText("Picture only")).closest("tr") as HTMLElement);
+    expect(where()).toBe("/check?picture=img-1&queue=needs_plate");
+    first.unmount();
+    renderAt("/check?picture=img-9&queue=reviewed", api);
+    await waitFor(() => expect(api.image).toHaveBeenCalledWith("img-9", { status: "reviewed" }));
+  });
+
+  it("closes the popup back to the same list", async () => {
+    const api = listing();
+    api.image = vi.fn(async () => ({ ...reviewImage("img-1"), previous_id: null, next_id: null, in_list: false })) as never;
+    renderAt("/check?view=all&picture=img-1&queue=needs_plate", api);
+    await screen.findByRole("button", { name: /Accept/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(where()).toBe("/check?view=all"));
   });
 
   it("does not show the plate of a blind row", async () => {

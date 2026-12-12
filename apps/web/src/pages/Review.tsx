@@ -3,8 +3,7 @@ import type { ImageView, QueueCounts } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Filter } from "../components/Filter";
 import { PaceStats } from "../components/PaceStats";
-import { ReviewDialog, type ReviewSession } from "../components/ReviewDialog";
-import type { ReviewDraft } from "../components/ReviewEditor";
+import { ReviewDialog } from "../components/ReviewDialog";
 import { ReviewTable } from "../components/ReviewTable";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,8 +15,8 @@ import { PAGE_SIZE, QUEUES, REVIEW_DEFAULTS, SORTS, parseReviewQuery, toImageFil
 import { retryOnce429 } from "../lib/retry";
 import { reviewTimer } from "../lib/reviewTimer";
 import { useQueryState } from "../lib/urlState";
+import { useReviewSession } from "../lib/useReviewSession";
 
-const HISTORY = 30; // how many decisions of this session can be stepped back through
 const SEARCH_WAIT_MS = 400;
 
 interface Listing {
@@ -60,9 +59,6 @@ export function Review() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(view.q);
-  const [saved, setSaved] = useState<Record<string, ImageView>>({});
-  const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
-  const [history, setHistory] = useState<string[]>([]);
   const [, setPaceTick] = useState(0); // the stopwatch lives outside React; this redraws its numbers
   const changed = useRef(false); // something was saved since the list was loaded
   const request = useRef(0);
@@ -134,37 +130,11 @@ export function Review() {
     }
   };
 
-  const session: ReviewSession = {
-    saved,
-    drafts,
-    history,
-    setDraft: (id, change) => setDrafts((all) => ({ ...all, [id]: change(all[id]) })),
-    recordSaved: (image) => {
-      setSaved((all) => ({ ...all, [image.id]: image }));
-      setHistory((all) => [image.id, ...all.filter((id) => id !== image.id)].slice(0, HISTORY));
-      setDrafts(({ [image.id]: _gone, ...rest }) => rest);
-      pages.clear();
-      changed.current = true;
-      void loadCounts();
-    },
-    update: (image) => {
-      setSaved((all) => ({ ...all, [image.id]: image }));
-      pages.clear();
-      changed.current = true;
-      void loadCounts();
-    },
-    forget: (id) => {
-      setHistory((all) => all.filter((other) => other !== id));
-      setDrafts(({ [id]: _gone, ...rest }) => rest);
-    },
-    popHistory: () => {
-      const [last, ...older] = history;
-      setHistory(older);
-      return last;
-    },
-    onPace: () => setPaceTick((n) => n + 1),
-  };
-
+  const session = useReviewSession(() => {
+    pages.clear();
+    changed.current = true;
+    void loadCounts();
+  });
   const items = listing?.items ?? [];
   const total = listing?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));

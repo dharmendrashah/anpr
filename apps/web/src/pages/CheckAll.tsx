@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { CheckItem, DeviceView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Filter } from "../components/Filter";
@@ -9,14 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ReviewDialog } from "../components/ReviewDialog";
 import { CaptureDialog } from "./CaptureView";
 import { PAGE_SIZE, OUTCOME_LABEL, VIEWS, VIEW_LABEL, WINDOWS, reasonText } from "../lib/captures";
 import { checkLink } from "../lib/check";
+import { REVIEW_DEFAULTS, parseReviewQuery, toImageFilters } from "../lib/review";
+import { reviewTimer } from "../lib/reviewTimer";
+import { useReviewSession } from "../lib/useReviewSession";
 import { ago, clock } from "../lib/time";
 import { toQueryString, useQueryState, wholeNumber } from "../lib/urlState";
 
 const REFRESH_MS = 30000;
-export const CHECK_ALL_DEFAULTS = { view: "needs-look", gate: "", q: "", hours: "", from: "", to: "", sort: "newest", page: "0", open: "" };
+export const CHECK_ALL_DEFAULTS = { view: "needs-look", gate: "", q: "", hours: "", from: "", to: "", sort: "newest", page: "0", open: "", picture: "", queue: "" };
 const NO_COUNTS = { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0 };
 const COUNT_OF = { "needs-look": "needs_look", all: "all", checked: "checked", wrong: "wrong", audit: "audit" } as const;
 
@@ -91,11 +95,24 @@ export function CheckAll() {
 
   const first = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const last = Math.min(total, page * PAGE_SIZE + items.length);
+  const pictureQueue = parseReviewQuery({ ...REVIEW_DEFAULTS, queue: raw.queue }).queue;
   const view = VIEWS.find((one) => one === raw.view) ?? "needs-look";
   const closePopup = useCallback(() => {
     setQuery({ open: "" }, { replace: true });
     void load(true);
   }, [setQuery, load]);
+  const savedPicture = useRef(false);
+  const session = useReviewSession(() => {
+    savedPicture.current = true;
+  });
+  const closePicture = () => {
+    reviewTimer.abandon(); // the time spent on the last picture is not a sample
+    setQuery({ picture: "", queue: "" }, { replace: true });
+    if (savedPicture.current) {
+      savedPicture.current = false;
+      void load(true);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -191,8 +208,8 @@ export function CheckAll() {
                   <Row
                     key={`${item.kind}:${item.id}`}
                     item={item}
-                    searchFor={(id) => toQueryString({ ...raw, page: String(page), open: id }, CHECK_ALL_DEFAULTS)}
-                    onOpen={(id) => setQuery({ open: id })}
+                    searchFor={(one) => toQueryString({ ...raw, page: String(page), ...openingFields(one) }, CHECK_ALL_DEFAULTS)}
+                    onOpen={(one) => setQuery(openingFields(one))}
                   />
                 ))}
             {!loading && items.length === 0 && (
@@ -218,6 +235,20 @@ export function CheckAll() {
         </div>
       </div>
       <CaptureDialog openId={raw.open} onOpen={(id) => setQuery({ open: id }, { replace: true })} onClose={closePopup} />
+      {raw.picture !== "" && (
+        <ReviewDialog
+          alone
+          openId={raw.picture}
+          items={[]}
+          base={0}
+          total={0}
+          queue={pictureQueue}
+          filters={toImageFilters({ queue: pictureQueue, device: "", rear: false, q: "" })}
+          session={session}
+          onOpen={(id) => setQuery({ picture: id }, { replace: true })}
+          onClose={closePicture}
+        />
+      )}
     </div>
   );
 }
@@ -244,13 +275,16 @@ function stateOf(item: CheckItem) {
   );
 }
 
-function Row({ item, searchFor, onOpen }: { item: CheckItem; searchFor: (id: string) => string; onOpen: (id: string) => void }) {
-  const navigate = useNavigate();
+/** The address fields that open one row's popup over this list: a gate capture by `open`, an older picture by `picture` and its queue. */
+function openingFields(item: CheckItem): Record<string, string> {
+  return item.kind === "picture" ? { open: "", picture: item.id, queue: item.queue ?? "proposed" } : { open: item.id, picture: "", queue: "" };
+}
+
+function Row({ item, searchFor, onOpen }: { item: CheckItem; searchFor: (item: CheckItem) => string; onOpen: (item: CheckItem) => void }) {
   const picture = item.kind === "picture";
-  const open = () => (picture ? navigate(checkLink("pictures", { queue: item.queue ?? "proposed", open: item.id })) : onOpen(item.id));
-  const target = picture ? checkLink("pictures", { queue: item.queue ?? "proposed", open: item.id }) : searchFor(item.id) || "?";
+  const target = searchFor(item) || "?";
   return (
-    <TableRow className="cursor-pointer" onClick={open}>
+    <TableRow className="cursor-pointer" onClick={() => onOpen(item)}>
       <TableCell>
         {item.image_url ? (
           <img src={item.image_url} alt="" loading="lazy" className="h-10 w-[4.5rem] rounded object-cover" />
@@ -275,7 +309,7 @@ function Row({ item, searchFor, onOpen }: { item: CheckItem; searchFor: (id: str
       </TableCell>
       <TableCell>{stateOf(item)}</TableCell>
       <TableCell className="hidden md:table-cell">
-        <div>{picture ? "Older picture" : (item.event?.gate ?? "Gate capture")}</div>
+        <div>{picture ? "Picture only" : (item.event?.gate ?? "Gate capture")}</div>
         <div className="text-xs text-muted-foreground">{picture ? item.device : (item.event?.camera_id ?? item.device)}</div>
       </TableCell>
       <TableCell className="text-right text-sm tabular-nums" title={item.at ? clock(item.at) : undefined}>

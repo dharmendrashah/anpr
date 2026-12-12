@@ -166,3 +166,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the front exam needed about 32 more "close enough: yes" answers. The owner checked 32 captures in 76 minutes and the count did not move. The page saved them (27 were "not a front", 2 corrected, 3 close-or-far). The fronts that had no close-or-far answer (132 on 12 Dec) sat behind a filter nothing linked to, and the bulk "Read is right" button saves a front with no close-or-far answer.
 - Fix: the counts line links to those fronts, rows that lack the answer carry a "Close or far?" marker, and the bulk button says it does not set close or far. Tests in `Check.test.tsx` and `CaptureList.test.tsx`.
 - Rule: when a model needs one specific label, show how many are missing and link straight to them. Read the database before trusting "it is done" in either direction.
+
+## L74: the "All" list sent a click on a picture to another tab
+
+- What happened: in `/check` (All), a gate capture opened in a popup over the list but an older picture navigated to the "Older pictures" tab, which showed a different list and a different queue behind the popup. The owner lost their place and could not tell what to do. The "From" column also called a 20-minute-old picture "Older picture".
+- Fix: a picture opens in a popup over the same list (`?picture=<id>&queue=<queue>`), one image on its own, closing after a save. The column says "Picture only". The shared review state moved to `useReviewSession`. The "no close-or-far answer" count is read once, not every 30 s (it is a slow scan on the hub).
+- Rule: a click in a joined list must open the thing where the person is. Walk every row type in a real browser against real data before calling a page done.

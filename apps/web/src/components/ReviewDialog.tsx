@@ -45,6 +45,8 @@ interface Props {
   queue: string;
   filters: ImageQuery;
   session: ReviewSession;
+  /** One image on its own, opened from a list that is not a review queue: no Previous or Next, and a save closes the popup. */
+  alone?: boolean;
   onOpen: (id: string) => void;
   onClose: () => void;
 }
@@ -56,7 +58,7 @@ function message(error: unknown): string {
 }
 
 /** One image in a popup, with the images before and after it, opened by `?open=<id>`. */
-export function ReviewDialog({ openId, items, base, total, queue, filters, session, onOpen, onClose }: Props) {
+export function ReviewDialog({ openId, items, base, total, queue, filters, session, alone = false, onOpen, onClose }: Props) {
   const api = useApi();
   const [frozen, setFrozen] = useState<readonly ImageView[]>(items);
   const [outside, setOutside] = useState<Outside>(null);
@@ -137,8 +139,8 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
   const found: ImageView | undefined = session.saved[openId] ?? frozen[index] ?? detail ?? undefined;
   const view = found && urls[openId] ? { ...found, url: urls[openId] } : found;
 
-  const previousId = inList ? (frozen[index - 1]?.id ?? null) : detail?.in_list ? detail.previous_id : null;
-  const nextId = inList ? (frozen[index + 1]?.id ?? null) : detail?.in_list ? detail.next_id : null;
+  const previousId = alone ? null : inList ? (frozen[index - 1]?.id ?? null) : detail?.in_list ? detail.previous_id : null;
+  const nextId = alone ? null : inList ? (frozen[index + 1]?.id ?? null) : detail?.in_list ? detail.next_id : null;
   const afterSave = (): string | null => {
     if (!inList) return nextId;
     return frozen.slice(index + 1).find((image) => !left.current.has(image.id))?.id ?? null;
@@ -172,6 +174,10 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
     const blind = queue === "audit" || view?.audit_pending === true;
     session.recordSaved(kept(done));
     if (leavesQueue(queue, done)) left.current.add(done.id);
+    if (alone) {
+      onClose();
+      return;
+    }
     const target = afterSave();
     if (blind || target === null) setJustSaved(done.id); // the panel says Saved, and the end of the list
     else onOpen(target);
@@ -204,7 +210,9 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       .catch((e: unknown) => setProblem(message(e)));
   };
 
-  const position = inList
+  const position = alone
+    ? ""
+    : inList
     ? `Image ${base + index + 1} of ${total}`
     : detail === null
       ? ""
@@ -238,15 +246,17 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
       >
         <DialogTitle className="sr-only">Review image</DialogTitle>
         <DialogDescription className="sr-only">The picture, its boxes and the plate number.</DialogDescription>
-        <div className="flex items-center gap-2 pr-10">
-          <Button type="button" size="sm" variant="outline" disabled={previousId === null || saving} onClick={() => goTo(previousId)}>
-            <ArrowLeft /> Previous
-          </Button>
-          <Button type="button" size="sm" variant="outline" disabled={nextId === null || saving} onClick={() => goTo(nextId)}>
-            Next <ArrowRight />
-          </Button>
-          <span className="text-sm text-muted-foreground">{position}</span>
-        </div>
+        {!alone && (
+          <div className="flex items-center gap-2 pr-10">
+            <Button type="button" size="sm" variant="outline" disabled={previousId === null || saving} onClick={() => goTo(previousId)}>
+              <ArrowLeft /> Previous
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={nextId === null || saving} onClick={() => goTo(nextId)}>
+              Next <ArrowRight />
+            </Button>
+            <span className="text-sm text-muted-foreground">{position}</span>
+          </div>
+        )}
         <PaceStats
           stats={reviewTimer.stats(queue)}
           onReset={() => {
@@ -304,7 +314,7 @@ export function ReviewDialog({ openId, items, base, total, queue, filters, sessi
             onDraftChange={(change) => session.setDraft(view.id, change)}
             canGoBack={session.history.length > 0}
             onSaved={saved}
-            onSkip={() => (nextId === null ? setNote("End of this list.") : goTo(nextId))}
+            onSkip={() => (alone ? close() : nextId === null ? setNote("End of this list.") : goTo(nextId))}
             onBack={back}
             onSentBack={sentBack}
             onGoldenChanged={(updated) => session.update(kept(updated))}

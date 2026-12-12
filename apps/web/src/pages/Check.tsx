@@ -25,15 +25,23 @@ function CountsLine() {
   const api = useApi();
   const [counts, setCounts] = useState<Counts>({ needLook: null, needPlate: null, noDistance: null, corrected: null, checked: null });
 
+  // a slow scan on the hub, so it is read once, not every refresh
+  useEffect(() => {
+    let live = true;
+    api.edgeEvents({ view: "all", near: "unanswered", hours: NO_DISTANCE_HOURS, limit: 1 }).then(
+      (page) => live && setCounts((now) => ({ ...now, noDistance: page.total })),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
   useEffect(() => {
     let live = true;
     const read = () => {
       api.edgeEvents({ ...toEventQuery(parseCaptureQuery(CAPTURE_DEFAULTS)), limit: 1 }).then(
         (page) => live && setCounts((now) => ({ ...now, needLook: page.counts.needs_look })),
-        () => undefined,
-      );
-      api.edgeEvents({ view: "all", near: "unanswered", hours: NO_DISTANCE_HOURS, limit: 1 }).then(
-        (page) => live && setCounts((now) => ({ ...now, noDistance: page.total })),
         () => undefined,
       );
       api.imageCounts().then(
