@@ -7,6 +7,7 @@ are voted on, and one event is reported with the best picture.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -14,6 +15,8 @@ from anpr_core.accept_policy import TODAY, AcceptRule, FrameVote, accepts, vote
 from anpr_core.edge import MAX_FRAMES, EdgeDecision, FrameRead
 
 from anpr_edge.types import Judgement, Observation
+
+logger = logging.getLogger(__name__)
 
 MAX_PICTURES = 5  # frames kept in memory per pass: a 4 MP frame is about 12 MB uncompressed
 
@@ -23,6 +26,9 @@ class PassSettings:
     gap_seconds: float = 2.0  # no vehicle for this long means the vehicle has left
     max_seconds: float = 10.0  # a vehicle that stays longer is reported once, then ignored
     rule: AcceptRule = TODAY  # when a read is used and when it is held
+    # A pass seen in fewer frames is a rear or a side driving by (a median of 2 frames, against
+    # 18 for a front that stops): it gets no event, no plate read sent and no backend call.
+    min_frames: int = 1
 
 
 class PassTracker:
@@ -121,7 +127,12 @@ class PassTracker:
             worst = min(self._pictures, key=lambda k: self._pictures[k].score)
             del self._pictures[worst]
 
-    def _judge(self) -> Judgement:
+    def _judge(self) -> Judgement | None:
+        if self._seen < self._settings.min_frames:
+            logger.info(
+                "ignored a pass seen in %d frames (needs %d)", self._seen, self._settings.min_frames
+            )
+            return None
         winner = vote(self._reads, self._settings.rule)
         if winner is None:
             decision = EdgeDecision.HELD if self._plates else EdgeDecision.NO_PLATE

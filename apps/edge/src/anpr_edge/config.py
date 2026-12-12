@@ -78,6 +78,8 @@ class EdgeConfig(BaseModel):
     min_agreeing_frames: int = Field(default=1, ge=1)
     blurry_below: float | None = Field(default=None, gt=0.0)
     blurry_confidence: float = Field(default=0.95, gt=0.0, le=1.0)
+    # A pass seen in fewer frames is a rear or a side driving by and is ignored (see PassSettings).
+    min_pass_frames: int = Field(default=5, ge=1)
     gap_seconds: float = Field(default=2.0, gt=0.0)
     max_pass_seconds: float = Field(default=10.0, gt=0.0)
     spool_dir: Path = Path("/var/lib/anpr-edge/spool")

@@ -38,10 +38,17 @@ def test_a_minimal_config_gets_sensible_defaults(tmp_path: Path) -> None:
     assert config.token_env == "ANPR_EDGE_TOKEN"
 
 
+def test_a_pass_needs_five_frames_unless_the_gate_says_otherwise(tmp_path: Path) -> None:
+    assert load_config(_write(tmp_path)).min_pass_frames == 5
+    assert load_config(_write(tmp_path, min_pass_frames=1)).min_pass_frames == 1
+    with pytest.raises(ConfigError):
+        load_config(_write(tmp_path, min_pass_frames=0))
+
+
 def test_the_minimum_front_size_defaults_to_the_readable_size_and_can_be_changed(
     tmp_path: Path,
 ) -> None:
-    assert load_config(_write(tmp_path)).min_front_area == 0.10
+    assert load_config(_write(tmp_path)).min_front_area == 0.05
     assert load_config(_write(tmp_path, min_front_area=0.03)).min_front_area == 0.03
     with pytest.raises(ConfigError):
         load_config(_write(tmp_path, min_front_area=0))

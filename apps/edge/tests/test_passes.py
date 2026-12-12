@@ -49,6 +49,23 @@ def test_one_pass_gives_one_judgement_when_the_vehicle_leaves() -> None:
     assert not tracker.active
 
 
+def test_a_pass_seen_in_too_few_frames_is_ignored_and_the_next_one_is_not() -> None:
+    tracker = PassTracker(PassSettings(min_frames=3))
+    _pass(tracker, obs(0), obs(0.3))  # a rear driving by
+    assert tracker.tick(at(3)) is None
+    assert not tracker.active
+    _pass(tracker, obs(10), obs(10.3), obs(10.6))  # a front that stops
+    judgement = tracker.tick(at(13))
+    assert judgement is not None
+    assert judgement.frames_seen == 3
+
+
+def test_the_end_of_the_stream_also_drops_a_pass_seen_in_too_few_frames() -> None:
+    tracker = PassTracker(PassSettings(min_frames=3))
+    _pass(tracker, obs(0), obs(0.3))
+    assert tracker.finish() is None
+
+
 def test_the_frames_vote_and_one_blurred_outlier_does_not_spoil_the_pass() -> None:
     """Regression idea: scaling by agreement share would have held this pass."""
     tracker = PassTracker(SETTINGS)

@@ -28,9 +28,10 @@ VEHICLE_IMGSZ = 960
 MIN_FRONT_AREA = 0.03
 
 # What the gate and the exam ask of a front before reading its plate. People marked 251 fronts
-# "close enough" or "too far to read": the far ones fill 4% in the middle. At 10% the gate stops
-# 87 of the 91 far ones and loses 15 of the 160 close ones.
-MIN_READABLE_FRONT_AREA = 0.10
+# "close enough" or "too far to read": the far ones fill 4% in the middle. The size rule alone
+# cannot stop rears and sides (10% loses 16% of backend-confirmed captures and still keeps 69 of
+# 270 wrong fronts), so it is 5% and the gate also asks for enough frames (edge `min_pass_frames`).
+MIN_READABLE_FRONT_AREA = 0.05
 
 # A rear or side box this much on top of the kept front says the front is not one.
 REAR_VETO_IOU = 0.5

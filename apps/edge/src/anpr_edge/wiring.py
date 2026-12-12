@@ -196,6 +196,7 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
                 blurry_below=config.blurry_below,
                 blurry_confidence=config.blurry_confidence,
             ),
+            config.min_pass_frames,
         ),
         camera_ids=[c.id for c in config.cameras],
         software_version=config.software_version,
