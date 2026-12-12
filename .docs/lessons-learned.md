@@ -154,3 +154,9 @@ A not-front picture given a proposed rear or side box (doc 28, step 3) has statu
 ## L71: a size rule alone could not stop rears and sides, but how long a vehicle stays in view could
 
 Of 270 captures people marked as not a front, a 10% front-size rule still kept 69 and cost 16% of the backend-confirmed fronts. The gate already counts the frames each pass saw the vehicle: a front that stops is seen in a median of 18 frames, a rear or side driving by in 2. Edge 1.9.0 ignores a pass seen in fewer than `min_pass_frames` (5) frames and drops fronts under 5% (`MIN_READABLE_FRONT_AREA`). On the 9 to 12 Dec captures that keeps 33 of 270 not-fronts and 317 of 340 confirmed (93%). The 5 was picked after looking at that data (in sample); it held on both halves. The ignored pass sends no event and makes no backend call, because the backend call happens only when a judgement is queued. Tests: `test_passes.py`, `test_config_events_models.py`, `test_front_rules.py`, `test_pipeline.py`. Lesson: look at what the gate already records before adding a stricter threshold on one measure.
+
+## L72: a golden picture was pushed out of golden by an exam picture of the same truck
+
+- What happened: `place_records` checked the exam first, so a golden picture whose truck was also in the exam was marked "touches exam" and left the golden set. Letting the front exam share trucks with golden (owner approved) would have silently shrunk golden.
+- Fix: a golden picture stays golden unless it is itself an exam picture. Both stay out of training. Regression tests in `test_splits.py`.
+- Rule: when one held-out set is allowed to overlap another, check what each placement rule does to the other set.

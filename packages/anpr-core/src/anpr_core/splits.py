@@ -54,7 +54,8 @@ def place_records(
     - The golden set is chosen by id and must be human-reviewed. A picture that touches a golden
       picture (same group, same plate digits, same gate within ten minutes) is `excluded`, so the
       test vehicles never leak into training.
-    - Exam images and what touches them are `excluded` (see `anpr_core.exam`).
+    - Exam images and what touches them are `excluded` (see `anpr_core.exam`), except a golden
+      picture: it stays golden even when its truck is also in the exam (both stay out of training).
     - Images that are not trusted yet (no human review, not auto-accepted) are `excluded`.
     - Validation is people's work only: a vehicle with no human-reviewed picture is never put in
       validation, and an auto-accepted picture of a validation vehicle is `excluded`.
@@ -73,10 +74,10 @@ def place_records(
 
     result: dict[str, Placement] = {}
     for record in records:
-        if exam.touches(record):
-            result[record.id] = Placement("excluded", TOUCHES_EXAM)
-        elif record.id in golden:
+        if record.id in golden and not record.exam:
             result[record.id] = Placement("golden", "")
+        elif exam.touches(record):
+            result[record.id] = Placement("excluded", TOUCHES_EXAM)
         elif golden_keys.touches(record):
             result[record.id] = Placement("excluded", TOUCHES_GOLDEN)
         elif record.training_labels() is None:
@@ -280,14 +281,13 @@ def choose_front_exam(
 
     `kept` says whether the chosen finder, under the rule the gates run, keeps a front on each
     picture; a picture it has no answer for is not picked. The rules are those of `choose_exam`
-    (checked gate captures, one per truck, nothing near golden), and pictures already in the exam
-    count toward each target. Asking twice gives the same images.
+    (checked gate captures, one per truck), except that a truck may also be in the golden set.
+    Pictures already in the exam count toward each target. Asking twice gives the same images.
     """
     if min(false_fronts, rejected, near_fronts) < 0:
         raise ValueError("counts must not be negative")
     in_exam = [r for r in records if r.exam]
     taken_groups = {r.group for r in in_exam}
-    golden = ExamKeys(records, lambda r: r.golden)
     candidates = [
         r
         for r in records
@@ -297,7 +297,6 @@ def choose_front_exam(
         and not r.exam
         and not r.golden
         and r.group not in taken_groups
-        and not golden.touches(r)
     ]
 
     def pick(pool: list[ImageRecord], want: int) -> list[str]:

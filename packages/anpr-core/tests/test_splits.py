@@ -303,3 +303,22 @@ def test_a_front_exam_takes_one_picture_per_truck() -> None:
 def test_a_front_exam_refuses_a_negative_count() -> None:
     with pytest.raises(ValueError, match="negative"):
         choose_front_exam([], {}, false_fronts=-1)
+
+
+def test_a_golden_picture_stays_golden_when_its_truck_is_also_in_the_exam() -> None:
+    golden = _rec("g", "truck")
+    exam = _rec("x", "truck").model_copy(update={"exam": True})
+    other = _rec("o", "truck")
+    placed = place_records([golden, exam, other], golden_ids=["g"])
+    assert placed["g"].split == "golden"
+    assert placed["x"].split == "excluded"
+    assert placed["o"].split == "excluded"
+
+
+def test_the_front_exam_may_share_a_truck_with_a_golden_picture() -> None:
+    golden = _front_rec("g", background=True).model_copy(update={"golden": True, "group": "t"})
+    twin = _front_rec("a", background=True).model_copy(update={"group": "t"})
+    pick = choose_front_exam(
+        [golden, twin], {"g": True, "a": True}, false_fronts=2, rejected=0, near_fronts=0
+    )
+    assert pick.false_fronts == ["a"]
