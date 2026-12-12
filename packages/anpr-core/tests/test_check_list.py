@@ -190,3 +190,19 @@ def test_merging_orders_by_time_and_puts_undated_rows_last() -> None:
     given = rows(("old", "2026-12-01T00:00:00Z"), ("none", None), ("new", "2026-12-05T00:00:00Z"))
     assert [r.id for r in merged(given, False)] == ["new", "old", "none"]
     assert [r.id for r in merged(given, True)] == ["old", "new", "none"]
+
+
+def test_a_picture_with_no_typed_plate_shows_what_the_gate_read() -> None:
+    backend = picture_row(picture("n", ReviewStatus.NEW, backend_digits="70765"))
+    by_name = picture_row(
+        picture("n", ReviewStatus.NEW, uri="gs://b/images/20261212_144750_266857_70765_vehicle.jpg")
+    )
+    typed = picture_row(picture("t", ReviewStatus.REVIEWED, plate_text="1871", backend_digits="9"))
+    unreadable = picture_row(
+        picture("u", ReviewStatus.REVIEWED, plate_unreadable=True, backend_digits="9")
+    )
+    assert backend.plate == "70765"
+    assert by_name.plate == "70765"
+    assert typed.plate == "1871"
+    assert unreadable.plate is None
+    assert picture_row(picture("x", ReviewStatus.NEW)).plate is None

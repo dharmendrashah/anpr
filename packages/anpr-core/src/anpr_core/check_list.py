@@ -13,7 +13,7 @@ from typing import Literal
 from anpr_core.edge import CaptureOutcome, EdgeEvent, parse_time
 from anpr_core.exam import taken_at
 from anpr_core.image_query import ImageQuery, select
-from anpr_core.records import ImageRecord, ReviewStatus
+from anpr_core.records import ImageRecord, ReviewStatus, suggest_plate
 from pydantic import BaseModel
 
 Source = Literal["all", "gate", "pictures"]
@@ -133,6 +133,13 @@ def picture_queue(record: ImageRecord) -> str:
     return "needs_plate" if picture_state(record) == "needs_look" else "reviewed"
 
 
+def picture_plate(record: ImageRecord) -> str | None:
+    """The typed plate, else the gate's read, as a gate capture row does. Unreadable has none."""
+    if record.plate_text is not None or record.plate_unreadable:
+        return record.plate_text
+    return record.backend_digits or suggest_plate(record.uri)
+
+
 def picture_row(record: ImageRecord) -> CheckRow:
     taken = taken_at(record)
     hidden = record.exam or record.audit_pending  # typed blind: never shown in a list
@@ -143,7 +150,7 @@ def picture_row(record: ImageRecord) -> CheckRow:
         device=record.device,
         state=picture_state(record),
         reasons=[],
-        plate=None if hidden else record.plate_text,
+        plate=None if hidden else picture_plate(record),
         blind=hidden,
         golden=record.golden,
         exam=record.exam,

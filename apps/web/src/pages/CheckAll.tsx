@@ -298,13 +298,16 @@ function Row({ item, searchFor, onOpen }: { item: CheckItem; searchFor: (item: C
         {item.blind ? (
           <span className="text-base text-muted-foreground">Type this plate</span>
         ) : (
-          <Link
-            to={target}
-            onClick={(e) => e.stopPropagation()}
-            className="font-mono text-base font-semibold hover:underline focus-visible:outline-2"
-          >
-            {item.plate ?? "No plate"}
-          </Link>
+          <>
+            <Link
+              to={target}
+              onClick={(e) => e.stopPropagation()}
+              className="font-mono text-base font-semibold hover:underline focus-visible:outline-2"
+            >
+              {item.plate ?? "No plate"}
+            </Link>
+            {item.plate !== null && item.state === "needs_look" && <div className="text-xs text-muted-foreground">read by the gate, not checked</div>}
+          </>
         )}
       </TableCell>
       <TableCell>{stateOf(item)}</TableCell>

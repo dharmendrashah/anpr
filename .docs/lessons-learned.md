@@ -184,3 +184,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: on `/check/run` "Not a front" only left the page for the full editor and saved nothing, so it looked like the click was lost. A backend-confirmed picture opened in the popup with no boxes at all (the editor ignored `backend_front` and `backend_plate`), and the box legend sat on top of the picture with raw class names.
 - Fix: the runner saves back, side and no vehicle on the spot (keys 3, 4, 5; undo restores the boxes and plate as they were); "Boxes are wrong" is a separate link to the editor; the editor starts from the backend's boxes when nothing else was proposed; the legend sits below the picture with plain names (`boxName`); the picture stays in view while the form scrolls.
 - Rule: a button either saves or is plainly a link to somewhere else. A screen must show everything the hub already knows about the picture.
+
+## L77: a list row must show everything the hub knows
+
+- What happened: new backend pictures showed "No plate" in the check list although the backend had read the plate. The picture row used only the typed plate; the gate row already fell back to the gate's read.
+- Fix: a picture row shows the typed plate, else the backend's read, else the name in the file; "unreadable" shows none. A waiting row says "read by the gate, not checked".
+- Rule: rows of different kinds in one list follow the same rule for each column.

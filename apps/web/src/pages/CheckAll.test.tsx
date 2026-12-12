@@ -35,6 +35,13 @@ describe("the joined list", () => {
     expect(within(table).getByText("WB01 in")).toBeInTheDocument();
   });
 
+  it("says a plate that waits for a look was read by the gate, and not a checked one", async () => {
+    renderAt("/check", listing([picture({ plate: "70765" }), picture({ id: "img-2", plate: "1871", state: "checked", queue: "reviewed" })]));
+    const table = await screen.findByRole("table");
+    expect(await within(table).findByText("70765")).toBeInTheDocument();
+    expect(within(table).getAllByText("read by the gate, not checked")).toHaveLength(1);
+  });
+
   it("asks for what needs a look, newest first, with no time limit of its own", async () => {
     const api = listing();
     renderAt("/check", api);
