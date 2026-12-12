@@ -332,8 +332,8 @@ Not verified:
 
 No new hub features. Work only on what blocks or improves model quality: labelling, reviewing, deployment, training. Anything else waits.
 
-## Front finder plan, 12 Dec (doc 28)
+## Front finder plan, 12 Dec (doc 28, v3 after five reviewers)
 
-- Edge 1.8.0 (10% front size rule, digit reader moved) is tagged and published; on no gate. Not verified on a Jetson.
-- Numbers corrected from all 877 captures (the first version used 259): 270 of 682 checked captures are "not a front" (104 rear, 65 side, 101 no kind); 250 have a picture, none has a box. 10% keeps 69 of 270 not-fronts and would ignore 53 of 340 backend-confirmed captures (16%).
-- Open for the owner: trial 1.8.0 on `gate-wb1-right` only (recommended); judge the front finder by the front exam; build the box tool (step 1). Plan: `.docs/28-ignore-rear-and-side-plan.md`.
+- Edge 1.8.0 (10% size rule, digit reader moved) is tagged and published; on no gate. Not verified on a Jetson.
+- All 877 captures: 270 of 682 checked are "not a front"; no rear/side box exists. New: a pass seen in fewer than 5 frames is almost always a rear or side (5 frames keeps 40 of 270 not-fronts and 326 of 340 confirmed; the 10% rule keeps 69 and 287). Held on both halves of the data.
+- Open for the owner: replace the 10% rule with 5 frames plus a 5% front (edge 1.9.0, trial on `gate-wb1-right`); judge the finder by the front exam plus a golden not-worse check; build the box tool and its fixes. Plan: `.docs/28-ignore-rear-and-side-plan.md`.

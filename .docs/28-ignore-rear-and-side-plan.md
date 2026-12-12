@@ -1,79 +1,102 @@
-# The front finder: only the front of a close vehicle (plan, 12 Dec, updated with all 877 captures)
+# The front finder: only the front of a close vehicle (plan v3, 12 Dec)
 
-Owner: the vehicle front finder must find the front of a vehicle that is close to the gate, every time, and ignore the rear and the side. The plate finder, the digit reader and the backend all run on what it keeps, so a wrong "front" wastes all of them. Nothing in this plan is built. It is a plan only.
+Owner: the gate must keep only the front of a vehicle that is close, and ignore the rear and the side. The plate finder, the digit reader and the backend all run on what it keeps, so a wrong "front" wastes all of them. This plan was reviewed by five readers (zoom-out, readiness, design, inventive, code facts) and re-measured on all 877 stored captures. Nothing here is built.
+
+## Goal and how we will know
+
+| Measure (checked captures, 270 not-fronts, 340 backend-confirmed) | Today | Target |
+|---|---|---|
+| Not-fronts the gate keeps | 270 of 270 | 14 or fewer (5%) |
+| Backend-confirmed captures lost | 0 | 5% or fewer |
+| Backend calls on a not-front ("not found") | 26 | near zero |
+
+Judge it on pictures the model never trained on, and on a live gate over days. Never tune against the golden set.
+
+## What is true (hub, 9 to 12 Dec)
+
+- 877 captures, 682 checked by a person. 270 of them (40%) are "not a front": 104 rear, 65 side, 101 with no kind. By gate: `gate-wb1-right` 160 of 282 (57%), `gate-wb2-left` 52 of 115, `gate-wb2-right` 22 of 94, `gate-wb1-left` 36 of 191.
+- The gate stores a capture only when its finder kept a front, so every one of the 270 was kept. No picture has a rear/side box; no capture has ever carried a rear/side detection, so the veto in the gate never fires.
+- 250 of the 270 have a picture in the training set, all marked "not a front", none with a box. Each has the gate's own front box on its capture. 20 have no picture (reason not found).
+
+## New finding: how many frames the vehicle was seen in
+
+Each pass stores `frames_seen`, the number of frames in which the vehicle was seen. A vehicle that stops or drives up is seen in many (confirmed captures: median 18 on every software version). A rear or a side passing by is seen in few (not-fronts: median 2).
+
+| Rule | Not-fronts kept (of 270) | Confirmed kept (of 340) | Typed plate kept (of 206) |
+|---|---|---|---|
+| none (today) | 270 | 340 | 206 |
+| front 10% of frame (edge 1.8.0) | 69 | 287 (84%) | 154 |
+| seen in 5 frames or more | 40 | 326 (96%) | 197 |
+| 5 frames and front 5% | 33 | 317 (93%) | 185 |
+| 5 frames and front 8% | 18 | 291 (86%) | 157 |
+| 5 frames and front 10% | 10 | 280 (82%) | 151 |
+| 8 frames or more | 12 | 301 (89%) | 180 |
+
+- It holds on both halves of the data. 9 to 10 Dec: 22 of 155 not-fronts and 157 of 162 confirmed kept at 5 frames. 11 to 12 Dec: 18 of 115 and 169 of 178.
+- By gate at 5 frames, not-fronts kept / confirmed kept: `gate-wb1-left` 3 of 36 / 130 of 136, `gate-wb1-right` 28 of 160 / 73 of 75, `gate-wb2-left` 9 of 52 / 57 of 59, `gate-wb2-right` 0 of 22 / 66 of 70.
+- The 5 was chosen after seeing the table, so these are in-sample. The two-halves check is the only test so far. Frame counts depend on the camera's frame rate and the gate's frame stride; each gate may need its own number.
+- Of the 40 left at 5 frames: 24 rear, 2 side, 14 no kind. A rear that lingers is what the model must catch.
+- No model, no new labels. This cuts about as many not-fronts as the 10% rule and loses a quarter as many real reads. It also does not decide "close": far fronts seen for many frames still pass; that is the size rule's job.
+
+## Corrections to the earlier version of this plan
+
+1. Training with empty labels only (option b) is not free of changes. The front task always carries the `rear_side` class (`tasks.py:35`), so any run is refused by the finder gate against the one-class chosen model. Option (b) is dropped; the comparison that matters is the new finder against the chosen one.
+2. "One vehicle, one split" holds only through shared plate digits and the exam's same-gate-10-minute rule. Pictures with no plate text can leak between splits. Count it before training.
+3. A pilot release needs only a passed front exam, no promotion. Promotion (and a release to all gates) cannot be judged by the exam today: `gate.decide` refuses a different class set and `registry` has no exam path.
+4. The exam cannot grow: its id list is frozen on the first run. A bigger exam needs a new exam name.
+5. The exam needs 160 near fronts the chosen model keeps under the rule it is scored with. Under 10% that is about 145 of our 160. Its "rejected" set is ordinary training pictures; they must be held out.
+6. The exam picks "unseen since the last run" pictures, so the 250 already-checked pictures are not eligible through that route. Flagging single pictures works.
+7. The exam's size rule is the 10% default, not what each gate runs. Pass the rule explicitly.
+8. The review screen replaces a proposed box with the gate's own front box on any capture-backed picture, so the tool's rear/side box would not appear.
+9. `prelabel.tidy` would mark the tool's proposals unusable; a proposal sets the picture to "proposed" and removes it from training until confirmed; a proposed picture with backend digits would train as a FRONT.
+10. Once a model vetoes rears, or the frame rule ignores a pass, those passes are no longer captured, so the supply of not-front pictures dries up and recall becomes invisible.
+
+## The plan, in order
+
+**Step 1. Measure more, no code (1 to 2 days).**
+- Size against loss per gate for 3, 5, 8 and 10%, and a front confidence floor of 0.6, 0.7, 0.8 (only confirmed against not-fronts).
+- Plate size in pixels as the closeness signal (what the reader needs): confirmed 170 px or more 87%, under 100 px about 30%. Does it beat front area?
+- Front area trend across a pass, and the front's bottom edge per gate (`gate-wb2-left` and `-right` separate cleanly, `gate-wb1-right` overlaps).
+- Dry count of the exam: how many of the 270 does the chosen model keep under the live rule, and how many near fronts.
+- Why 20 not-fronts have no picture. Whether Gemini could propose the kind for the 101 with none (a person confirms).
+
+**Step 2. Gate rule: seen in enough frames (edge 1.9.0).**
+- A pass seen in fewer than `min_frames` frames (default 5, per gate setting) is ignored: no plate read, no backend call. Change in `anpr_core` `front_rules`/pass logic, edge config, wiring, with tests. Check first that the backend call happens at the end of the pass, so the rule stops it.
+- Keep a small sample (about 1 in 10) of ignored passes as stored captures marked "ignored", so people can check what the rule drops (recall) and we keep getting not-front pictures. Needs a new decision value; check the capture contract.
+- Pick the size floor from step 1 together with the frame rule. My pick for the owner: 5 frames and a 5% front (33 not-fronts kept, 93% of confirmed kept), not 10%.
+- Replace 1.8.0 as the version to roll out. Trial on `gate-wb1-right` (160 not-fronts, so the effect shows fastest); the others stay on 1.7.0 or pin `min_front_area: 0.03` and `min_frames: 1`.
+
+**Step 3. The model learns the rear and the side (the remaining 33 to 40).**
+- Tool in `tools/` (dry run, `--apply`, safe to rerun): for each of the 250 pictures, copy the gate's own front box from its capture, relabel it rear or side from the person's mark, save as a proposal. The 101 with no kind need a person to say rear, side or other. First 30 boxes go to a person to measure how often the gate's box is right.
+- Before it runs: stop `tidy` undoing proposals; make the review screen show the tool's box (not the gate's); make sure a proposed picture with backend digits cannot train as a front; set the kind and "not a front" when only a rear/side proposal exists. Each needs a test and a lessons entry if a bug appears.
+- A person confirms the boxes on `/review?queue=proposed`.
+
+**Step 4. A fair exam, built before training.**
+- Champion = the chosen finder under the size rule only (the exam measures the finder, not the frame rule). False fronts: choose about 25 of the not-fronts the champion keeps (about 69 of the 250), so the exam can decide. Rejected set: 30 not-fronts it already rejects, held out of training. Near fronts: 160 the champion keeps, so label about 20 to 30 more pictures "close enough". All flagged exam, none ever train. One exam name for this set, thresholds frozen before it is opened.
+- Training then has about 44 hard and 170 easy rear/side pictures, plus new ones (more with the sample of ignored passes). Small; if the exam cannot decide we wait for pictures, we do not lower the bar.
+- Bar to pilot: the exam passes (fixes a third or more, near fronts lost bound 3%). Release to all gates is decided on live gate data, because the exam's fleet bar needs 60 false fronts we will not have.
+
+**Step 5. Train and judge.**
+- One finder with the rear/side class on all the confirmed boxes; the chosen finder is the comparison. The run must skip the golden measure of the one-class chosen model (it would score the wrong classes).
+- Do not promote with the golden class check. Change promotion for this model to: shared classes must not get worse on the golden set, and the front exam must pass. Test first.
+- Compare two or three seeds; one seed varies by about 0.02.
+
+**Step 6. Release through a person, one gate first.**
+- Pilot release on the trial gate, pinned. Live: false-front share among checked captures and backend-confirmed count per day, compared with the same gate before and with the other gates (with confidence intervals), at least a few days. Roll back if confirmed reads fall.
+- Then promote, then the other gates one by one. A person presses each.
+
+**Step 7. Keep feeding it.** New "not a front" marks keep the gate's box as rear/side once the first 30 show it is good. The sample of ignored passes keeps recall visible. Auto-train for this finder already counts checked pictures.
+
+## Fallback
+
+If the finder cannot reach the target: a small second check on the gate's front crop (front, rear, side), trained from the same 682 marks. It needs no new boxes and keeps the finder at one class, but it is a new model on the gate (extra load and latency, not measured), a new job and a new release slot. Build it only if step 5 fails. A per-gate closeness line (front bottom edge) only for `gate-wb2-left` and `-right` if step 1 confirms it.
 
 ## Decisions for the owner
 
-1. **The 10% size rule (edge 1.8.0, on no gate).** It would have ignored 53 of the 340 backend-confirmed captures (16%). By gate: `gate-wb1-right` 7 of 75 (9%), `gate-wb2-left` 6 of 59 (10%), `gate-wb2-right` 12 of 70 (17%), `gate-wb1-left` 28 of 136 (21%). At 8% the loss is 42 of 340 (12%) and 99 of 270 not-fronts stay (69 at 10%). My recommendation: trial 1.8.0 on `gate-wb1-right` only. It has the most not-fronts (160 of 282 checked) and loses least. Leave the other three on 1.7.0 (or pin `min_front_area: 0.03`) until the model has learned rear and side.
-2. **Judge the front finder by the front exam** when it learns the rear/side class (see "The blocker").
-3. **Build the step 1 tool** (boxes for the 250 pictures).
-
-## What the gate keeps today
-
-A vehicle is kept when the finder says "front" (confidence 0.5 or more), no rear/side box lies on it, and (edge 1.8.0, not yet on a gate) the front fills at least 10% of the frame. Only the vehicle nearest the camera counts.
-
-## What the data says (all 877 gate captures in the hub, 9 to 12 Dec)
-
-The first version of this plan used 259 captures (the page's default window) and gave wrong numbers. These are from every stored capture.
-
-- **877 captures**: `gate-wb1-right` 325, `gate-wb1-left` 258, `gate-wb2-left` 159, `gate-wb2-right` 135. A person checked 682.
-- **270 of the 682 checked captures (40%) are "not a front"**: 104 rear, 65 side, 101 with no kind (checked before the kind was asked). 250 of the 270 have a picture in the training set (all marked "not a front", none has a box); 20 do not.
-- **By gate**, checked / not a front: `gate-wb1-right` 282 / 160 (57%; 73 rear, 28 side), `gate-wb2-left` 115 / 52 (45%), `gate-wb2-right` 94 / 22 (23%), `gate-wb1-left` 191 / 36 (19%). The rate is high on every software version (34% to 48%). People checked 78% of all captures, so this is close to the real share, not a hand-picked sample.
-- **Every capture has a front box, by design**: the gate stores a capture only when its finder kept a "front". So all 270 not-fronts were kept as fronts. 31 went on to a plate read and 26 of those were sent to the backend ("not found"); 180 had no plate and 59 were held.
-- **No box exists on any of the 250 pictures.** The gate's own front box is stored on each capture (that is the wrong box), but nobody drew a rear or side box. The finder has a "rear or side" class and the gates a veto for it, but it has never seen a labelled example, so the veto never fires. No capture has ever carried a rear/side detection.
-- **The 10% size rule** keeps 69 of the 270 not-fronts (26%) and stops 201. Of the 69 kept, 23 of 104 rear, 17 of 65 side. On the checked captures that pass 10%, 24% are still not-fronts.
-- **It also costs real captures.** Of 206 captures where a person typed the plate, 154 pass 10% (75%); of 340 the backend confirmed, 287 pass (84%): 53 confirmed captures would have been ignored. This is worse than the 9% I measured from the "close enough" labels. The 10% rule is tagged as edge 1.8.0 but is on no gate. **Decision for the owner before any gate takes it:** keep 10%, lower it (8% keeps 59% of real fronts but also more not-fronts), or let the model do more of the work first.
-- Confidence: at 10% and a front confidence of 0.8 or more, 13 of 270 not-fronts pass (5%) and 189 of 412 real fronts (46%). At 0.5 and no size rule all 270 pass. Tuned on the same captures: a hint only.
-- Real fronts here include 206 captures marked "plate unreadable"; only 29% of those pass 10%, so the rule mostly drops fronts that could not be read anyway.
-- The finder is also taught that far fronts are fronts (92 pictures people marked "too far"). That is deliberate: "close" is a fixed size rule, not something the model learns.
-
-## Three layers, each tested alone
-
-1. **Size rule** (built, edge 1.8.0): ignore a front under 10% of the frame. Stops far vehicles.
-2. **The finder learns front against rear and side.** The main work. Needs boxes on rear and side pictures.
-3. **A closeness line per gate (optional):** ignore a front whose bottom edge is above a line set for that camera. Only if layer 2 leaves too many. Per camera, so it breaks if the camera moves.
-
-People stay the truth: a person's check, and a backend-confirmed plate, decide what was a good front.
-
-## The blocker to settle first
-
-The finder gate compares the new model's classes with the chosen model's. The chosen finder has one class (`truck_front`). A finder that also learns "rear or side" is refused for "the two models do not learn the same kinds of object" (that is why run `b089583e79e0` was refused, along with a gain of -0.0088). The golden score (mAP) also cannot see the real job: it has no rear pictures. The front exam can: it counts false fronts fixed and near fronts lost. So:
-
-- **Decision for the owner:** judge the front finder by the front exam (and not by the golden class check) when it learns the rear/side class. That needs a code change later; not made now.
-- The front exam needs: at least 21 false fronts the chosen model keeps, 160 near fronts, 30 already-rejected non-fronts, and a loss bound of 3% or less. Today the exam has 25 pictures.
-
-## Steps
-
-**0. Measure (done above).** With the 10% rule the chosen finder keeps 69 of the 270 not-fronts. For the exam's 21 false fronts, about 85 of the 250 pictures must be held out. That leaves about 165 to train the rear/side class. Enough to try, not a lot.
-
-**1. Boxes for the 250 pictures.** A tool in `tools/` (a later task). Every one has its capture, so every one has the gate's own front box: relabel it rear or side from the person's mark, as a proposal (origin AI). 149 carry a kind (rear or side) today; the other 101 were checked before the kind was asked and need a person to say rear, side or other. All go to "To review"; a person confirms or fixes each box. First check that the review screen opens a not-front picture with a proposed box. The check also tells how often the gate's box is right. 20 not-front captures have no picture in the training set; find out why.
-
-**2. More examples.** Keep every new "not a front, rear or side" mark with the gate's box (after step 1 shows the boxes are good). People marked about 65 not-fronts a day (270 in 4 days) with no size rule; with the 10% rule on a gate it would be about a quarter of that. 250 more would take days on all gates, a couple of weeks if the rule stops most of them. Goal before training: all 250 and any new ones, about 85 of them held out for the exam.
-
-**3. A fair exam.** Raise the exam to the rules above: about 160 near fronts marked "close enough" (the 160 we have; they stop training the finder, 5% of its fronts), about 85 rear/side pictures (random, day and night, both gates sides, one vehicle one split), 30 rejected ones. None ever train.
-
-**4. Train two finders on the same data and compare.** (a) with the rear/side class; (b) rear/side pictures only as empty labels (more copies of each, already supported). Spot T4, a few cents each. (b) needs no change to the gate rule; (a) gives the veto something to fire on. Keep the one that fixes more false fronts without losing near fronts.
-
-**5. Release through the gates.** A person promotes, then releases on one gate (`gate-wb1-right`, the one with the most rears; it can also be the gate that already trials the 10% rule, so use a different gate or compare each change separately). No gate software change for the model itself: the veto is already in 1.7.0 and later.
-
-**6. Keep feeding it.** New marks feed the next run; auto-train already counts checked pictures for this finder.
-
-## How we will know it works
-
-| Measure | Now | Target |
-|---|---|---|
-| Not-fronts the gate keeps, among checked captures | 270 of 270 (all); 69 of 270 with the 10% rule alone | 14 of 270 or fewer (5%) |
-| Backend-confirmed captures lost | 53 of 340 (16%) with the 10% rule | no more than 3% more because of the model |
-| Backend-confirmed share, per gate and version | 78% at front 12%+, 15% below (259 captures) | rising; compared with a gate not on the new model |
-| Backend calls that return "not found" for a not-front | 26 of 270 | near zero |
-
-## Risks
-
-- A model with a rear/side class may call a real front "rear/side" and drop a read. The exam's loss bound and one-gate rollout are the guard.
-- About 170 rear/side examples with a known kind is small. The exam cannot decide with fewer than 21 false fronts; we wait for more pictures rather than lower the bar.
-- The same vehicle's front and rear can look alike; one vehicle goes in one split (already the rule).
-- A camera that moves breaks a closeness line (layer 3) and changes the numbers.
+1. Replace the 10% size rule (edge 1.8.0, on no gate) with "seen in 5 frames and front 5%" in a new 1.9.0, trial on `gate-wb1-right`.
+2. Judge the new finder by the front exam plus a golden "not worse" check on shared classes (a later code change).
+3. Build the step 3 tool and its fixes.
 
 ## Not verified
 
-All numbers above are from labels and recent captures. Not tested: the review screen with a proposed rear/side box, how the finder behaves with the new class, any gate with the 10% rule, the closeness line.
+All numbers are from stored captures and people's marks; the frame rule was chosen after seeing them. Not tested: any gate with either rule, the backend call timing at the end of a pass, the capture contract for an "ignored" decision, the review screen with a rear/side proposal, how a two-class finder trains from the one-class chosen model, leaks between splits for background pictures, whether Gemini may see the pictures.
