@@ -37,7 +37,7 @@ from anpr_core.job_params import (
 from anpr_core.jobs import TRAIN_KINDS, JobKind, JobRecord, JobStatus, newest_training_job
 from anpr_core.labels import Annotation
 from anpr_core.model_types import known_task, model_type
-from anpr_core.ocr import DIGITS_TASK, OCR_TASK
+from anpr_core.ocr import OCR_TASK
 from anpr_core.ports import JobRepository, ModelRepository, RecordRepository, UrlSigner
 from anpr_core.records import (
     ImageRecord,
@@ -49,7 +49,7 @@ from anpr_core.records import (
 from anpr_core.registry import champion_of, promote_if_better, put_back_in_use
 from anpr_core.review_rules import ReviewAnswer, apply_answer
 from anpr_core.splits import choose_exam, choose_golden
-from anpr_core.tasks import HUB_CLASSES, TASKS
+from anpr_core.tasks import HUB_CLASSES
 from anpr_gcp.compute import LaunchError
 from anpr_hub.agent_api import AgentService
 from anpr_hub.auto_train import AutoTrain
@@ -240,15 +240,8 @@ class ImageCounts(BaseModel):
     audit_pending: int
 
 
-class ChampionSummary(BaseModel):
-    id: str
-    map50_95: float | None  # detectors
-    exact: float | None = None  # the plate reader: whole plates read exactly right
-
-
 class Stats(BaseModel):
     images: ImageCounts
-    champions: dict[str, ChampionSummary | None]
     jobs: list[JobRecord]
 
 
@@ -799,26 +792,6 @@ class Hub:
 
     def _stats(self, request: Request) -> Response:
         records = self._deps.records.list()
-        champions: dict[str, ChampionSummary | None] = {}
-        for task in TASKS.values():
-            champion = champion_of(self._deps.models, task.name)
-            champions[task.name] = (
-                None
-                if champion is None
-                else ChampionSummary(
-                    id=champion.id,
-                    map50_95=champion.metrics.map50_95 if champion.metrics else None,
-                )
-            )
-        for reader_task in (DIGITS_TASK, OCR_TASK):
-            reader = champion_of(self._deps.models, reader_task)
-            champions[reader_task] = (
-                None
-                if reader is None
-                else ChampionSummary(
-                    id=reader.id, map50_95=None, exact=reader.ocr.exact if reader.ocr else None
-                )
-            )
         stats = Stats(
             images=ImageCounts(
                 total=len(records),
@@ -828,7 +801,6 @@ class Hub:
                 golden=sum(r.golden for r in records),
                 audit_pending=sum(r.audit_pending for r in records),
             ),
-            champions=champions,
             jobs=self._deps.jobs.list()[:5],
         )
         return Response(200, stats.model_dump(mode="json"))

@@ -31,10 +31,10 @@ describe("App", () => {
   });
 
   describe("signed in", () => {
-    const at = (url: string) => {
+    const at = (url: string, modelTypes: object[] = []) => {
       sessionStorage.setItem("anpr-hub-token", "abc");
       const empty = { items: [], total: 0, counts: { all: 0, needs_look: 0, checked: 0, wrong: 0, audit: 0, audit_checked: 0, audit_wrong: 0 }, devices: [], queues: {}, by_decision: {}, events: 0, hours: 24 };
-      vi.stubGlobal("fetch", vi.fn(async (url: string) => (/\/api\/edge\/events\/[^?]+/.test(url) ? new Response(JSON.stringify({ error: "unknown capture 'evt-1'" }), { status: 404 }) : new Response(JSON.stringify(empty)))));
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => (/\/api\/stats/.test(url) ? new Response(JSON.stringify({ images: { total: 0, by_status: {}, golden: 0, audit_pending: 0, plates_typed: 0, plates_unreadable: 0 }, jobs: [] })) : /\/api\/model-types/.test(url) ? new Response(JSON.stringify({ items: modelTypes })) : /\/api\/edge\/events\/[^?]+/.test(url) ? new Response(JSON.stringify({ error: "unknown capture 'evt-1'" }), { status: 404 }) : new Response(JSON.stringify(empty)))));
       return render(
         <MemoryRouter initialEntries={[url]}>
           <App />
@@ -47,6 +47,17 @@ describe("App", () => {
       for (const [name, href] of [["Overview", "/overview"], ["Check", "/check"], ["Gates", "/gates"], ["Training", "/training"], ["Releases", "/releases"]] as const) {
         expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
       }
+    });
+
+    it("counts the chosen models the gates do not run yet on the Releases menu item", async () => {
+      at("/overview", [{ task: "plate", chosen_not_released: true }, { task: "truck_front", chosen_not_released: false }]);
+      expect(await screen.findByLabelText("1 chosen but not released")).toHaveTextContent("1");
+    });
+
+    it("shows no count when every chosen model is on the gates", async () => {
+      at("/overview", [{ task: "plate", chosen_not_released: false }]);
+      await screen.findByRole("link", { name: "Releases" });
+      expect(screen.queryByLabelText(/chosen but not released/)).not.toBeInTheDocument();
     });
 
     it("titles the page from its address and marks the sidebar item", () => {

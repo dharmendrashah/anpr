@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { LogOut, ScanLine } from "lucide-react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { createApi } from "./api/client";
-import { ApiContext } from "./ApiContext";
+import { ApiContext, useApi } from "./ApiContext";
 import { DeviceAlerts } from "./components/DeviceAlerts";
 import { ROUTES, isActive, titleFor } from "./routes";
 import { Toaster } from "@/components/ui/sonner";
@@ -20,6 +20,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -45,9 +46,32 @@ function Brand() {
   );
 }
 
+/** How many chosen models the gates do not run yet; looked at again whenever the page changes. */
+function useModelsToRelease(pathname: string): number {
+  const api = useApi();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const load = () => {
+      api.modelTypes().then(
+        (page) => live && setCount(page.items.filter((type) => type.chosen_not_released).length),
+        () => undefined,
+      );
+    };
+    load();
+    const timer = setInterval(load, 60000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [api, pathname]);
+  return count;
+}
+
 function Menu() {
   const { isMobile, setOpenMobile } = useSidebar();
   const { pathname } = useLocation();
+  const toRelease = useModelsToRelease(pathname);
   return (
     <Sidebar>
       <SidebarHeader>
@@ -67,6 +91,9 @@ function Menu() {
                         <span>{item.label}</span>
                       </Link>
                     </SidebarMenuButton>
+                    {item.to === "/releases" && toRelease > 0 && (
+                      <SidebarMenuBadge aria-label={`${toRelease} chosen but not released`}>{toRelease}</SidebarMenuBadge>
+                    )}
                   </SidebarMenuItem>
                 ))}
               </SidebarMenu>

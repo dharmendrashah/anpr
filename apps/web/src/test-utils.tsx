@@ -98,6 +98,7 @@ export function fakeApi(extra: Partial<Api> = {}): Api {
     commands: vi.fn(async () => ({ items: [], shell_available: false, shell_until: null })),
     armShell: vi.fn(async () => ({ shell_until: null })),
     command: vi.fn(async (_device: string, id: string) => ({ id, device_id: "gate-01", kind: "run", text: "df -h", status: "queued", created_at: "2026-12-11T10:00:00Z", started_at: null, finished_at: null, exit_code: null, output: "" })),
+    modelTypes: vi.fn(async () => ({ items: [] })),
     edgeStats: vi.fn(async () => ({ hours: 24, events: 10, by_decision: {}, devices: [stats()], releases: [{ release_version: "1.2.0", events: 10, checked: 4, right: 3 }] })),
     edgeAnalytics: vi.fn(async () => analytics()),
     edgeEvents: vi.fn(async () => ({ items: [capture()], total: 1, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })),

@@ -840,12 +840,7 @@ def test_stats_summarise_images_champions_and_jobs(world: World) -> None:
         "plates_typed": 0,
         "plates_unreadable": 0,
     }
-    assert body["champions"] == {
-        "plate": {"id": "old", "map50_95": 0.60, "exact": None},
-        "truck_front": None,
-        "plate_digits": None,
-        "plate_ocr": None,
-    }
+    assert "champions" not in body  # the chosen models are on /api/model-types
 
 
 def test_a_token_from_secret_manager_with_a_trailing_newline_still_works() -> None:
@@ -885,8 +880,10 @@ def _reader(model_id: str, status: ModelStatus, exact: float | None) -> ModelRec
 def test_the_first_plate_reader_can_be_promoted_and_then_shows_in_the_summary(world: World) -> None:
     world.models.save(_reader("r1", ModelStatus.CANDIDATE, 0.65))
     assert world.call("POST", "/api/models/r1/promote").body == {"promoted": True, "reasons": []}
-    stats = world.call("GET", "/api/stats").body["champions"]  # type: ignore[index]
-    assert stats["plate_ocr"] == {"id": "r1", "map50_95": None, "exact": 0.65}
+    types = world.call("GET", "/api/model-types").body["items"]  # type: ignore[index]
+    reader = next(item for item in types if item["task"] == "plate_ocr")
+    assert reader["chosen"]["id"] == "r1"
+    assert reader["chosen"]["ocr"]["exact"] == 0.65
 
 
 def test_a_plate_reader_that_is_not_better_is_refused_with_the_reason(world: World) -> None:

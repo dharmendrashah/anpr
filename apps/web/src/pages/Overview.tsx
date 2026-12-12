@@ -1,26 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Ban, Type, CheckCircle2, CircleAlert, ClipboardList, Images, ShieldCheck, Sparkles } from "lucide-react";
-import type { Stats } from "../api/types.gen";
+import { Link } from "react-router";
+import type { ModelTypeSummary, Stats } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TRIAL_NOTE, isTrial, modelLabel } from "../lib/modelTypes";
+import { TRIAL_NOTE, isTrial } from "../lib/modelTypes";
+import { modelScore } from "../lib/trainingWords";
 
 const GOLDEN_TARGET = 200;
 
 export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
   const api = useApi();
   const [stats, setStats] = useState<Stats | null>(null);
+  const [types, setTypes] = useState<ModelTypeSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     api.stats().then(setStats, (e: unknown) => setError(e instanceof Error ? e.message : "failed"));
+    api.modelTypes().then((t) => setTypes(t.items), () => undefined);
   }, [api]);
 
   useEffect(load, [load]);
@@ -60,7 +63,8 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
     );
   }
 
-  const { images, champions } = stats;
+  const { images } = stats;
+  const unreleased = types.filter((type) => type.chosen_not_released);
   const status = images.by_status;
   const waiting = status["proposed"] ?? 0;
   const trusted = (status["auto_accepted"] ?? 0) + (status["reviewed"] ?? 0);
@@ -80,10 +84,23 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
           <CircleAlert />
           <AlertTitle>No golden set yet</AlertTitle>
           <AlertDescription>
-            Review images and add some to the golden set. No model can be promoted to champion without it.
+            Review images and add some to the golden set. No model can be chosen without it.
           </AlertDescription>
         </Alert>
       ) : null}
+
+      {unreleased.length > 0 && (
+        <Alert data-testid="not-released">
+          <CircleAlert />
+          <AlertTitle>Chosen but not released</AlertTitle>
+          <AlertDescription>
+            <span>
+              {unreleased.map((type) => `${type.label} v${type.chosen?.version ?? "?"}`).join(", ")}: the gates do not run {unreleased.length === 1 ? "it" : "them"} yet.{" "}
+              <Link to="/releases" className="underline underline-offset-4">Go to Releases</Link>
+            </span>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat icon={<Images className="size-4" />} label="Images" value={images.total} note="in the hub" />
@@ -120,7 +137,7 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
               <Step done={images.audit_pending === 0} text={`Check ${images.audit_pending} auto-accepted images (AI audit)`} />
               <Step done={reviewed > 0 && images.plates_typed >= reviewed} text={`Type the plate number on every reviewed image (${images.plates_typed} of ${reviewed} done)`} />
               <Step done={images.golden >= GOLDEN_TARGET} text={`Add about ${GOLDEN_TARGET} reviewed images to the golden set (${reviewed} reviewed so far)`} />
-              <Step done={false} text="Train again, then promote a model that beats the champion" />
+              <Step done={false} text="Train again on the Models page. A model is chosen only when it beats the chosen one on the golden set" />
             </ul>
             <div className="flex flex-wrap gap-2">
               {onGoToReview && (
@@ -148,31 +165,12 @@ export function Overview({ onGoToReview }: { onGoToReview?: () => void }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Champion models</CardTitle>
-            <CardDescription>The models used today, one per task.</CardDescription>
+            <CardTitle className="text-base">Models</CardTitle>
+            <CardDescription>The four models, in the order a vehicle goes through them.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {Object.entries(champions).map(([task, champion]) => (
-              <div key={task} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-                <div className="min-w-0">
-                  <p className="font-medium">{modelLabel(task)}</p>
-                  {isTrial(task) && <p className="text-xs text-muted-foreground">{TRIAL_NOTE}</p>}
-                  <p className="truncate font-mono text-xs text-muted-foreground">{champion ? champion.id : "none"}</p>
-                </div>
-                {champion === null ? (
-                  task === "plate_ocr" ? (
-                    <Badge variant="outline">not trained yet</Badge>
-                  ) : (
-                    <Badge variant="destructive">no champion</Badge>
-                  )
-                ) : champion.exact !== null && champion.exact !== undefined ? (
-                  <Badge>{Math.round(champion.exact * 100)}% of plates exact</Badge>
-                ) : champion.map50_95 === null ? (
-                  <Badge variant="outline">not measured</Badge>
-                ) : (
-                  <Badge>mAP50-95 {champion.map50_95.toFixed(3)}</Badge>
-                )}
-              </div>
+            {types.map((type) => (
+              <ModelTile key={type.task} type={type} />
             ))}
           </CardContent>
         </Card>
@@ -218,5 +216,30 @@ function Step({ done, text }: { done: boolean; text: string }) {
       )}
       <span className={done ? "text-muted-foreground line-through" : undefined}>{text}</span>
     </li>
+  );
+}
+
+function ModelTile({ type }: { type: ModelTypeSummary }) {
+  const steps = [
+    { label: "Trained", done: type.chosen !== null || type.newest_candidate !== null },
+    { label: "Chosen", done: type.chosen !== null },
+    ...(type.in_bundle ? [{ label: "On the gates", done: type.chosen !== null && !type.chosen_not_released }] : []),
+  ];
+  return (
+    <div className="space-y-1 rounded-md border p-3 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <Link to={`/training/${type.task}`} className="font-medium underline-offset-4 hover:underline">{type.label}</Link>
+        <span className="text-muted-foreground">{type.chosen ? `v${type.chosen.version}` : "None chosen"}</span>
+      </div>
+      {isTrial(type.task) && <p className="text-xs text-muted-foreground">{TRIAL_NOTE}</p>}
+      {type.chosen && <p className="text-xs text-muted-foreground">{modelScore(type.chosen)}</p>}
+      <ol className="flex flex-wrap gap-x-3 text-xs" aria-label={`${type.label} steps`}>
+        {steps.map((step) => (
+          <li key={step.label} className={step.done ? "text-foreground" : "text-muted-foreground"}>
+            {step.done ? "✓" : "○"} {step.label}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

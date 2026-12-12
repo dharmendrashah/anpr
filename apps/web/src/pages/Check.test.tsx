@@ -31,7 +31,6 @@ describe("the old addresses lead to Check", () => {
   it("sends the overview's Start reviewing to the plates that are missing", async () => {
     const stats = {
       images: { total: 10, plates_typed: 0, plates_unreadable: 0, by_status: { proposed: 5 }, golden: 0, audit_pending: 0 },
-      champions: { plate: null, truck_front: null, plate_digits: null, plate_ocr: null },
       jobs: [],
     };
     renderAt("/overview", fakeApi({ stats: vi.fn(async () => stats) as never }));

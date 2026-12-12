@@ -1417,40 +1417,6 @@
       },
       "type": "object"
     },
-    "ChampionSummary": {
-      "properties": {
-        "exact": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "id": {
-          "type": "string"
-        },
-        "map50_95": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "exact",
-        "id",
-        "map50_95"
-      ],
-      "type": "object"
-    },
     "CheckCounts": {
       "description": "How many rows each view holds, for the other filters already applied.",
       "properties": {
@@ -5639,19 +5605,6 @@
     },
     "Stats": {
       "properties": {
-        "champions": {
-          "additionalProperties": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/ChampionSummary"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "object"
-        },
         "images": {
           "$ref": "#/$defs/ImageCounts"
         },
@@ -5663,7 +5616,6 @@
         }
       },
       "required": [
-        "champions",
         "images",
         "jobs"
       ],

@@ -1798,20 +1798,8 @@ export interface SoftwareVersion {
  * via the `definition` "Stats".
  */
 export interface Stats {
-  champions: {
-    [k: string]: ChampionSummary | null;
-  };
   images: ImageCounts;
   jobs: JobRecord[];
-}
-/**
- * This interface was referenced by `ApiContract`'s JSON-Schema
- * via the `definition` "ChampionSummary".
- */
-export interface ChampionSummary {
-  exact: number | null;
-  id: string;
-  map50_95: number | null;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
