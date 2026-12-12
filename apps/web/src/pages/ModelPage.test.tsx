@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ModelTypeSummary, ModelView, Verdict } from "../api/types.gen";
-import { renderAt } from "../test-utils";
+import { expectPlainWords, renderAt } from "../test-utils";
 
 const scored = (score: number) => ({ golden_version: "gold1234abcd", images: 200, map50: 0.9, map50_95: score, per_class_map50_95: {} });
 
@@ -105,6 +105,7 @@ describe("a model's page", () => {
     expect(within(rows[2] as HTMLElement).getByText("release 1.2.0")).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText("gold1234")).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText("added by hand")).toBeInTheDocument();
+    expectPlainWords();
   });
 
   it("links a version by its address and opens that version from the address", async () => {

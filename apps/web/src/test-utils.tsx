@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import type { Api } from "./api/client";
 import type { AgentDetail, AnalyticsView, CheckItem, DeviceStats, DeviceView, EventDetail, EventView, SoftwareView, VehicleCounts } from "./api/types.gen";
 import { ApiContext } from "./ApiContext";
@@ -88,6 +88,11 @@ export const analytics = (over: Partial<AnalyticsView> = {}): AnalyticsView => {
     strip_unavailable: false, ...over,
   };
 };
+
+/** The page must not use the old names for models or the raw codes of the API. "Put back in use" is a button, not a state. */
+export function expectPlainWords(): void {
+  expect(document.body.textContent).not.toMatch(/champion|retired|\bmAP|(?<!back )\bin use\b|truck_front|plate_digits|plate_ocr/i);
+}
 
 export function fakeApi(extra: Partial<Api> = {}): Api {
   return {

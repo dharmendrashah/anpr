@@ -12,7 +12,7 @@ function job(kind: string, result: Record<string, unknown>, message = "", params
 describe("jobOutcome", () => {
   it("says what a training run produced and why it was not promoted", () => {
     const text = jobOutcome(job("train", { model_id: "plate-1", map50_95: 0.5371, gate: { promote: false, reasons: ["gain too small"] } }));
-    expect(text).toBe("New model plate-1, scored 0.537. Not better than the model in use: gain too small.");
+    expect(text).toBe("New model plate-1, scored 0.537. Not better than the chosen model: gain too small.");
   });
 
   it("says a better model can be promoted", () => {

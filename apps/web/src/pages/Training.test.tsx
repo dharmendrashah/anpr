@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ModelTypeSummary, ModelView } from "../api/types.gen";
-import { renderAt } from "../test-utils";
+import { expectPlainWords, renderAt } from "../test-utils";
 import { buildJob } from "./Training";
 
 const candidate: ModelView = {
@@ -75,6 +75,12 @@ describe("Training", () => {
     const rows = await screen.findAllByRole("link", { name: /finder|reader/ });
     expect(rows.map((link) => link.textContent)).toEqual(["Vehicle front finder", "Plate finder", "Digit reader", "Digit and letter reader"]);
     expect(rows[1]).toHaveAttribute("href", "/training/plate");
+  });
+
+  it("uses the plain names for models and states", async () => {
+    show(fakeApi());
+    await screen.findByRole("link", { name: "Plate finder" });
+    expectPlainWords();
   });
 
   it("shows for each model what is chosen, the newest run, and what the gates run", async () => {
@@ -194,7 +200,7 @@ describe("Training", () => {
     const api = fakeApi();
     vi.mocked(api.jobs).mockResolvedValue({ items: [finished({ model_id: "plate-new", map50_95: 0.5371, gate: { promote: false, reasons: ["gain too small"] } })] });
     show(api);
-    expect(await screen.findByText(/New model plate-new, scored 0.537. Not better than the model in use: gain too small./)).toBeInTheDocument();
+    expect(await screen.findByText(/New model plate-new, scored 0.537. Not better than the chosen model: gain too small./)).toBeInTheDocument();
     expect(screen.getByText("Train the plate finder")).toBeInTheDocument();
   });
 

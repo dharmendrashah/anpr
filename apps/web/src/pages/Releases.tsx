@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { PackageCheck, Rocket, Undo2 } from "lucide-react";
-import type { DeviceView, ModelRecord, ModelTypeSummary, ReleaseView } from "../api/types.gen";
+import type { DeviceView, ModelTypeSummary, ModelView, ReleaseView } from "../api/types.gen";
 import type { Api } from "../api/client";
 import { useApi } from "../ApiContext";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,7 +22,12 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
 
-function ReleaseRow({ release, all, gates, onChanged, onError }: { release: ReleaseView; all: ReleaseView[]; gates: DeviceView[]; onChanged: () => void; onError: (message: string | null) => void }) {
+function versionName(models: ModelView[], id: string): string {
+  const found = models.find((m) => m.id === id);
+  return found ? `v${found.version}` : "a removed model";
+}
+
+function ReleaseRow({ release, all, gates, models, onChanged, onError }: { release: ReleaseView; all: ReleaseView[]; gates: DeviceView[]; models: ModelView[]; onChanged: () => void; onError: (message: string | null) => void }) {
   const api = useApi();
   const word = releaseWord(release, all);
   const running = gates.filter((g) => g.release_version === release.version).map((g) => g.id);
@@ -74,8 +79,8 @@ function ReleaseRow({ release, all, gates, onChanged, onError }: { release: Rele
       {BUNDLE_TASKS.map((task) => {
         const model = release.models[task];
         return (
-          <TableCell key={task} className="font-mono text-xs">
-            {model?.model_id ?? ""}
+          <TableCell key={task} className="text-sm">
+            {model ? versionName(models, model.model_id) : ""}
             {model && model.status !== "champion" && <div className="font-sans text-amber-700">{model.status === null ? "record removed" : `now ${modelStatusName(model.status).toLowerCase()}`}</div>}
           </TableCell>
         );
@@ -224,7 +229,7 @@ function ModelsOnGates({ types }: { types: ModelTypeSummary[] }) {
   );
 }
 
-function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseView[]; models: ModelRecord[]; gates: DeviceView[]; onCreated: () => void }) {
+function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseView[]; models: ModelView[]; gates: DeviceView[]; onCreated: () => void }) {
   const api = useApi();
   const suggested = suggestVersion(releases);
   const [version, setVersion] = useState<string | null>(null);
@@ -274,7 +279,7 @@ function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseV
                 <span className="font-medium">{modelLabel(task)}:</span>
                 {model ? (
                   <>
-                    <span className="font-mono text-xs">{model.id}</span>
+                    <span>v{model.version}</span>
                     <span className="text-muted-foreground">{modelScore(model)}</span>
                   </>
                 ) : (
@@ -304,7 +309,7 @@ function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseV
                   <Label htmlFor="pilot-front">Vehicle front finder</Label>
                   <select id="pilot-front" className="h-9 w-full rounded-md border bg-transparent px-2 text-sm" value={frontChoice?.id ?? ""} onChange={(e) => setFront(e.target.value)}>
                     {frontChoices.map((m) => (
-                      <option key={m.id} value={m.id}>{m.id} ({m.status === "champion" ? "chosen" : "passed the exam"})</option>
+                      <option key={m.id} value={m.id}>v{m.version} ({m.status === "champion" ? "chosen" : "passed the exam"})</option>
                     ))}
                   </select>
                 </div>
@@ -341,7 +346,7 @@ function NewRelease({ releases, models, gates, onCreated }: { releases: ReleaseV
 export function Releases() {
   const api = useApi();
   const [releases, setReleases] = useState<ReleaseView[]>([]);
-  const [models, setModels] = useState<ModelRecord[]>([]);
+  const [models, setModels] = useState<ModelView[]>([]);
   const [types, setTypes] = useState<ModelTypeSummary[]>([]);
   const [gates, setGates] = useState<DeviceView[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -400,7 +405,7 @@ export function Releases() {
               </TableHeader>
               <TableBody>
                 {releases.map((release) => (
-                  <ReleaseRow key={release.version} release={release} all={releases} gates={gates} onChanged={() => void load()} onError={setActionError} />
+                  <ReleaseRow key={release.version} release={release} all={releases} gates={gates} models={models} onChanged={() => void load()} onError={setActionError} />
                 ))}
               </TableBody>
             </Table>

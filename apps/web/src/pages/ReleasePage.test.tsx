@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { ModelTypeSummary, ModelView, ReleaseView } from "../api/types.gen";
-import { renderAt } from "../test-utils";
+import { expectPlainWords, renderAt } from "../test-utils";
 import { baselineFor } from "./ReleasePage";
 
 const file = (id: string, status: "champion" | "retired" | "candidate" | null = "champion") => ({ model_id: id, sha256: "a", size_bytes: 1, status });
@@ -71,6 +71,7 @@ describe("a release's page", () => {
   it("flags a replaced model in a released release", async () => {
     show([release("1.0.0", { is_current: true, models: bundle("p1", "retired") })], "/releases/1.0.0");
     expect(await screen.findByText("replaced since")).toBeInTheDocument();
+    expectPlainWords();
   });
 
   it("withdraws a released release after a second press and says it goes back to the previous one", async () => {

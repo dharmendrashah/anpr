@@ -62,7 +62,7 @@ export const ROUTES: AppRoute[] = [
   { path: "/cameras", title: "Cameras", element: <Cameras />, nav: { label: "Cameras", to: "/cameras", icon: Camera, group: "Work" } },
   { path: "/cameras/:gateId/:cameraId", title: "Camera", element: <CameraPage /> },
   { path: "/review", title: "Check", element: <ToCheck side="pictures" /> },
-  { path: "/training", title: "Training", element: <Training />, nav: { label: "Training", to: "/training", icon: Cpu, group: "Models" } },
+  { path: "/training", title: "Models", element: <Training />, nav: { label: "Models", to: "/training", icon: Cpu, group: "Models" } },
   { path: "/training/:task", title: "Model", element: <ModelPage /> },
   { path: "/releases/:version", title: "Releases", element: <ReleasePage /> },
   { path: "/releases", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },

@@ -231,7 +231,10 @@ Net: no model beats its champion, so accepted-read accuracy does not move from r
 ## Models, training and releases (plan 26), 12 Dec
 
 Done and pushed: step 1 (model types list, per-type version numbers, `compare` verdict, `/api/model-types`, `/api/models/compare`), step 2 (`promoted_at`/`promoted_by`, put back in use, promote and put back refused while a run of that model is going), step 3 and 4 (Training page is a table of the four models plus Data jobs; `/training/<code>` model page with verdict, Promote, Put back in use, measures table and chart, Versions table, Train form; the hub refuses a `train` job for a model it does not train with a finder run).
-Next: step 5 (Releases), 6 (Overview), 7 (language pass), 8 (auto-promote, off by default; not turned on before the owner has seen one run's verdict).
+Step 5 (Releases, pushed): a proposal banner (one click makes the draft; a stale draft is flagged and offers Rebuild draft, which sets it aside and makes the next minor version), a four-row table, and a real page at `/releases/<version>` (what changed against the release on the gates, how the gates did on it, Release with a second press, Withdraw, Discard). The hub refusal text says "only a chosen model can be released".
+Step 6 (Overview, pushed): four tiles (name, version, score, Trained / Chosen / On the gates), a call-out for chosen but not released, a count on the Releases menu item; `Stats.champions` removed.
+Step 7 (language pass, in progress this commit): nav item and page title are "Models"; glossary has no champion or mAP; releases table shows "v3" not the model id; a test (`expectPlainWords`) fails on champion, retired, mAP, "in use" and raw code names on Training, model page, Releases, release page and Overview. "Put back in use" stays as the button name (the plan keeps it).
+Next: step 8 (auto-promote, off by default; not turned on before the owner has seen one run's verdict).
 Not verified: the live pages after deploy (needs `HUB_TOKEN` and a look), the CI result of the step 1 and 2 pushes.
 
 ## Todo (kept for later)

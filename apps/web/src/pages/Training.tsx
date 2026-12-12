@@ -89,7 +89,7 @@ export function Training() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight">Training</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Models</h2>
         <p className="text-sm text-muted-foreground">The four models, in the order a vehicle goes through them. Open one to train it and to see how it compares. A model is chosen only when it scores better on the <Term term="golden">golden set</Term>.</p>
       </div>
 

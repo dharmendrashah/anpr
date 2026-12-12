@@ -36,8 +36,8 @@ function gateWords(gate: unknown): string {
   const promote: unknown = Reflect.get(gate, "promote");
   const reasons: unknown = Reflect.get(gate, "reasons");
   const why = Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === "string").join("; ") : "";
-  if (promote === true) return " It beat the model in use on the golden set and can be promoted.";
-  return why ? ` Not better than the model in use: ${why}.` : " Not better than the model in use.";
+  if (promote === true) return " It beat the chosen model on the golden set and can be promoted.";
+  return why ? ` Not better than the chosen model: ${why}.` : " Not better than the chosen model.";
 }
 
 /** One sentence on what a finished job did. It reads only keys the job handlers write, else the message. */

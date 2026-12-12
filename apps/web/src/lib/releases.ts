@@ -43,11 +43,11 @@ export function versionProblem(version: string, releases: ReleaseView[]): string
   return null;
 }
 
-export function championOf(models: ModelRecord[], task: BundleTask): ModelRecord | null {
+export function championOf<T extends ModelRecord>(models: T[], task: BundleTask): T | null {
   return models.find((m) => m.task === task && m.status === "champion") ?? null;
 }
 
-export function candidatesOf(models: ModelRecord[], task: BundleTask): ModelRecord[] {
+export function candidatesOf<T extends ModelRecord>(models: T[], task: BundleTask): T[] {
   return models.filter((m) => m.task === task && m.status === "candidate");
 }
 
@@ -63,7 +63,7 @@ export function releaseWord(release: ReleaseView, all: ReleaseView[]): ReleaseWo
   return newerPilot ? "Replaced" : "On one gate";
 }
 
-/** Why a release cannot go to every gate yet, or null when every model in it is in use as a champion. */
+/** Why a release cannot go to every gate yet, or null when every model in it is chosen. */
 export function allGatesProblem(release: ReleaseView): string | null {
   const behind = BUNDLE_TASKS.filter((task) => release.models[task]?.status !== "champion");
   if (behind.length === 0) return null;
@@ -71,7 +71,7 @@ export function allGatesProblem(release: ReleaseView): string | null {
 }
 
 /** A front finder that has not been promoted but passed the exam may be piloted on one gate. */
-export function pilotFrontFinders(models: ModelRecord[]): ModelRecord[] {
+export function pilotFrontFinders<T extends ModelRecord>(models: T[]): T[] {
   return models.filter((m) => m.task === "truck_front" && (m.status === "champion" || (m.status === "candidate" && m.front_exam?.passed === true)));
 }
 

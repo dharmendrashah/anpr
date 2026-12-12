@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "../api/client";
 import type { DeviceView, ModelRecord, ModelTypeSummary, ModelView, ReleaseView } from "../api/types.gen";
-import { renderAt } from "../test-utils";
+import { expectPlainWords, renderAt } from "../test-utils";
 
-const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelRecord => ({
-  id, task, status, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null, promoted_at: null, promoted_by: null,
+const model = (task: string, id: string, status: ModelRecord["status"] = "champion"): ModelView => ({
+  id, task, status, version: 1, released_in: [], promotion: null, created_at: "t", dataset_version: null, parent_id: null, weights_uri: "u", front_exam: null, front_exam_ref: null, promoted_at: null, promoted_by: null,
   metrics: task === "plate_digits" ? null : { golden_version: "g", images: 100, map50: 0.9, map50_95: 0.5, per_class_map50_95: {} },
   ocr: task === "plate_digits" ? { golden_version: "g", images: 150, exact: 0.8, digits_exact: 0.8, letters_exact: 0, char_accuracy: 0, by_blur: {}, sure_reads: 0, sure_exact: 0 } : null,
 });
-const pilotCapable = (over: Partial<ModelRecord> = {}): ModelRecord => ({ ...model("truck_front", "truck_front-2", "candidate"), ...over });
+const pilotCapable = (over: Partial<ModelRecord> = {}): ModelView => ({ ...model("truck_front", "truck_front-2", "candidate"), ...over });
 const champions = [model("truck_front", "truck_front-1"), model("plate", "plate-1"), model("plate_digits", "plate_digits-1")];
 
 const release = (over: Partial<ReleaseView> = {}): ReleaseView => ({
@@ -30,7 +30,7 @@ describe("Releases page", () => {
     show();
     const row = (await screen.findByRole("link", { name: "1.0.0" })).closest("tr") as HTMLElement;
     expect(within(row).getByText("On all gates")).toBeInTheDocument();
-    expect(within(row).getByText("plate_digits-1")).toBeInTheDocument();
+    expect(within(row).getAllByText("v1")).toHaveLength(3);
     expect(within(row).getByText("first")).toBeInTheDocument();
   });
   it("marks a pilot with its gate and names that gate on the confirm button", async () => {
@@ -211,6 +211,8 @@ describe("Releases page", () => {
 
     it("lists the four models with what is chosen and what the gates run, the fourth in no release", async () => {
       show({ modelTypes: vi.fn(async () => ({ items: types() })) });
+      await screen.findByRole("link", { name: "Plate finder" });
+      expectPlainWords();
       const row = (await screen.findByRole("link", { name: "Plate finder" })).closest("tr") as HTMLElement;
       expect(within(row).getByText("v2")).toBeInTheDocument();
       expect(within(row).getByText("A newer model is chosen but not released.")).toBeInTheDocument();

@@ -44,7 +44,7 @@ describe("App", () => {
 
     it("builds the sidebar from the route table, with every page linked", () => {
       at("/overview");
-      for (const [name, href] of [["Overview", "/overview"], ["Check", "/check"], ["Gates", "/gates"], ["Training", "/training"], ["Releases", "/releases"]] as const) {
+      for (const [name, href] of [["Overview", "/overview"], ["Check", "/check"], ["Gates", "/gates"], ["Models", "/training"], ["Releases", "/releases"]] as const) {
         expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
       }
     });

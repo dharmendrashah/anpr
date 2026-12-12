@@ -142,7 +142,7 @@ export function ModelPage() {
     <div className="space-y-6">
       <div>
         <p className="text-sm text-muted-foreground">
-          <Link to="/training" className="underline underline-offset-4">Training</Link>
+          <Link to="/training" className="underline underline-offset-4">Models</Link>
         </p>
         <h2 className="text-xl font-semibold tracking-tight">{type.label}</h2>
         <p className="text-sm text-muted-foreground">{type.does}</p>
