@@ -91,6 +91,26 @@ Each pass stores `frames_seen`, the number of frames in which the vehicle was se
 
 If the finder cannot reach the target: a small second check on the gate's front crop (front, rear, side), trained from the same 682 marks. It needs no new boxes and keeps the finder at one class, but it is a new model on the gate (extra load and latency, not measured), a new job and a new release slot. Build it only if step 5 fails. A per-gate closeness line (front bottom edge) only for `gate-wb2-left` and `-right` if step 1 confirms it.
 
+## Timing: can the detection pipeline stay within 0.5 s? (measured on all 877 captures)
+
+The gate records the time of each stage for the best frame of a pass, without the backend call.
+
+| Stage (ms) | median | 90th percentile | slowest |
+|---|---|---|---|
+| Vehicle finder | 90 | 117 | 167 |
+| Plate finder | 65 | 91 | 260 |
+| Digit reader | 80 | 126 | 1,185 |
+| **All three, without the backend** | **213** | **327** | **1,554** |
+| Backend call (405 captures) | 860 | 1,225 | 5,220 |
+
+- **Per frame, yes.** 873 of 877 captures (99.5%) took 500 ms or less. Medians by gate: `gate-wb1-left` 204, `gate-wb1-right` 267, `gate-wb2-left` 267, `gate-wb2-right` 191. The same on every software version, so the 1.7.0 changes did not slow it.
+- **Room left:** about 170 ms at the 90th percentile (about 70 ms on `gate-wb1-right`, where the 90th percentile is 371). A second small model fits only if it costs under about 50 ms; measure it on a gate before choosing it.
+- **The gate looks at about 3 frames a second** (350 ms between frames, one in 5). A frame takes about 213 ms, so it keeps up, but with little spare time on `gate-wb1-right` and `gate-wb2-left`.
+- **Slow cases:** 4 captures over 500 ms, mostly the digit reader (one 1,185 ms). Not explained yet.
+- **From the vehicle arriving to the answer, no.** The gate waits until the vehicle has been gone for 2 seconds (`gap_seconds`), then judges. A pass lasts a median 2.8 s (a quarter run past 6 s). So the answer comes about 5 s after the vehicle appears, and the 0.5 s covers only the work on each frame. The backend call then adds about 0.9 s.
+- **The frame rule adds no delay.** Five frames is about 1.7 s of presence, less than the wait that already happens. If the owner wants an answer sooner (decide as soon as a confident read exists, and shorten the wait), then the frame rule and the voting need a new design. That is a different change; I would not do it now.
+- **Not measured:** time to grab and decode the camera frame, to save the picture and to upload. The recorded numbers cover the three models only. Measure the whole loop on a gate before promising 0.5 s end to end.
+
 ## Decisions for the owner
 
 1. Replace the 10% size rule (edge 1.8.0, on no gate) with "seen in 5 frames and front 5%" in a new 1.9.0, trial on `gate-wb1-right`.
