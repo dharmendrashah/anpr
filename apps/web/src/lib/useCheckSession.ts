@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
-import type { CheckItem, ImageView } from "../api/types.gen";
+import type { CheckItem } from "../api/types.gen";
 import { useApi } from "../ApiContext";
-import { type Distance, DISTANCE_TEXT, distanceBody, nearOf } from "./checkAnswer";
-import { loadBatch, type RunQueue } from "./checkLoader";
+import { loadBatch } from "./checkLoader";
+import { PictureGone, type Flow } from "./checkFlows";
 import { admit, answered, dropped, EMPTY_QUEUE, needsMore, restored, seen, skipped, type Queue } from "./checkQueue";
 import { retryOnce429 } from "./retry";
 
-export type PictureState = { kind: "loading" } | { kind: "ready"; image: ImageView } | { kind: "failed"; message: string };
+export type PictureState<P> = { kind: "loading" } | { kind: "ready"; picture: P } | { kind: "failed"; message: string };
 export interface Notice {
   tone: "saved" | "info" | "error";
   text: string;
@@ -19,15 +19,15 @@ const messageOf = (e: unknown, fallback: string) => (e instanceof Error ? e.mess
  * One run through a queue: the picture to answer now, saving, taking an answer back, skipping, and
  * reading the next pictures ahead of time. The page only draws what this returns.
  */
-export function useCheckSession(run: RunQueue) {
+export function useCheckSession<P, A, S>(flow: Flow<P, A, S>) {
   const api = useApi();
   const [queue, setQueue] = useState<Queue>(EMPTY_QUEUE);
   const [reading, setReading] = useState(true);
   const [readError, setReadError] = useState<string | null>(null);
-  const [picture, setPicture] = useState<PictureState>({ kind: "loading" });
+  const [picture, setPicture] = useState<PictureState<P>>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [last, setLast] = useState<{ item: CheckItem; saved: ImageView } | null>(null);
+  const [last, setLast] = useState<{ item: CheckItem; saved: S } | null>(null);
   const [retry, setRetry] = useState(0);
 
   const queueRef = useRef(queue);
@@ -37,23 +37,21 @@ export function useCheckSession(run: RunQueue) {
   };
   const ended = useRef(false);
   const inFlight = useRef(false);
-  const images = useRef(new Map<string, Promise<ImageView>>());
+  const pictures = useRef(new Map<string, Promise<P>>());
 
-  const imageOf = useCallback(
-    (item: CheckItem): Promise<ImageView> => {
-      const id = item.image_id;
-      if (id === null) return Promise.reject(new Error("this capture has no saved picture"));
-      const known = images.current.get(id);
+  const pictureOf = useCallback(
+    (item: CheckItem): Promise<P> => {
+      const known = pictures.current.get(item.id);
       if (known) return known;
-      const loading = retryOnce429(() => api.image(id));
-      images.current.set(id, loading);
+      const loading = flow.load(api, item);
+      pictures.current.set(item.id, loading);
       loading.then(
-        (image) => void (new Image().src = image.url),
-        () => images.current.delete(id),
+        (loaded) => void (new Image().src = flow.url(loaded)),
+        () => pictures.current.delete(item.id),
       );
       return loading;
     },
-    [api],
+    [api, flow],
   );
 
   const readMore = useCallback(async () => {
@@ -62,8 +60,8 @@ export function useCheckSession(run: RunQueue) {
     setReading(true);
     try {
       const before = queueRef.current;
-      const batch = await retryOnce429(() => loadBatch(api, run, seen(before)));
-      update((now) => admit(now, batch.items, batch.total));
+      const batch = await retryOnce429(() => loadBatch(api, flow.query, seen(before), flow.usable));
+      update((now) => admit(now, batch.items, batch.total, flow.usable));
       setReadError(null);
       const now = queueRef.current;
       if (now.waiting.length + (now.current ? 1 : 0) <= before.waiting.length + (before.current ? 1 : 0)) ended.current = true;
@@ -74,7 +72,7 @@ export function useCheckSession(run: RunQueue) {
       inFlight.current = false;
       setReading(false);
     }
-  }, [api, run]);
+  }, [api, flow]);
 
   useEffect(() => {
     if (needsMore(queue)) void readMore();
@@ -86,13 +84,13 @@ export function useCheckSession(run: RunQueue) {
     if (!current) return;
     let live = true;
     setPicture({ kind: "loading" });
-    imageOf(current).then(
-      (image) => live && setPicture({ kind: "ready", image }),
+    pictureOf(current).then(
+      (loaded) => live && setPicture({ kind: "ready", picture: loaded }),
       (e: unknown) => {
         if (!live) return;
-        if (e instanceof ApiError && e.status === 404) {
+        if (e instanceof PictureGone) {
           update(dropped);
-          setNotice({ tone: "info", text: "That picture is not here any more. Moved on." });
+          setNotice({ tone: "info", text: e.message });
         } else setPicture({ kind: "failed", message: messageOf(e, "could not load the picture") });
       },
     );
@@ -103,20 +101,20 @@ export function useCheckSession(run: RunQueue) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, retry]);
   useEffect(() => {
-    for (const item of queueRef.current.waiting.slice(0, 2)) void imageOf(item).catch(() => undefined);
-  }, [nextIds, imageOf]);
+    for (const item of queueRef.current.waiting.slice(0, 2)) void pictureOf(item).catch(() => undefined);
+  }, [nextIds, pictureOf]);
 
-  const answer = async (distance: Distance) => {
+  const answer = async (said: A) => {
     if (busy || !current || picture.kind !== "ready") return;
     setBusy(true);
     setNotice(null);
     try {
-      const saved = await api.review(picture.image.id, distanceBody(picture.image, nearOf(distance)));
+      const saved = await flow.save(api, current, picture.picture, said);
       setLast({ item: current, saved });
       update(answered);
-      setNotice({ tone: "saved", text: `Saved: ${DISTANCE_TEXT[distance]}.` });
+      setNotice({ tone: "saved", text: `Saved: ${flow.said(said)}.` });
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+      if (e instanceof ApiError && flow.skipOn.includes(e.status)) {
         update(dropped);
         setNotice({ tone: "info", text: `Skipped, it cannot be answered here: ${e.message}` });
       } else setNotice({ tone: "error", text: `Not saved: ${messageOf(e, "no answer from the hub")}. Tap the answer to try again.` });
@@ -135,8 +133,8 @@ export function useCheckSession(run: RunQueue) {
     if (busy || !last) return;
     setBusy(true);
     try {
-      await api.review(last.saved.id, distanceBody(last.saved, null));
-      if (last.item.image_id) images.current.delete(last.item.image_id);
+      await flow.undo(api, last.item, last.saved);
+      pictures.current.delete(last.item.id);
       update((now) => restored(now, last.item));
       setLast(null);
       setNotice({ tone: "info", text: "Answer taken back." });

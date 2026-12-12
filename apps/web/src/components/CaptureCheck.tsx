@@ -5,6 +5,7 @@ import { useApi } from "../ApiContext";
 import type { EditableBox } from "../lib/editableBox";
 import { BoxEditor, colorOf } from "./BoxEditor";
 import { PlateZoom } from "./PlateZoom";
+import { usePictureSize } from "../lib/usePictureSize";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,18 +19,6 @@ const PLATE = HUB_CLASSES.indexOf("plate");
 const FRONT = HUB_CLASSES.indexOf("truck_front");
 const isTyping = (target: EventTarget | null) =>
   !!target && ["INPUT", "SELECT", "TEXTAREA"].includes((target as HTMLElement).tagName);
-
-/** The picture's own size, which the enlarged plate needs and the event does not carry. */
-function usePictureSize(url: string): { width: number; height: number } | null {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  useEffect(() => {
-    setSize(null);
-    const image = new Image();
-    image.onload = () => setSize({ width: image.naturalWidth, height: image.naturalHeight });
-    image.src = url;
-  }, [url]);
-  return size;
-}
 
 interface Props {
   event: EventDetail & { image_url: string };

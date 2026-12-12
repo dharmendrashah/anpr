@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import type { Distance } from "../lib/checkAnswer";
 import type { Notice } from "../lib/useCheckSession";
+import { RunNotice } from "./RunParts";
 
 interface Props {
   /** An answer is being saved. */
@@ -17,22 +18,16 @@ interface Props {
   onUndo: () => void;
 }
 
-const NOTICE_TONE: Record<Notice["tone"], string> = {
-  saved: "border-emerald-300 bg-emerald-50 text-emerald-900",
-  info: "border-border bg-muted text-foreground",
-  error: "border-red-300 bg-red-50 text-red-900",
-};
-
 /** The one question about the picture on show, and what happened to the last answer. */
 export function CheckPanel({ saving, waiting, editorLink, notice, canUndo, onAnswer, onSkip, onUndo }: Props) {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Is the vehicle close enough for its plate to be read?</h2>
       <div className="grid grid-cols-2 gap-3">
-        <Button type="button" size="lg" className="h-14 text-base" disabled={saving || waiting} onClick={() => onAnswer("close")}>
+        <Button type="button" size="lg" className="h-auto min-h-14 whitespace-normal py-2 text-base" disabled={saving || waiting} onClick={() => onAnswer("close")}>
           {saving ? "Saving..." : "1  Yes, close enough"}
         </Button>
-        <Button type="button" size="lg" variant="outline" className="h-14 text-base" disabled={saving || waiting} onClick={() => onAnswer("far")}>
+        <Button type="button" size="lg" variant="outline" className="h-auto min-h-14 whitespace-normal py-2 text-base" disabled={saving || waiting} onClick={() => onAnswer("far")}>
           {saving ? "Saving..." : "2  No, too far"}
         </Button>
       </div>
@@ -47,16 +42,7 @@ export function CheckPanel({ saving, waiting, editorLink, notice, canUndo, onAns
           </Link>
         </Button>
       </div>
-      {notice && (
-        <div role="status" className={`flex items-center justify-between gap-3 rounded-md border p-3 text-base ${NOTICE_TONE[notice.tone]}`}>
-          <span>{notice.text}</span>
-          {canUndo && notice.tone === "saved" && (
-            <Button type="button" variant="outline" onClick={onUndo}>
-              Undo (Z)
-            </Button>
-          )}
-        </div>
-      )}
+      <RunNotice notice={notice} canUndo={canUndo} onUndo={onUndo} />
     </div>
   );
 }

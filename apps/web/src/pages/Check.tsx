@@ -122,6 +122,9 @@ export function Check() {
             {SIDE_LABEL[one]}
           </Button>
         ))}
+        <Button asChild size="sm" variant="outline" className="ml-auto">
+          <Link to="/check/run?run=new">Check one by one</Link>
+        </Button>
       </div>
       {side === "all" ? <CheckAll /> : side === "gate" ? <CaptureList /> : <Review />}
     </div>

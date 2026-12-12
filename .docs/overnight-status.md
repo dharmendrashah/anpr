@@ -350,3 +350,10 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Plan v5 in `.docs/29-check-page-simplify-plan.md` (five review rounds, scores 7.5 at round 4, no hub change). R1 is live after the hub deploy: counts line "Fronts with no close-or-far answer: N" (about 132, 21 of them reference pictures), a "Close or far?" marker on rows, bulk button renamed. Lesson L73.
 - Why the exam count did not move: the owner's 32 checks were mostly "not a front"; the fronts missing a close-or-far answer sat behind an unlinked filter. About 111 can be answered, about 70 expected "yes", 32 needed.
 - Next: R2 runner for that queue (one tap per picture). Not verified: R1 in a browser by eye.
+
+## 12 Dec: `/check` one-by-one pages, R2 and R3 built
+- R2 `/check/run` (queue "missing": checked fronts with no close-or-far answer) pushed as `92bfa1a`. R3 `/check/run?run=new` (new gate captures: five answers, then the plate when close) built next. The old page has a "Check one by one" button and the "Fronts with no close-or-far answer" count opens R2.
+- Both share one session (`useCheckSession` with a flow per queue in `checkFlows.ts`). A queue switch shows only when the other queue has work.
+- Deviations from plan v5: no `item=` in the address (a reload resumes from the hub list); no "Ask the AI" button in the plate step (the gate read is offered, AI suggestion left to the full editor); audit (blind) captures are left out of the new queue; R4 (runner as the default for `/check`) is held until the owner has used R2 and R3.
+- Not verified: any save against the live hub by writing (the browser pass used a read-only proxy, so only reads and layout were seen at 1280 and 360 px); undo of `near_enough` on the live hub (the hub code accepts null).
+- Ask the owner to try `/check/run` and `/check/run?run=new`, answer the fronts list, and report how it feels.

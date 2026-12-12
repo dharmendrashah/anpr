@@ -1,6 +1,7 @@
-import type { ImageView, ReviewBody } from "../api/types.gen";
+import type { CaptureReviewBody, ImageView, NotFrontKind, ReviewBody } from "../api/types.gen";
+import type { EditableBox } from "./editableBox";
 import type { PlateEntry } from "./review";
-import { toImageBody } from "./captureReview";
+import { toCaptureBody, toImageBody } from "./captureReview";
 import { startingBoxes } from "./review";
 
 /** What the person said about how near the vehicle is. */
@@ -25,3 +26,21 @@ export function distanceBody(image: ImageView, near: boolean | null): ReviewBody
 }
 
 export const nearOf = (answer: Distance): boolean => answer === "close";
+
+/** What a person said about a gate capture nobody has checked yet. */
+export type NewAnswer =
+  | { kind: "front"; near: boolean; plate: PlateEntry; boxes: readonly EditableBox[] }
+  | { kind: "not_front"; why: NotFrontKind };
+
+export const NOT_FRONT_TEXT: Record<NotFrontKind, string> = { rear: "back of the vehicle", side: "side of the vehicle", no_vehicle: "no vehicle" };
+
+/** A plate too far away to read is nothing to type: it is saved as "cannot be read". */
+export const FAR_PLATE: PlateEntry = { text: "", unreadable: true };
+
+/** The same body the full form sends for the same answers. */
+export function newBody(answer: NewAnswer): CaptureReviewBody {
+  return answer.kind === "front" ? toCaptureBody(true, answer.near, null, answer.boxes, answer.plate) : toCaptureBody(false, null, answer.why, [], FAR_PLATE);
+}
+
+export const saidAbout = (answer: NewAnswer): string =>
+  answer.kind === "not_front" ? NOT_FRONT_TEXT[answer.why] : answer.near ? "front, close enough" : "front, too far";

@@ -18,16 +18,13 @@ export const EMPTY_QUEUE: Queue = { current: null, waiting: [], gone: new Set(),
 /** Reference and exam pictures cannot be changed. */
 export const isFrozen = (item: CheckItem): boolean => item.exam || item.golden;
 
-/** The picture a person can answer about: it needs its saved picture. */
-export const hasPicture = (item: CheckItem): boolean => item.image_id !== null;
-
 const advance = (queue: Queue): Queue => {
   const [next, ...rest] = queue.waiting;
   return { ...queue, current: next ?? null, waiting: rest };
 };
 
-/** Add what the hub sent. Items seen before are ignored; frozen ones are counted and left out. */
-export function admit(queue: Queue, items: readonly CheckItem[], total: number): Queue {
+/** Add what the hub sent. Items seen before are ignored; frozen ones are counted and left out, and so are ones with no picture to answer about. */
+export function admit(queue: Queue, items: readonly CheckItem[], total: number, usable: (item: CheckItem) => boolean): Queue {
   const known = new Set(seen(queue));
   const gone = new Set(queue.gone);
   const fresh: CheckItem[] = [];
@@ -38,7 +35,7 @@ export function admit(queue: Queue, items: readonly CheckItem[], total: number):
     if (isFrozen(item)) {
       gone.add(item.id);
       frozen += 1;
-    } else if (hasPicture(item)) {
+    } else if (usable(item)) {
       fresh.push(item);
     } else {
       gone.add(item.id);

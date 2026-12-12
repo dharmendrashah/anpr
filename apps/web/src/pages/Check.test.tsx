@@ -95,6 +95,11 @@ describe("the counts line", () => {
     expect(line.querySelectorAll("a")).toHaveLength(3);
   });
 
+  it("links the one-by-one page for new captures from the tabs", async () => {
+    renderAt("/check");
+    expect(await screen.findByRole("link", { name: "Check one by one" })).toHaveAttribute("href", "/check/run?run=new");
+  });
+
   it("links the fronts with no close-or-far answer to the one-by-one page, asking for a 30 day count", async () => {
     const api = fakeApi({ edgeEvents: vi.fn(async (query) => ({ items: [], total: query.near ? 132 : 3, counts: { all: 12, needs_look: 3, checked: 1, wrong: 1 } })) as never });
     renderAt("/check", api);
