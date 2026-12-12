@@ -21,6 +21,7 @@ from anpr_core.job_params import (
     TrainOcrParams,
 )
 from anpr_core.models import ModelRecord
+from anpr_core.passed import PassedSummary
 from anpr_core.records import PLATE_PATTERN
 from anpr_core.tasks import HUB_CLASSES
 from anpr_core.verdict import Measure, Verdict
@@ -77,6 +78,7 @@ SCHEMA_PATH = Path(__file__).resolve().parent.parent / "apps/web/src/api/schema.
 
 CONTRACT: tuple[type[BaseModel], ...] = (
     CheckPage,
+    PassedSummary,
     AgentDetail,
     HealthPage,
     CameraSave,

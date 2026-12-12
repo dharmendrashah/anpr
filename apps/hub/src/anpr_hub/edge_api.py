@@ -17,7 +17,7 @@ from datetime import timedelta, timezone
 from typing import Literal
 
 from anpr_core.boxes import Box
-from anpr_core.capture_filter import EventCounts, apply_filters, read_bounds
+from anpr_core.capture_filter import EventCounts, Filtered, FilterSpec, apply_filters, read_bounds
 from anpr_core.edge import (
     ID_PATTERN,
     MAX_LABELS,
@@ -1036,14 +1036,22 @@ class EdgeService:
                 else frozenset()
             )
             spec = replace(spec, only_images=exam)
+        found = self._filtered(spec)
+        ordered = _sorted(found.events, query.get("sort", "newest"), query.get("seed", ""))
+        return ordered, found.counts, found.twins
+
+    def window_events(self, query: Mapping[str, str]) -> list[EdgeEvent]:
+        """Every capture the window and the filters in `query` keep, in no particular order."""
+        spec = list_spec(query, parse_time(self.clock()), MAX_LIST_DAYS)
+        return self._filtered(spec).events
+
+    def _filtered(self, spec: FilterSpec) -> Filtered:
         start, end = read_bounds(spec)
         try:
             read = self.events.list_between(start, end, EVENT_CAP)
         except TooManyEvents as error:
             raise HttpError(422, str(error)) from error
-        found = apply_filters(read, spec)
-        ordered = _sorted(found.events, query.get("sort", "newest"), query.get("seed", ""))
-        return ordered, found.counts, found.twins
+        return apply_filters(read, spec)
 
     def _list_events(self, request: Request) -> Response:
         events, counts, twins = self.select_events(request.query)

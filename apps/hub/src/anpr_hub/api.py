@@ -60,6 +60,7 @@ from anpr_hub.command_api import CommandService
 from anpr_hub.edge_api import EdgeService, check_review, guard_exam
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.model_catalogue import ModelCatalogue, Promotion
+from anpr_hub.passed_api import PassedService
 from anpr_hub.releases_api import ReleaseService
 from anpr_hub.software_api import SoftwareService
 from anpr_hub.video_api import VideoService
@@ -334,6 +335,7 @@ class Hub:
         if deps.edge is not None:
             self._routes += deps.edge.routes()
             self._routes += CheckService(deps.edge).routes()
+            self._routes += PassedService(deps.edge).routes()
         if deps.releases is not None:
             if deps.edge is None:
                 raise ValueError("releases are offered to devices, so the edge service is needed")

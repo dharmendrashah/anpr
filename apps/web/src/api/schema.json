@@ -4476,6 +4476,33 @@
       ],
       "type": "object"
     },
+    "ModelRow": {
+      "properties": {
+        "answered": {
+          "type": "integer"
+        },
+        "exact": {
+          "type": "integer"
+        },
+        "model_id": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "times": {
+          "$ref": "#/$defs/StepTimes"
+        }
+      },
+      "required": [
+        "answered",
+        "exact",
+        "model_id",
+        "task",
+        "times"
+      ],
+      "type": "object"
+    },
     "ModelStatus": {
       "enum": [
         "candidate",
@@ -4870,6 +4897,79 @@
         "letters_exact",
         "sure_exact",
         "sure_reads"
+      ],
+      "type": "object"
+    },
+    "PassedSteps": {
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/StepTimes"
+        },
+        "digits": {
+          "$ref": "#/$defs/StepTimes"
+        },
+        "plate": {
+          "$ref": "#/$defs/StepTimes"
+        },
+        "vehicle": {
+          "$ref": "#/$defs/StepTimes"
+        },
+        "whole": {
+          "$ref": "#/$defs/StepTimes"
+        }
+      },
+      "required": [
+        "backend",
+        "digits",
+        "plate",
+        "vehicle",
+        "whole"
+      ],
+      "type": "object"
+    },
+    "PassedSummary": {
+      "properties": {
+        "answered": {
+          "type": "integer"
+        },
+        "captures": {
+          "type": "integer"
+        },
+        "checked": {
+          "type": "integer"
+        },
+        "checked_not_front": {
+          "type": "integer"
+        },
+        "exact": {
+          "type": "integer"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/ModelRow"
+          },
+          "type": "array"
+        },
+        "no_answer": {
+          "type": "integer"
+        },
+        "partial": {
+          "type": "integer"
+        },
+        "steps": {
+          "$ref": "#/$defs/PassedSteps"
+        }
+      },
+      "required": [
+        "answered",
+        "captures",
+        "checked",
+        "checked_not_front",
+        "exact",
+        "models",
+        "no_answer",
+        "partial",
+        "steps"
       ],
       "type": "object"
     },
@@ -5648,6 +5748,39 @@
       "required": [
         "images",
         "jobs"
+      ],
+      "type": "object"
+    },
+    "StepTimes": {
+      "properties": {
+        "median_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "n": {
+          "type": "integer"
+        },
+        "p95_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "median_ms",
+        "n",
+        "p95_ms"
       ],
       "type": "object"
     },
@@ -6505,6 +6638,9 @@
     "ModelView": {
       "$ref": "#/$defs/ModelView"
     },
+    "PassedSummary": {
+      "$ref": "#/$defs/PassedSummary"
+    },
     "PrelabelParams": {
       "$ref": "#/$defs/PrelabelParams"
     },
@@ -6571,6 +6707,7 @@
   },
   "required": [
     "CheckPage",
+    "PassedSummary",
     "AgentDetail",
     "HealthPage",
     "CameraSave",

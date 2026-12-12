@@ -103,6 +103,7 @@ export interface ApiContract {
   ModelTypePage: ModelTypePage;
   ModelTypeSummary: ModelTypeSummary;
   ModelView: ModelView;
+  PassedSummary: PassedSummary;
   PrelabelParams: PrelabelParams;
   Promotion: Promotion;
   ProposalBatchBody: ProposalBatchBody;
@@ -1637,6 +1638,52 @@ export interface ModelTypeSummary {
   task: string;
   train_job: string | null;
   trained_here: boolean;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "PassedSummary".
+ */
+export interface PassedSummary {
+  answered: number;
+  captures: number;
+  checked: number;
+  checked_not_front: number;
+  exact: number;
+  models: ModelRow[];
+  no_answer: number;
+  partial: number;
+  steps: PassedSteps;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ModelRow".
+ */
+export interface ModelRow {
+  answered: number;
+  exact: number;
+  model_id: string;
+  task: string;
+  times: StepTimes;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "StepTimes".
+ */
+export interface StepTimes {
+  median_ms: number | null;
+  n: number;
+  p95_ms: number | null;
+}
+/**
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "PassedSteps".
+ */
+export interface PassedSteps {
+  backend: StepTimes;
+  digits: StepTimes;
+  plate: StepTimes;
+  vehicle: StepTimes;
+  whole: StepTimes;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
