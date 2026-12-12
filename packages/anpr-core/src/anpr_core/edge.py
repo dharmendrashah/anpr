@@ -100,8 +100,11 @@ LOOK_REASONS = (
 
 
 def look_reasons(event: EdgeEvent) -> list[str]:
-    """Why a person should look at this capture. Empty when it needs nobody."""
-    if event.review is not None:
+    """Why a person should look at this capture. Empty when it needs nobody.
+
+    A capture the backend confirmed needs nobody: its plate is verified and it trains as it is.
+    """
+    if event.review is not None or backend_confirms_digits(event):
         return []
     reasons: list[str] = []
     if event.decision is EdgeDecision.HELD:

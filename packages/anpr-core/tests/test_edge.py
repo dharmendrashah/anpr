@@ -218,6 +218,20 @@ def test_a_read_the_backend_confirmed_on_all_digits_is_not_flagged_for_frames() 
     assert "frames_disagree" in _look(**split, verification=checked("ALL_DIGITS", "1873"))
 
 
+def test_a_capture_the_backend_confirmed_needs_nobody_even_when_small_or_held() -> None:
+    from anpr_core.edge import Verification, VerificationStatus
+
+    verified = Verification(
+        status=VerificationStatus.VERIFIED,
+        queried="1871",
+        match_type="ALL_DIGITS",
+        matched_value="1871",
+    )
+    assert _look(digits="1871", vehicle_area=0.01, verification=verified) == []
+    assert _look(digits="1871", decision="held", verification=verified) == []
+    assert "small_vehicle" in _look(digits="1871", vehicle_area=0.01)
+
+
 @pytest.mark.parametrize("outcome", ["right", "corrected", "not_front", "unreadable"])
 def test_a_checked_capture_needs_nobody_whatever_it_showed(outcome: str) -> None:
     from anpr_core.edge import CaptureReview
