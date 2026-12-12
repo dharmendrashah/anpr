@@ -107,3 +107,7 @@ Effect on the 12 Dec records (golden unchanged, 201):
 Checked pictures left out by a rule: 554 (touches golden 420, touches exam 123, auto-accepted in validation 11), which is 18% of the 3,046 checked pictures; before it was 173. Most are other frames of golden trucks. Validation is smaller (13% of the human-reviewed pictures); it only picks the last epoch and draws the curves, the golden set gives the final score. Old scores (v1) and new scores (v2) are not comparable: measure every model again (step C).
 
 Adding golden pictures leaves out more pictures. Each added golden picture takes about two others with it.
+
+## Done: the check of 150 random auto-accepted pictures (12 Dec)
+
+`tools/flag_audit_sample.py --apply` put a seeded random 150 of the 1,482 auto-accepted pictures into the audit queue (stats show 150 waiting). Nothing else changed. A person opens the Audit queue on the Check page, types each plate blind and corrects the boxes if they are wrong. A save keeps the AI's original boxes in `proposals`, so afterwards: share with a moved plate box, share with a moved truck front, and plate text against the device read. Decision rule (A4): more than 3% wrong boxes means raise the auto-accept bar and run `tidy`. Fewer than 3% means keep them and run the human-only against human-plus-auto training pair (A3).
