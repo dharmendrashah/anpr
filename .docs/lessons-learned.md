@@ -212,3 +212,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: on 13 Dec the owner relaxed the golden hold-out for the vehicle front finder and the plate finder. A picture of a golden truck (same plate digits, same gate within ten minutes, same group) now trains. Before, 733 checked pictures were kept out for this reason. Only the golden pictures themselves and the exam hold-out stay.
 - Consequence: the golden score is no longer a test on trucks the model has never seen, so a gain on golden can be partly memory. The front exam (strict) and the validation set (still split by vehicle) stay unseen. The plate finder has no exam, so its auto-promote gain of +0.01 on golden is weaker evidence than before.
 - Rule: when a hold-out is relaxed, say which test stops being a fair test, and judge promotions on a set that is still unseen.
+
+## L82: a rule that holds back the unsure reads hides the hard cases from the one judge
+- What happened: a 105 px plate at night was read 7 times with 7 different results. The vote capped the confidence at 50%, the rule wanted 85%, so the read was held and the backend was never asked (seen on `wb1-left`, 13 Dec).
+- Consequence: the backend pass rate was only taken over confident reads, so it looked better than the truth, and the hardest reads never got a verdict that could teach the models.
+- Rule: send every read that has digits to the backend. Measure a model by what the backend does with all of its passes, not with the ones the gate was already sure of.

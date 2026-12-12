@@ -1,5 +1,4 @@
 import pytest
-from anpr_core.accept_policy import AcceptRule
 from anpr_core.edge import MAX_FRAMES, EdgeDecision
 from anpr_edge.passes import MAX_PICTURES, PassSettings, PassTracker
 from anpr_edge.types import Observation, PlateRead
@@ -86,28 +85,7 @@ def test_the_frames_vote_and_one_blurred_outlier_does_not_spoil_the_pass() -> No
     assert judgement.decision is EdgeDecision.READ
 
 
-def test_the_rule_in_the_settings_decides_whether_a_read_is_used() -> None:
-    strict = PassSettings(rule=AcceptRule(min_agreeing=3))
-    for frames, expected in ((2, EdgeDecision.HELD), (3, EdgeDecision.READ)):
-        tracker = PassTracker(strict)
-        _pass(tracker, *[obs(0.2 * i) for i in range(frames)])
-        judgement = tracker.finish()
-        assert judgement is not None
-        assert judgement.decision is expected
-        assert judgement.digits == "1871"  # held, but still reported for a person to see
-
-
-def test_a_blurry_plate_is_held_under_a_blur_rule_and_a_sharp_one_is_read() -> None:
-    blur_rule = PassSettings(rule=AcceptRule(blurry_below=1.0, blurry_confidence=0.95))
-    for sharp, expected in ((0.4, EdgeDecision.HELD), (2.0, EdgeDecision.READ)):
-        tracker = PassTracker(blur_rule)
-        _pass(tracker, obs(0, confidence=0.9, sharp=sharp), obs(0.2, confidence=0.9, sharp=sharp))
-        judgement = tracker.finish()
-        assert judgement is not None
-        assert judgement.decision is expected
-
-
-def test_a_split_vote_is_contested_and_held() -> None:
+def test_a_split_vote_is_contested_but_still_read() -> None:
     tracker = PassTracker(SETTINGS)
     _pass(
         tracker,
@@ -118,7 +96,7 @@ def test_a_split_vote_is_contested_and_held() -> None:
     )
     judgement = tracker.finish()
     assert judgement is not None
-    assert judgement.decision is EdgeDecision.HELD
+    assert judgement.decision is EdgeDecision.READ  # the backend judges it
     assert judgement.ocr_confidence == pytest.approx(0.5)  # capped: two readings are equally likely
 
 
@@ -136,17 +114,16 @@ def test_a_rival_reading_with_little_weight_does_not_contest() -> None:
     assert judgement.decision is EdgeDecision.READ  # 0.8 against 2.7 is not a contest
 
 
-def test_a_confident_enough_read_is_used_an_unsure_one_is_held() -> None:
-    sure, unsure = PassTracker(SETTINGS), PassTracker(SETTINGS)
-    _pass(sure, obs(0, confidence=0.85))
-    _pass(unsure, obs(0, confidence=0.84))
-    assert sure.finish().decision is EdgeDecision.READ  # type: ignore[union-attr]
-    held = unsure.finish()
-    assert held is not None
-    assert (held.decision, held.digits) == (
-        EdgeDecision.HELD,
-        "1871",
-    )  # the read is kept for review
+def test_an_unsure_read_is_still_a_read_so_the_backend_is_asked() -> None:
+    """Regression: a 50% read of 1 frame in 7 was held and never sent to the backend."""
+    tracker = PassTracker(SETTINGS)
+    _pass(tracker, obs(0, "5021", 0.5), *[obs(0.2 * k, f"50{k}1", 0.5) for k in range(1, 7)])
+    judgement = tracker.finish()
+    assert judgement is not None
+    assert judgement.decision is EdgeDecision.READ
+    assert judgement.digits is not None
+    assert judgement.ocr_confidence is not None
+    assert judgement.ocr_confidence <= 0.5
 
 
 def test_a_vehicle_whose_plate_was_never_found_is_a_no_plate_pass() -> None:

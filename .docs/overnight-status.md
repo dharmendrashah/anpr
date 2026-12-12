@@ -416,3 +416,9 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - `place_records` no longer leaves out a picture that only touches a golden picture. Only golden pictures stay out, and the exam keeps its full hold-out. Before this, 733 of 4286 pictures were left out for touching golden. Of those, only the checked ones (plate finder) or all with labels (front finder) now join training or validation. Validation is still split by vehicle.
 - Golden is now partly seen by training for these two finders (L81). Plate finder auto-promote relies on golden and has no exam; the front finder is also judged by the front exam.
 - Not verified: no training run on the new data yet; the effect on scores is unmeasured.
+
+## 13 Dec: edge 1.10.0 asks the backend about every read (built, not tagged)
+- Every pass with digits is a read and is sent to the backend, whatever its confidence (the confidence is in the request). A pass with no digits is still not asked. A back or side (fewer than 5 frames) still gets no event and no call.
+- The config keys `read_confidence`, `min_agreeing_frames`, `blurry_below`, `blurry_confidence` still load but no longer hold a read back. `contested_share` still caps a split vote's confidence.
+- Plan: tag `edge-v1.10.0` only after the hub deploy and the owner's yes, and install on `gate-wb1-left` only. After a day compare that gate's backend pass share and not-found share with the other 1.9.0 gates.
+- Not verified: how the backend treats a 50% read (a wrong match to another truck is not counted as confirmed, because the digits must equal ours). Nothing runs on a gate yet.

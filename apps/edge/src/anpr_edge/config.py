@@ -72,12 +72,13 @@ class EdgeConfig(BaseModel):
     min_front_area: float = Field(default=MIN_READABLE_FRONT_AREA, gt=0.0, lt=1.0)
     vehicle_imgsz: int = Field(default=VEHICLE_IMGSZ, gt=0)
     plate_imgsz: int = Field(default=640, gt=0)
+    # Since 1.10.0 every read is sent to the backend, so these four no longer hold a read back.
+    # They stay so that older config files still load.
     read_confidence: float = Field(default=0.85, gt=0.0, le=1.0)
-    # The rest of the accept rule (see anpr_core.accept_policy). The defaults are today's rule.
-    contested_share: float = Field(default=0.5, gt=0.0, le=1.0)
     min_agreeing_frames: int = Field(default=1, ge=1)
     blurry_below: float | None = Field(default=None, gt=0.0)
     blurry_confidence: float = Field(default=0.95, gt=0.0, le=1.0)
+    contested_share: float = Field(default=0.5, gt=0.0, le=1.0)  # a split vote caps the confidence
     # A pass seen in fewer frames is a rear or a side driving by and is ignored (see PassSettings).
     min_pass_frames: int = Field(default=5, ge=1)
     gap_seconds: float = Field(default=2.0, gt=0.0)

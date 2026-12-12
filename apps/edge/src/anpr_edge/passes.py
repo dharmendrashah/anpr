@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from anpr_core.accept_policy import TODAY, AcceptRule, FrameVote, accepts, vote
+from anpr_core.accept_policy import TODAY, AcceptRule, FrameVote, vote
 from anpr_core.edge import MAX_FRAMES, EdgeDecision, FrameRead
 
 from anpr_edge.types import Judgement, Observation
@@ -25,7 +25,7 @@ MAX_PICTURES = 5  # frames kept in memory per pass: a 4 MP frame is about 12 MB 
 class PassSettings:
     gap_seconds: float = 2.0  # no vehicle for this long means the vehicle has left
     max_seconds: float = 10.0  # a vehicle that stays longer is reported once, then ignored
-    rule: AcceptRule = TODAY  # when a read is used and when it is held
+    rule: AcceptRule = TODAY  # only how a split vote is capped: every read is sent to the backend
     # A pass seen in fewer frames is a rear or a side driving by (a median of 2 frames, against
     # 18 for a front that stops): it gets no event, no plate read sent and no backend call.
     min_frames: int = 1
@@ -139,9 +139,7 @@ class PassTracker:
             digits, confidence, agreeing = None, None, 0
         else:
             digits, confidence, agreeing = winner.digits, winner.confidence, winner.agreeing
-            decision = (
-                EdgeDecision.READ if accepts(winner, self._settings.rule) else EdgeDecision.HELD
-            )
+            decision = EdgeDecision.READ  # the backend judges it, so an unsure read is asked too
         best = self._pictures.get(digits) or max(self._pictures.values(), key=lambda o: o.score)
         return Judgement(
             camera_id=best.camera_id,

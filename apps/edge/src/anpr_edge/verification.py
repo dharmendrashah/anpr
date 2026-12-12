@@ -68,12 +68,11 @@ def _skipped(message: str) -> VerifyResult:
 def verify_judgement(
     verifier: Verifier | None, judgement: Judgement, event_id: str
 ) -> VerifyResult:
-    """Ask the backend only about a confident read. Everything else is recorded as skipped."""
+    """Ask the backend about every read, however unsure. A pass with no digits is skipped."""
     if verifier is None:
         return _skipped("backend verification is switched off on this device")
     if judgement.decision is not EdgeDecision.READ or judgement.digits is None:
-        reason = "no plate was found" if judgement.digits is None else "the read was held"
-        return _skipped(f"not asked: {reason}")
+        return _skipped("not asked: no plate was read")
     return verifier.verify(
         VerifyRequest(
             event_id=event_id,

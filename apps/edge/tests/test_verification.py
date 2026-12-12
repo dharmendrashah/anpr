@@ -231,17 +231,21 @@ def test_a_confident_read_is_asked_about() -> None:
     assert result.verification.status is VerificationStatus.VERIFIED
 
 
+def test_an_unsure_read_is_asked_about_too() -> None:
+    backend = Recorder()
+    verify_judgement(backend, judgement(ocr_confidence=0.5), "evt-1")
+    assert [r.plate for r in backend.asked] == ["1871"]
+    assert backend.asked[0].confidence == 0.5
+
+
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
-        ({"decision": EdgeDecision.HELD}, "held"),
         ({"decision": EdgeDecision.NO_PLATE, "digits": None, "ocr_confidence": None}, "no plate"),
         ({"decision": EdgeDecision.HELD, "digits": None}, "no plate"),
     ],
 )
-def test_unsure_reads_and_missing_plates_are_not_sent_to_the_backend(
-    changes: dict[str, Any], reason: str
-) -> None:
+def test_missing_plates_are_not_sent_to_the_backend(changes: dict[str, Any], reason: str) -> None:
     backend = Recorder()
     result = verify_judgement(backend, judgement(**changes), "evt-1")
     assert backend.asked == []
