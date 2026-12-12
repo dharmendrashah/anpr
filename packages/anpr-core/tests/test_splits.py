@@ -6,6 +6,7 @@ from anpr_core.splits import (
     AUTO_ACCEPTED_IN_VAL,
     TOUCHES_GOLDEN,
     assign_splits,
+    choose_front_exam,
     choose_golden,
     place_records,
 )
@@ -241,3 +242,64 @@ def test_an_auto_accepted_picture_of_a_human_checked_truck_follows_the_truck() -
     placed = place_records(records)
     assert placed["human"].split in ("train", "val")
     assert placed["auto"].split in (placed["human"].split, "excluded")
+
+
+def _front_rec(
+    rec_id: str, *, background: bool = False, near: bool | None = None, exam: bool = False
+) -> ImageRecord:
+    return _rec(rec_id, rec_id).model_copy(
+        update={
+            "event_id": f"e-{rec_id}",
+            "background": background,
+            "near_enough": near,
+            "exam": exam,
+        }
+    )
+
+
+def test_a_front_exam_is_picked_by_what_the_chosen_finder_decides_and_is_repeatable() -> None:
+    records = (
+        [_front_rec(f"f{i}", background=True) for i in range(6)]
+        + [_front_rec(f"r{i}", background=True) for i in range(6)]
+        + [_front_rec(f"n{i}", near=True) for i in range(6)]
+        + [_front_rec("far", near=False), _front_rec("unseen", background=True)]
+    )
+    kept = {r.id: not r.id.startswith("r") for r in records if r.id != "unseen"}
+    pick = choose_front_exam(records, kept, false_fronts=3, rejected=2, near_fronts=4)
+    assert len(pick.false_fronts) == 3
+    assert all(i.startswith("f") for i in pick.false_fronts)
+    assert len(pick.rejected) == 2
+    assert all(i.startswith("r") for i in pick.rejected)
+    assert len(pick.near_fronts) == 4
+    assert all(i.startswith("n") for i in pick.near_fronts)
+    assert (
+        choose_front_exam(list(reversed(records)), kept, false_fronts=3, rejected=2, near_fronts=4)
+        == pick
+    )
+
+
+def test_a_front_exam_counts_the_pictures_already_in_it_and_skips_golden_and_unreviewed() -> None:
+    records = [_front_rec(f"f{i}", background=True) for i in range(4)]
+    records.append(_front_rec("old", background=True, exam=True))
+    records.append(_front_rec("gold", background=True).model_copy(update={"golden": True}))
+    records.append(
+        _front_rec("wait", background=True).model_copy(update={"status": ReviewStatus.PROPOSED})
+    )
+    kept = {r.id: True for r in records}
+    pick = choose_front_exam(records, kept, false_fronts=3, rejected=0, near_fronts=0)
+    assert len(pick.false_fronts) == 2
+    assert not {"old", "gold", "wait"} & set(pick.false_fronts)
+
+
+def test_a_front_exam_takes_one_picture_per_truck() -> None:
+    twin = _front_rec("b", background=True).model_copy(update={"group": "a"})
+    records = [_front_rec("a", background=True), twin]
+    pick = choose_front_exam(
+        records, {"a": True, "b": True}, false_fronts=2, rejected=0, near_fronts=0
+    )
+    assert len(pick.false_fronts) == 1
+
+
+def test_a_front_exam_refuses_a_negative_count() -> None:
+    with pytest.raises(ValueError, match="negative"):
+        choose_front_exam([], {}, false_fronts=-1)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal, NamedTuple
 
 from anpr_core.edge import parse_time
@@ -258,4 +258,66 @@ def choose_exam(
     have_front = len(in_exam) - have_non
     return pick([r for r in candidates if r.background], non_fronts - have_non) + pick(
         [r for r in candidates if not r.background and r.near_enough is True], fronts - have_front
+    )
+
+
+class FrontExamPick(NamedTuple):
+    false_fronts: list[str]  # not-fronts the chosen finder keeps: what a better finder must fix
+    rejected: list[str]  # not-fronts it already rejects: they must not start to be accepted
+    near_fronts: list[str]  # close-enough fronts it keeps: what a better finder must not lose
+
+
+def choose_front_exam(
+    records: Sequence[ImageRecord],
+    kept: Mapping[str, bool],
+    *,
+    false_fronts: int = 27,
+    rejected: int = 33,
+    near_fronts: int = 160,
+    seed: str = "exam-v2",
+) -> FrontExamPick:
+    """Pick the images for a front exam, split by what the chosen finder decides on each.
+
+    `kept` says whether the chosen finder, under the rule the gates run, keeps a front on each
+    picture; a picture it has no answer for is not picked. The rules are those of `choose_exam`
+    (checked gate captures, one per truck, nothing near golden), and pictures already in the exam
+    count toward each target. Asking twice gives the same images.
+    """
+    if min(false_fronts, rejected, near_fronts) < 0:
+        raise ValueError("counts must not be negative")
+    in_exam = [r for r in records if r.exam]
+    taken_groups = {r.group for r in in_exam}
+    golden = ExamKeys(records, lambda r: r.golden)
+    candidates = [
+        r
+        for r in records
+        if r.status is ReviewStatus.REVIEWED
+        and r.event_id is not None
+        and r.id in kept
+        and not r.exam
+        and not r.golden
+        and r.group not in taken_groups
+        and not golden.touches(r)
+    ]
+
+    def pick(pool: list[ImageRecord], want: int) -> list[str]:
+        chosen: list[str] = []
+        groups: set[str] = set()
+        for record in sorted(pool, key=lambda r: _order_key(seed, r.event_id or "")):
+            if len(chosen) >= want:
+                break
+            if record.group not in groups:
+                groups.add(record.group)
+                chosen.append(record.id)
+        return chosen
+
+    def have(background: bool, keeps: bool) -> int:
+        return sum(r.background == background and kept.get(r.id, False) == keeps for r in in_exam)
+
+    non_fronts = [r for r in candidates if r.background]
+    near = [r for r in candidates if not r.background and r.near_enough is True and kept[r.id]]
+    return FrontExamPick(
+        false_fronts=pick([r for r in non_fronts if kept[r.id]], false_fronts - have(True, True)),
+        rejected=pick([r for r in non_fronts if not kept[r.id]], rejected - have(True, False)),
+        near_fronts=pick(near, near_fronts - have(False, True)),
     )
