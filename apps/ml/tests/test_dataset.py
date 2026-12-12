@@ -271,3 +271,15 @@ def test_the_manifest_reports_the_epoch_size_and_the_share_that_is_repeated_nega
     assert manifest.negative_share == manifest.negative_copies / manifest.training_size > 0
     empty = export_dataset(records, store, tmp_path / "e", TRUCK_FRONT, golden_ids=[])
     assert empty.negative_share == 0
+
+
+def test_the_manifest_counts_the_checked_pictures_the_rules_left_out(tmp_path: Path) -> None:
+    records, store = _world()
+    gold = records[0]
+    twin = records[1].model_copy(update={"plate_text": "5555"})
+    records[1] = twin
+    records[0] = gold.model_copy(update={"golden": True, "plate_text": "5555"})
+    records.append(_rec("new", status=ReviewStatus.NEW, annotations=[]))
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=[gold.id])
+    assert manifest.left_out == {"touches_golden": 1}
+    assert twin.id not in manifest.image_ids["train"] + manifest.image_ids["val"]

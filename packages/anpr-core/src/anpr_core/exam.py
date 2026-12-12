@@ -21,7 +21,7 @@ SAME_TRUCK_WINDOW = timedelta(minutes=10)
 _EDGE_FOLDER = "/images/edge/"  # the edge names its pictures in UTC; device imports use local time
 
 
-def _digits(record: ImageRecord) -> str | None:
+def plate_digits_of(record: ImageRecord) -> str | None:
     """The plate's digits as a person typed them, else as the backend confirmed them."""
     text = record.plate_text or ""
     match = _LEADING_DIGITS.match(text)
@@ -64,7 +64,7 @@ class ExamKeys:
         self._member = member
         exam = [r for r in records if member(r)]
         self.groups = frozenset(r.group for r in exam)
-        self.digits = frozenset(d for d in map(_digits, exam) if d)
+        self.digits = frozenset(d for d in map(plate_digits_of, exam) if d)
         self.times: dict[str, list[datetime]] = {}
         for r in exam:
             when = taken_at(r)
@@ -81,7 +81,7 @@ class ExamKeys:
         """True when this record is a member or could show a model a member's truck or plate."""
         if self._member(record) or record.group in self.groups:
             return True
-        digits = _digits(record)
+        digits = plate_digits_of(record)
         if digits is not None and digits in self.digits:
             return True
         return self._near_in_time(record)

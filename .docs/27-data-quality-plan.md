@@ -83,3 +83,27 @@ B1, leaks
 New finding, golden
 - All 201 golden pictures are old imports from `wb1-right` (102) and `wb2-right` (99). None is from `gate-wb1-left`, `gate-wb2-left` or a live edge capture, and no golden picture is a night, left-gate or recent capture. The golden score says how a model reads the old imports, not the live gates. Reviewed pictures from the live edge: `gate-wb1-right` 273, `gate-wb1-left` 199, `gate-wb2-left` 108, `gate-wb2-right` 94.
 - So the new golden set must be drawn from live gate captures, spread over all four gates and day and night, by the person's labels and by the rule in B2.
+
+## Built: steps A2, B2, B3, B4 (12 Dec, owner approved)
+
+`anpr_core/splits.py` (`place_records`, `assign_splits`), `anpr_ml/dataset.py` (`left_out`), the train job result (`left_out`). The split seed is now `v2`.
+
+Rules now:
+- A vehicle is the groups that share typed or backend digits. One vehicle, one split. Time is not used for train and validation (a busy gate would chain a whole day into one vehicle); it is still used for golden and the exam.
+- Anything touching a golden picture (group, digits, same gate within ten minutes) is left out, as for the exam.
+- Validation is people's work only. A vehicle with no human-reviewed picture trains; an auto-accepted picture of a validation vehicle is left out.
+- Not changed: the OCR splits (`assign_ocr_splits`), the exam and golden choice rules.
+
+Effect on the 12 Dec records (golden unchanged, 201):
+
+| | before (v1) | after (v2) |
+|---|---|---|
+| train | 2,437 | 2,349 |
+| validation | 436 | 143 |
+| train or validation touching golden | 370 | 0 |
+| validation digits also in train | 76 | 0 |
+| auto-accepted in validation | 220 | 0 |
+
+Checked pictures left out by a rule: 554 (touches golden 420, touches exam 123, auto-accepted in validation 11), which is 18% of the 3,046 checked pictures; before it was 173. Most are other frames of golden trucks. Validation is smaller (13% of the human-reviewed pictures); it only picks the last epoch and draws the curves, the golden set gives the final score. Old scores (v1) and new scores (v2) are not comparable: measure every model again (step C).
+
+Adding golden pictures leaves out more pictures. Each added golden picture takes about two others with it.

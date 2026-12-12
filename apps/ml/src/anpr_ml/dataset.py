@@ -12,7 +12,7 @@ from anpr_core.exam import leaks_exam
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord
-from anpr_core.splits import Split, assign_splits
+from anpr_core.splits import NOT_CHECKED, Split, place_records
 from anpr_core.tasks import TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
 
@@ -34,6 +34,9 @@ class DatasetManifest(BaseModel):
     counts: dict[str, int]
     image_ids: dict[str, list[str]]
     negative_copies: int = 0  # extra training copies of not-front pictures
+    # Checked pictures the split rules kept out, by reason. Read it before training: when a lot of
+    # pictures are left out, the training set is much smaller than the review count suggests.
+    left_out: dict[str, int] = {}
 
     @property
     def training_size(self) -> int:
@@ -54,7 +57,7 @@ def export_dataset(
     *,
     golden_ids: Iterable[str] = (),
     val_fraction: float = 0.15,
-    seed: str = "v1",
+    seed: str = "v2",
     negative_repeat: int = 0,
 ) -> DatasetManifest:
     """Write images, YOLO labels and the yaml files for one task.
@@ -69,7 +72,12 @@ def export_dataset(
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetError(f"output folder is not empty: {out_dir}")
 
-    splits = assign_splits(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
+    placed = place_records(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
+    splits: dict[str, Split] = {record_id: place.split for record_id, place in placed.items()}
+    left_out: dict[str, int] = {}
+    for place in placed.values():
+        if place.reason and place.reason != NOT_CHECKED:
+            left_out[place.reason] = left_out.get(place.reason, 0) + 1
     # A rear or side that someone rejected as "not a front" teaches the front finder what to ignore,
     # but a plate may well be visible on it, so it is no example of "no plate" for the plate task.
     skip_not_fronts = task.class_name != TRUCK_FRONT.class_name
@@ -115,6 +123,7 @@ def export_dataset(
         counts={name: len(ids) for name, ids in ids_by_split.items()},
         image_ids=ids_by_split,
         negative_copies=negative_copies,
+        left_out=left_out,
     )
     _write_yaml_files(out_dir, task, has_golden=bool(ids_by_split["golden"]))
     (out_dir / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")

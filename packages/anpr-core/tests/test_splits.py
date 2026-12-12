@@ -2,7 +2,13 @@ import pytest
 from anpr_core.boxes import Box
 from anpr_core.labels import Annotation
 from anpr_core.records import ImageRecord, ReviewStatus
-from anpr_core.splits import assign_splits, choose_golden
+from anpr_core.splits import (
+    AUTO_ACCEPTED_IN_VAL,
+    TOUCHES_GOLDEN,
+    assign_splits,
+    choose_golden,
+    place_records,
+)
 
 
 def _rec(rec_id: str, group: str, status: ReviewStatus = ReviewStatus.REVIEWED) -> ImageRecord:
@@ -144,3 +150,94 @@ def test_a_background_example_is_never_picked_for_the_golden_set() -> None:
     rear = _rec("rear", "dev1/20261209/3762")
     rear.background = True
     assert choose_golden([real, rear], 5) == ["real"]
+
+
+def _seen(
+    rec_id: str,
+    group: str,
+    *,
+    digits: str | None = None,
+    status: ReviewStatus = ReviewStatus.REVIEWED,
+    device: str = "d",
+    captured: str | None = None,
+) -> ImageRecord:
+    return _rec(rec_id, group, status).model_copy(
+        update={"plate_text": digits, "device": device, "captured_at": captured}
+    )
+
+
+def test_one_truck_on_two_days_and_two_gates_gets_one_split() -> None:
+    records = []
+    for n in range(40):
+        digits = str(1000 + n)
+        records += [
+            _seen(f"{n}-mon", f"gate-a/20261201/{digits}", digits=digits),
+            _seen(f"{n}-tue", f"gate-a/20261202/{digits}", digits=digits),
+            _seen(f"{n}-other-gate", f"gate-b/20261203/{digits}", digits=digits),
+        ]
+    result = assign_splits(records)
+    for n in range(40):
+        assert len({result[f"{n}-mon"], result[f"{n}-tue"], result[f"{n}-other-gate"]}) == 1
+    assert {"train", "val"} <= set(result.values())
+
+
+def test_pictures_without_digits_keep_their_own_group() -> None:
+    records = [_seen(f"{n}", f"g{n}") for n in range(200)]
+    assert assign_splits(records) == assign_splits(records[::-1])
+    assert sum(s == "val" for s in assign_splits(records).values()) > 0
+
+
+def test_a_picture_of_a_golden_truck_on_another_day_is_left_out() -> None:
+    records = [
+        _seen("gold", "d/20261201/5555", digits="5555"),
+        _seen("same-plate", "d/20261209/5555", digits="5555"),
+        _seen("stranger", "d/20261209/7777", digits="7777"),
+    ]
+    placed = place_records(records, golden_ids=["gold"])
+    assert placed["gold"].split == "golden"
+    assert placed["same-plate"] == ("excluded", TOUCHES_GOLDEN)
+    assert placed["stranger"].split in ("train", "val")
+
+
+def test_a_picture_at_the_same_gate_within_ten_minutes_of_golden_is_left_out() -> None:
+    records = [
+        _seen("gold", "d/a", captured="2026-12-01T10:00:00+00:00"),
+        _seen("near", "d/b", captured="2026-12-01T10:05:00+00:00"),
+        _seen("later", "d/c", captured="2026-12-01T10:30:00+00:00"),
+        _seen("elsewhere", "e/d", device="e", captured="2026-12-01T10:01:00+00:00"),
+    ]
+    placed = place_records(records, golden_ids=["gold"])
+    assert placed["near"].reason == TOUCHES_GOLDEN
+    assert placed["later"].reason == ""
+    assert placed["elsewhere"].reason == ""
+
+
+def test_validation_never_holds_an_auto_accepted_picture() -> None:
+    records = []
+    for n in range(300):
+        records.append(_seen(f"h{n}", f"v{n}"))
+        records.append(_seen(f"a{n}", f"v{n}", digits=None, status=ReviewStatus.AUTO_ACCEPTED))
+    placed = place_records(records)
+    assert not [i for i, p in placed.items() if p.split == "val" and i.startswith("a")]
+    left_out = [i for i, p in placed.items() if p.reason == AUTO_ACCEPTED_IN_VAL]
+    assert left_out
+    assert all(i.startswith("a") for i in left_out)
+    assert {placed[i].split for i in left_out} == {"excluded"}
+
+
+def test_a_vehicle_with_only_auto_accepted_pictures_trains() -> None:
+    records = [_seen(f"a{n}", f"v{n}", status=ReviewStatus.AUTO_ACCEPTED) for n in range(300)]
+    placed = place_records(records)
+    assert {p.split for p in placed.values()} == {"train"}
+
+
+def test_an_auto_accepted_picture_of_a_human_checked_truck_follows_the_truck() -> None:
+    records = [
+        _seen("human", "d/20261201/4444", digits="4444"),
+        _seen("auto", "d/20261202/4444", status=ReviewStatus.AUTO_ACCEPTED).model_copy(
+            update={"backend_digits": "4444"}
+        ),
+    ]
+    placed = place_records(records)
+    assert placed["human"].split in ("train", "val")
+    assert placed["auto"].split in (placed["human"].split, "excluded")

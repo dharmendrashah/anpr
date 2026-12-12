@@ -4,15 +4,26 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterable, Sequence
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from anpr_core.edge import parse_time
-from anpr_core.exam import ExamKeys
+from anpr_core.exam import ExamKeys, plate_digits_of
 from anpr_core.records import ImageRecord, ReviewStatus
 
 Split = Literal["train", "val", "golden", "excluded"]
 
 _BUCKETS = 10_000
+
+# Why a picture is left out of train and validation.
+TOUCHES_EXAM = "touches_exam"
+TOUCHES_GOLDEN = "touches_golden"
+NOT_CHECKED = "not_checked"
+AUTO_ACCEPTED_IN_VAL = "auto_accepted_in_validation"
+
+
+class Placement(NamedTuple):
+    split: Split
+    reason: str  # empty unless the split is "excluded"
 
 
 def assign_splits(
@@ -20,39 +31,88 @@ def assign_splits(
     *,
     golden_ids: Iterable[str] = (),
     val_fraction: float = 0.15,
-    seed: str = "v1",
+    seed: str = "v2",
 ) -> dict[str, Split]:
-    """Return a split for every record id.
+    """Return a split for every record id. See `place_records` for the rules."""
+    placed = place_records(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
+    return {record_id: place.split for record_id, place in placed.items()}
 
-    - Every image of one group (one vehicle) gets the same split, so near-duplicate frames never
-      sit on both sides of the train/validation line.
-    - The golden set is chosen by id and must be human-reviewed. The other images of a golden
-      group are `excluded`, so the test vehicles never leak into training.
-    - Exam images, their group and their plate are `excluded` (see `anpr_core.exam`).
+
+def place_records(
+    records: Sequence[ImageRecord],
+    *,
+    golden_ids: Iterable[str] = (),
+    val_fraction: float = 0.15,
+    seed: str = "v2",
+) -> dict[str, Placement]:
+    """Return a split, and the reason for an exclusion, for every record id.
+
+    - One vehicle gets one split. A vehicle is the groups (gate, day) that share typed or
+      backend-confirmed plate digits, so the same truck on another day or at another gate never
+      sits on both sides of the train/validation line. Time is not used here: a busy gate would
+      chain every picture of a day into one vehicle.
+    - The golden set is chosen by id and must be human-reviewed. A picture that touches a golden
+      picture (same group, same plate digits, same gate within ten minutes) is `excluded`, so the
+      test vehicles never leak into training.
+    - Exam images and what touches them are `excluded` (see `anpr_core.exam`).
     - Images that are not trusted yet (no human review, not auto-accepted) are `excluded`.
-    - The split of a group depends only on the seed and the group, so adding new images never
-      moves an existing one.
+    - Validation is people's work only: a vehicle with no human-reviewed picture is never put in
+      validation, and an auto-accepted picture of a validation vehicle is `excluded`.
+    - The split of a vehicle depends only on the seed and its groups, so adding pictures of known
+      vehicles never moves an existing one.
     """
     if not 0.0 < val_fraction < 1.0:
         raise ValueError("val_fraction must be between 0 and 1")
 
     golden = frozenset(golden_ids)
-    by_id = {record.id: record for record in records}
-    _check_golden(golden, by_id)
-    golden_groups = {by_id[record_id].group for record_id in golden}
+    _check_golden(golden, {record.id: record for record in records})
     exam = ExamKeys(records)
+    golden_keys = ExamKeys(records, lambda r: r.id in golden)
+    vehicle_of = _vehicles(records)
+    reviewed_vehicles = {vehicle_of[r.group] for r in records if r.status is ReviewStatus.REVIEWED}
 
-    result: dict[str, Split] = {}
+    result: dict[str, Placement] = {}
     for record in records:
         if exam.touches(record):
-            result[record.id] = "excluded"
-        elif record.group in golden_groups:
-            result[record.id] = "golden" if record.id in golden else "excluded"
+            result[record.id] = Placement("excluded", TOUCHES_EXAM)
+        elif record.id in golden:
+            result[record.id] = Placement("golden", "")
+        elif golden_keys.touches(record):
+            result[record.id] = Placement("excluded", TOUCHES_GOLDEN)
         elif record.training_labels() is None:
-            result[record.id] = "excluded"
+            result[record.id] = Placement("excluded", NOT_CHECKED)
         else:
-            result[record.id] = _hashed_split(record.group, seed, val_fraction)
+            vehicle = vehicle_of[record.group]
+            split = _hashed_split(vehicle, seed, val_fraction)
+            if split == "val" and vehicle not in reviewed_vehicles:
+                split = "train"
+            if split == "val" and record.status is ReviewStatus.AUTO_ACCEPTED:
+                result[record.id] = Placement("excluded", AUTO_ACCEPTED_IN_VAL)
+            else:
+                result[record.id] = Placement(split, "")
     return result
+
+
+def _vehicles(records: Sequence[ImageRecord]) -> dict[str, str]:
+    """Map every group to its vehicle: the smallest group name among groups sharing plate digits."""
+    parent: dict[str, str] = {}
+
+    def find(group: str) -> str:
+        while parent[group] != group:
+            parent[group] = parent[parent[group]]
+            group = parent[group]
+        return group
+
+    first_group_of: dict[str, str] = {}
+    for record in records:
+        parent.setdefault(record.group, record.group)
+        digits = plate_digits_of(record)
+        if digits is None:
+            continue
+        other = first_group_of.setdefault(digits, record.group)
+        low, high = sorted((find(record.group), find(other)))
+        parent[high] = low
+    return {group: find(group) for group in parent}
 
 
 def _check_golden(golden: frozenset[str], by_id: dict[str, ImageRecord]) -> None:

@@ -459,6 +459,7 @@ def train_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
         "golden_version": manifest.golden_version,
         "counts": dict(manifest.counts),
         "negative_copies": manifest.negative_copies,
+        "left_out": dict(manifest.left_out),
         "training_size": manifest.training_size,
         "negative_share": round(manifest.negative_share, 3),
         "seed": params.seed,
