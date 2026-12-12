@@ -104,6 +104,8 @@ class ImageRecord(BaseModel):
         default=None, pattern=rf"^[0-9]{{{MIN_BACKEND_DIGITS},{MAX_PLATE_DIGITS}}}$"
     )
     backend_plate: Box | None = None
+    # The vehicle front the gate found around that plate, when the backend confirmed the digits.
+    backend_front: Box | None = None
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.

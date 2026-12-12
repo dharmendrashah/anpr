@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from anpr_core.edge import parse_time
 from anpr_core.model_types import MODEL_TYPES
 from anpr_core.records import ImageRecord, ReviewStatus
 
@@ -27,12 +28,29 @@ class AutoTrainRule:
             raise ValueError("the cooldown cannot be negative")
 
 
+def _confirmed_after(record: ImageRecord, last_run: str) -> bool:
+    """A capture the backend confirmed, that nobody checked, taken after the last run began."""
+    if record.backend_digits is None or record.status not in (
+        ReviewStatus.PROPOSED,
+        ReviewStatus.NEW,
+    ):
+        return False
+    if record.captured_at is None:
+        return False
+    return not last_run or parse_time(record.captured_at) > parse_time(last_run)
+
+
 def waiting_since(records: Iterable[ImageRecord], last_run: str) -> int:
-    """Checked pictures a run has not seen. Golden and exam pictures never train."""
+    """Pictures a run has not seen: checked ones, and captures the backend confirmed.
+
+    Golden and exam pictures never train.
+    """
     return sum(
-        r.status is ReviewStatus.REVIEWED
-        and not (r.golden or r.exam)
-        and (r.reviewed_at or "") > last_run
+        not (r.golden or r.exam)
+        and (
+            (r.status is ReviewStatus.REVIEWED and (r.reviewed_at or "") > last_run)
+            or _confirmed_after(r, last_run)
+        )
         for r in records
     )
 

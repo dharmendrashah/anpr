@@ -3468,6 +3468,17 @@
           ],
           "default": null
         },
+        "backend_front": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Box"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "backend_plate": {
           "anyOf": [
             {
@@ -3657,6 +3668,7 @@
         "annotations",
         "audit_pending",
         "backend_digits",
+        "backend_front",
         "backend_plate",
         "background",
         "captured_at",
@@ -3788,6 +3800,17 @@
             {
               "pattern": "^[0-9]{3,7}$",
               "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backend_front": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Box"
             },
             {
               "type": "null"
@@ -3961,6 +3984,7 @@
         "annotations",
         "audit_pending",
         "backend_digits",
+        "backend_front",
         "backend_plate",
         "background",
         "captured_at",

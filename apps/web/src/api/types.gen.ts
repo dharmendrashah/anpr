@@ -1314,6 +1314,7 @@ export interface ImageDetail {
   annotations: Annotation[];
   audit_pending: boolean;
   backend_digits: string | null;
+  backend_front: Box | null;
   backend_plate: Box | null;
   background: boolean;
   captured_at: string | null;
@@ -1359,6 +1360,7 @@ export interface ImageView {
   annotations: Annotation[];
   audit_pending: boolean;
   backend_digits: string | null;
+  backend_front: Box | null;
   backend_plate: Box | null;
   background: boolean;
   captured_at: string | null;

@@ -45,6 +45,24 @@ def test_golden_exam_and_unreviewed_pictures_do_not_count() -> None:
     assert waiting_since(records, "") == 0
 
 
+def confirmed(name: str, captured_at: str | None, status: ReviewStatus) -> ImageRecord:
+    return record(name, None, status=status).model_copy(
+        update={"backend_digits": "1871", "captured_at": captured_at}
+    )
+
+
+def test_a_capture_the_backend_confirmed_after_the_last_run_counts() -> None:
+    records = [
+        confirmed("new", "2026-12-12T10:00:00Z", ReviewStatus.PROPOSED),
+        confirmed("old", "2026-12-12T08:00:00Z", ReviewStatus.PROPOSED),
+        confirmed("undated", None, ReviewStatus.PROPOSED),
+        confirmed("ai", "2026-12-12T10:00:00Z", ReviewStatus.AUTO_ACCEPTED),
+        confirmed("unusable", "2026-12-12T10:00:00Z", ReviewStatus.UNUSABLE),
+    ]
+    assert waiting_since(records, "2026-12-12T09:00:00Z") == 1
+    assert waiting_since(records[:3], "") == 2
+
+
 def test_not_due_below_the_threshold() -> None:
     assert not is_due(RULE, 99, None, NOW)
 

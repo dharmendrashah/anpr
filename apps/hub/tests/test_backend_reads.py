@@ -72,6 +72,27 @@ def test_digits_the_backend_confirmed_are_kept_with_the_plate_box_when_the_pictu
     assert record.plate_text is None  # only a person types a label
 
 
+def test_the_vehicle_front_around_the_plate_is_kept_too(world: World) -> None:
+    token = _token(world)
+    uri = _post(world, token)
+    _arrive(world, token, uri)
+    record = world.records.get(image_id_for(uri))
+    assert record is not None
+    assert record.backend_front is not None
+    assert record.backend_front.w == 0.4
+
+
+def test_a_front_that_does_not_hold_the_plate_is_not_kept(world: World) -> None:
+    token = _token(world)
+    far = {"class_id": 1, "box": {"cx": 0.1, "cy": 0.1, "w": 0.1, "h": 0.1}, "origin": "ai"}
+    uri = _post(world, token, detections=[far, BOXES[1]])
+    _arrive(world, token, uri)
+    record = world.records.get(image_id_for(uri))
+    assert record is not None
+    assert record.backend_digits == "1871"
+    assert record.backend_front is None
+
+
 @pytest.mark.parametrize(
     "verification",
     [

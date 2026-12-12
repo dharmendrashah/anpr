@@ -40,6 +40,7 @@ from anpr_core.edge import (
 )
 from anpr_core.errors import TooManyEvents
 from anpr_core.exam import NEGATIVE_POOL_FLOOR, negative_pool
+from anpr_core.front_rules import centre_inside
 from anpr_core.image_trace import trace_event
 from anpr_core.jobs import newest_training_job
 from anpr_core.jpeg import jpeg_size
@@ -778,8 +779,18 @@ class EdgeService:
         self.events.save(saved)
         return saved
 
+    def _front_box(self, event: EdgeEvent, plate: Box) -> Box | None:
+        """The vehicle front the plate sits on: the largest front box around the plate's centre."""
+        fronts = [
+            d.box
+            for d in event.detections
+            if d.class_id == _TRUCK_FRONT and centre_inside(plate, d.box)
+        ]
+        return max(fronts, key=lambda b: b.w * b.h) if fronts else None
+
     def _keep_backend_read(self, event: EdgeEvent) -> bool:
-        """Remember digits the backend confirmed, with the plate box, as a training example.
+        """Remember digits the backend confirmed, with the plate and front boxes, as a training
+        example. A picture kept before the front box was stored gets it now.
 
         Skipped when the picture or plate box is missing, or a person already typed the plate.
         """
@@ -795,12 +806,20 @@ class EdgeService:
             record = self._image_for(event, self.records)
         except HttpError:
             return False
-        if record.plate_text is not None or record.backend_digits is not None:
+        if record.plate_text is not None:
             return False
-        record.backend_digits = event.digits
-        record.backend_plate = box
-        self.records.save(record)
-        return True
+        front = self._front_box(event, box)
+        changed = False
+        if record.backend_digits is None:
+            record.backend_digits = event.digits
+            record.backend_plate = box
+            changed = True
+        if record.backend_front is None and front is not None:
+            record.backend_front = front
+            changed = True
+        if changed:
+            self.records.save(record)
+        return changed
 
     def _keep_backend_reads(self, request: Request) -> Response:
         """Do the same for captures that arrived before this existed."""

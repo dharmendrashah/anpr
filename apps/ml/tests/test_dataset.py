@@ -314,7 +314,21 @@ def test_a_picture_the_backend_confirmed_trains_the_plate_finder_with_the_box_th
     assert "seen" not in manifest.image_ids["val"]  # people's work only checks the model
 
 
-def test_a_confirmed_picture_nobody_has_looked_at_does_not_teach_the_front_finder(
+def test_a_confirmed_picture_trains_the_front_finder_with_the_front_the_gate_found(
+    tmp_path: Path,
+) -> None:
+    records, store = _world()
+    waiting = _verified(_rec("seen", status=ReviewStatus.PROPOSED, annotations=[]))
+    waiting = waiting.model_copy(update={"backend_front": Box(cx=0.5, cy=0.5, w=0.6, h=0.7)})
+    records.append(waiting)
+    store.write_bytes(waiting.uri, b"bytes-seen")
+    manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT)
+    assert "seen" in manifest.image_ids["train"]
+    label = (tmp_path / "ds" / "labels" / "train" / "seen.txt").read_text()
+    assert label == "0 0.500000 0.500000 0.600000 0.700000\n"
+
+
+def test_a_confirmed_picture_without_a_stored_front_does_not_train_the_front_finder(
     tmp_path: Path,
 ) -> None:
     records, store = _world()
@@ -323,6 +337,14 @@ def test_a_confirmed_picture_nobody_has_looked_at_does_not_teach_the_front_finde
     store.write_bytes(waiting.uri, b"bytes-seen")
     manifest = export_dataset(records, store, tmp_path / "ds", TRUCK_FRONT)
     assert "seen" not in manifest.image_ids["train"] + manifest.image_ids["val"]
+
+
+def test_the_front_finder_still_trains_on_pictures_the_ai_accepted(tmp_path: Path) -> None:
+    records, store = _world()
+    auto = [r.model_copy(update={"status": ReviewStatus.AUTO_ACCEPTED}) for r in records[:20]]
+    manifest = export_dataset(auto + records[20:], store, tmp_path / "ds", TRUCK_FRONT)
+    assert "ai_only" not in manifest.left_out
+    assert {r.id for r in auto} & set(manifest.image_ids["train"])
 
 
 def test_a_rejected_picture_is_not_brought_back_by_the_backend(tmp_path: Path) -> None:

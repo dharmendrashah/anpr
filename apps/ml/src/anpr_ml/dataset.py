@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 from anpr_core.exam import leaks_exam
 from anpr_core.front_rules import PLATE as PLATE_CLASS
+from anpr_core.front_rules import TRUCK_FRONT as FRONT_CLASS
 from anpr_core.labels import Annotation, format_yolo
 from anpr_core.ports import ObjectStore
 from anpr_core.records import ImageRecord, ReviewStatus
@@ -51,32 +52,30 @@ class DatasetManifest(BaseModel):
         return self.negative_copies / self.training_size if self.training_size else 0.0
 
 
-def plate_trusted(records: Sequence[ImageRecord]) -> tuple[list[ImageRecord], int]:
-    """What the plate finder may train on: people's work, and plates the backend confirmed.
+def backend_trusted(records: Sequence[ImageRecord], task: Task) -> tuple[list[ImageRecord], int]:
+    """What a finder may train on besides people's work: boxes from captures the backend confirmed.
 
-    A picture nobody has checked trains only when the backend confirmed its digits; its label is
-    the plate box that read them (the AI's own boxes are not enough). The count is the pictures
-    the AI alone had accepted, which no longer train this model.
+    A picture nobody has checked trains when the backend confirmed its digits; its label is the box
+    the gate found for this task (the plate that read them, or the front around it). The plate
+    finder also stops training on pictures only the AI accepted; the count is how many.
     """
-    trusted: list[ImageRecord] = []
+    is_plate = task.class_name == PLATE_TASK.class_name
     ai_only = 0
+    trusted: list[ImageRecord] = []
     for record in records:
-        unchecked = record.status in (
-            ReviewStatus.AUTO_ACCEPTED,
-            ReviewStatus.PROPOSED,
-            ReviewStatus.NEW,
-        )
-        if not unchecked:
-            trusted.append(record)
-        elif record.backend_digits is not None and record.backend_plate is not None:
-            label = Annotation(class_id=PLATE_CLASS, box=record.backend_plate)
+        waiting = record.status in (ReviewStatus.PROPOSED, ReviewStatus.NEW)
+        ai_accepted = record.status is ReviewStatus.AUTO_ACCEPTED
+        box = None
+        if record.backend_digits is not None:
+            box = record.backend_plate if is_plate else record.backend_front
+        if box is not None and (waiting or (ai_accepted and is_plate)):
+            label = Annotation(class_id=PLATE_CLASS if is_plate else FRONT_CLASS, box=box)
             update = {"status": ReviewStatus.AUTO_ACCEPTED, "annotations": [label]}
             trusted.append(record.model_copy(update=update))
-        elif record.status is ReviewStatus.AUTO_ACCEPTED:
+        elif ai_accepted and is_plate:
             ai_only += 1
-            trusted.append(
-                record.model_copy(update={"status": ReviewStatus.PROPOSED, "annotations": []})
-            )
+            update = {"status": ReviewStatus.PROPOSED, "annotations": []}
+            trusted.append(record.model_copy(update=update))
         else:
             trusted.append(record)
     return trusted, ai_only
@@ -100,17 +99,16 @@ def export_dataset(
     is *not* a plate. With `negative_repeat`, the front task also gets that many extra copies of
     every not-front picture in the train split, so the few hard negatives are seen more often (the
     copies are not new pictures; the manifest counts them apart). The golden images get their
-    own yaml (`golden.yaml`) for evaluation. The plate task trusts a picture only when a person
-    checked it or the backend confirmed its digits (see `plate_trusted`).
+    own yaml (`golden.yaml`) for evaluation. Pictures the backend confirmed also train (see
+    `backend_trusted`).
     """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise DatasetError(f"output folder is not empty: {out_dir}")
 
     left_out: dict[str, int] = {}
-    if task.class_name == PLATE_TASK.class_name:
-        records, ai_only = plate_trusted(records)
-        if ai_only:
-            left_out["ai_only"] = ai_only
+    records, ai_only = backend_trusted(records, task)
+    if ai_only:
+        left_out["ai_only"] = ai_only
     placed = place_records(records, golden_ids=golden_ids, val_fraction=val_fraction, seed=seed)
     splits: dict[str, Split] = {record_id: place.split for record_id, place in placed.items()}
     for place in placed.values():
