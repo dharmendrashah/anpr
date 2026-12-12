@@ -101,7 +101,7 @@ Order of the page follows the owner's question: is it better, and can I use it?
 6. Vehicle front finder only: the front exam result and the existing pilot route. A candidate that passed the exam can ride to one gate (`releases_api.py:206`). The page links there.
 7. Digit and letter reader only: a warning, "Promoting a model here stops new golden pictures being added" (the hub refuses golden changes once this reader is chosen, `api.py:577`).
 
-Unknown or non-trainable codes in the address show a plain "no such model" page. The digit reader page exists but has no Train button.
+Unknown or non-trainable codes in the address show a plain "no such model" page. The digit reader page has a Train button (job `train_digits`, see the end of this document).
 
 ### Releases (`/releases`)
 1. The proposal (section 8) at the top, when there is one.
@@ -207,7 +207,7 @@ One label per state. Pages copy these exactly. A test reads them from `modelType
 - A chart shows what is stored. A model with no golden-set score has nothing to chart, and the page says so.
 - Models scored on different golden sets are listed apart, not ranked together, until step 9.
 - The promote repair rule narrows the race between two promotions. It does not remove it.
-- The digit reader is still trained outside the hub.
+- The digit reader is trained here with `train_digits` (see "Training the digit reader here"). The real GPU run is not verified.
 - Nothing is checked against a real gate. A gate changes only when a person releases.
 - Wording is a first draft. It is revised after the owner reads the pages.
 
@@ -231,3 +231,14 @@ One label per state. Pages copy these exactly. A test reads them from `modelType
 | Code names and jargon in the text (comprehension). | Glossary, plain strings, a table of every label. |
 | Pilot form could not move (code facts, zoom-out). | It stays on `/releases`. |
 | Old tests, `CONTRACT`, rollout order not named (readiness). | Named in steps 1 to 8. |
+
+## Training the digit reader here (built after step 8)
+
+The recipe is `experiments/ocr_finetune`, moved into the hub as job `train_digits`. It starts from the chosen digit reader and never starts from scratch (the from-scratch reader read 0 of 37 golden plates).
+
+- **Data.** The typed plates with 3 to 5 digits (digits only), plus extra plates: backend-confirmed digits, and device reads (from the file name) that the chosen reader reads the same way at 0.9 confidence or more. Half of each batch is extra plates (`weak_share`, 0 turns it off). Golden plates, exam plates and any plate sharing golden digits are kept out by the same export the other reader uses.
+- **Training.** Blur practice rises over the first 30% of steps. The last weights are kept; nothing is picked by looking at a score. One epoch is one pass over the typed plates.
+- **Score.** Digits exactly right on the golden plates that have 3 to 5 digits. The chosen reader is measured again on the same plates when it was scored on another set, and its record is updated, so the comparison is fair. The new reader is saved as a candidate whose parent is the chosen one.
+- **Never promotes by itself.** `auto_promote` is off for this type. A person presses Promote; the gate is the same as for the other readers.
+- **Code.** `digit_net.py` moved from `apps/edge` to `apps/ml/src/anpr_ml` (only the docstring changed) so the training machine and the gates load the same code. The edge service imports it from there. The worker needs no new package: the Deep Learning VM already has PyTorch.
+- **Not verified.** The trainer (`torch_digits.py`) was not run on a GPU or in CI (CI has no PyTorch); CI runs the job through a fake reader. The first real run must be read by a person: compare its score with the laptop result (80% digits, 70% on plates not seen in training). The edge image built from this commit has the moved import, so before the next edge tag the Jetson load and the reader parity test from doc 22 still have to be done.

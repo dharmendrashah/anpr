@@ -318,3 +318,9 @@ Not verified:
 - Web: the Check page default is now the joined table (`CheckAll.tsx`). A gate row opens the gate popup over the list. A picture row opens the picture list in its queue with the popup open. The "From the gate" and "Older pictures" tools (bulk bar, all gate filters, queues, pace stats, the 30-step history) are still there as the other two options of the same control, because they could not be joined without losing them.
 - So the owner's "remove the Training pictures mode" is only partly done: the training pictures no longer need a separate visit to be seen, but the picture popup still opens in its own list. Prev and next inside a gate popup walk gate captures only.
 - Not verified: the joined list against the real hub (about 4,000 pictures, speed of one read of both stores); a real phone.
+
+## Digit reader trained in the hub, 12 Dec
+- Job `train_digits`: `anpr_ml/handlers.py` (`train_digits_handler`), `digit_engine.py`, `torch_digits.py`; hub accepts it; the Training and model pages have a Train form for the Digit reader. Details are at the end of doc 26.
+- `digit_net.py` moved into `anpr_ml`. The edge image is only built on a tag, so no gate changes. The next edge tag needs the Jetson load check first.
+- Not verified: a real GPU run (the trainer was only run through a fake in CI), the match with the laptop numbers (80% / 70% unseen), the new reader on a Jetson.
+- The worker VM installs `anpr-ml` from the release wheels; `deploy_hub.sh` builds and uploads them, so a run only works after the hub deploy of this commit.

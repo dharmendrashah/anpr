@@ -29,7 +29,7 @@ function message(error: unknown): string {
 export function buildJob(kind: Kind, form: { task: string; epochs: number; confidence: number; prefix: string }): JobBody {
   if (kind === "ingest") return { kind, params: { prefix: form.prefix } };
   if (kind === "tidy") return { kind, params: {} };
-  if (kind === "train_ocr") return { kind, params: { epochs: form.epochs } };
+  if (kind === "train_ocr" || kind === "train_digits") return { kind, params: { epochs: form.epochs } };
   if (kind === "prelabel") {
     return { kind, params: { device: "0", auto_accept_min_confidence: form.confidence } };
   }

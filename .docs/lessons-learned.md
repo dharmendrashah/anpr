@@ -138,3 +138,7 @@ The Check page used to read a missing `side` as the gate list. When the joined l
 ## L67: a second run of the same job in one test shared the first run's work folder
 
 A test that ran two training jobs against the same `Services` failed the second one because the dataset export folder already existed. A real worker is a fresh machine each time, so the test now gives the second run its own work folder. Lesson: when a test models "another machine", change everything that machine would not share.
+
+## L68: a new kind of training job reset the finders' waiting count
+
+`TRAIN_KINDS` is used to keep training jobs of different models apart, and `newest_training_job` and the automatic-training cooldown used it too, for a different question: which checked pictures has a run seen. Adding the digit reader job to `TRAIN_KINDS` would have made a digit run hide the pictures the finders had not seen and delay their next automatic run by a day. The second question now uses `CHECK_USING_KINDS` (finder and digit-and-letter runs), with a test for each place. Lesson: when a set is widened, read every place that uses it and ask what each one means by it.

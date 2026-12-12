@@ -13,6 +13,7 @@ class JobKind(str, Enum):
     PRELABEL = "prelabel"  # let the previous models propose boxes
     TRAIN = "train"  # fine-tune a detector from its champion
     TRAIN_OCR = "train_ocr"  # teach the plate reader from the typed plate numbers
+    TRAIN_DIGITS = "train_digits"  # fine-tune the gates' digit reader from its chosen version
     TIDY = "tidy"  # apply the plate-on-truck rule to the stored proposals, no detection
 
 
@@ -55,18 +56,22 @@ class JobRecord(BaseModel):
     launched_at: str | None = None  # when the current worker machine was asked for
 
 
-TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
+TRAIN_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR, JobKind.TRAIN_DIGITS})
+# The runs that mark which checked pictures a model has seen. The digit reader's run is a
+# fine-tune of one reader and leaves that count, and the finders' cooldown, alone.
+CHECK_USING_KINDS = frozenset({JobKind.TRAIN, JobKind.TRAIN_OCR})
 
 
 def newest_training_job(jobs: Iterable[JobRecord]) -> JobRecord | None:
     """The training job whose start decides which checks no run has seen yet.
 
     Only a running or succeeded `train` or `train_ocr` job counts: a queued or failed one trained
-    on nothing. "Newest" is by the time it started, else the time it was created.
+    on nothing, and a digit reader run does not decide what the finders have seen. "Newest" is by
+    the time it started, else the time it was created.
     """
     counted = [
         j
         for j in jobs
-        if j.kind in TRAIN_KINDS and j.status in (JobStatus.RUNNING, JobStatus.SUCCEEDED)
+        if j.kind in CHECK_USING_KINDS and j.status in (JobStatus.RUNNING, JobStatus.SUCCEEDED)
     ]
     return max(counted, key=lambda j: j.started_at or j.created_at, default=None)

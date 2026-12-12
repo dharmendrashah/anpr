@@ -18,6 +18,7 @@ from anpr_core.models import ModelStatus
 from anpr_core.ports import Detector
 from anpr_core.registry import register_model
 from anpr_core.tasks import HUB_CLASSES, TASKS, Task
+from anpr_ml.digit_engine import DigitTrainParams
 from anpr_ml.handlers import Services
 from anpr_ml.ocr_dataset import OcrItem
 from anpr_ml.ocr_engine import OcrPrediction, OcrTrainParams
@@ -148,6 +149,45 @@ class FakeOcr:
         ]
 
 
+class FakeDigits:
+    """A digit reader that answers from a table: the plate picture's id to the digits it "reads"."""
+
+    def __init__(self) -> None:
+        self.answers: dict[str, str] = {}  # what the freshly trained reader reads
+        self.chosen_answers: dict[str, str] = {}  # what the reader it started from reads
+        self.confidence = 0.95
+        self.typed_on: list[str] = []
+        self.extra_on: list[str] = []
+        self.started_from = b""
+        self.asked: DigitTrainParams | None = None
+
+    def train(
+        self,
+        start: Path,
+        root: Path,
+        typed: Sequence[OcrItem],
+        extra: Sequence[OcrItem],
+        params: DigitTrainParams,
+        on_epoch: Callable[[int, int], None] | None = None,
+    ) -> Path:
+        self.started_from = start.read_bytes()
+        self.typed_on = [item.id for item in typed]
+        self.extra_on = [item.id for item in extra]
+        self.asked = params
+        for epoch in range(1, params.epochs + 1):
+            if on_epoch is not None:
+                on_epoch(epoch, params.epochs)
+        weights = root / "digits.pt"
+        weights.write_bytes(b"digits:" + ",".join(sorted(self.typed_on)).encode())
+        return weights
+
+    def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
+        table = self.answers if weights.read_bytes().startswith(b"digits:") else self.chosen_answers
+        return [
+            OcrPrediction(text=table.get(f.stem, "0000"), confidence=self.confidence) for f in files
+        ]
+
+
 class StubDetector:
     def __init__(self, class_id: int) -> None:
         self._class_id = class_id
@@ -194,4 +234,5 @@ def build_services(tmp_path: Path, *, champions: bool = True) -> Services:
         make_detector=make_detector,
         load_model=load_model,
         ocr=FakeOcr(),
+        digits=FakeDigits(),
     )

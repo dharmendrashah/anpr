@@ -28,7 +28,7 @@ dev = [
 
 [tool.ruff]
 # digit_net.py is a verbatim copy of the old reader; its formatting is left as the original
-extend-exclude = ["experiments", "apps/edge/src/anpr_edge/digit_net.py"]
+extend-exclude = ["experiments", "apps/ml/src/anpr_ml/digit_net.py"]
 line-length = 100
 target-version = "py310"
 
@@ -52,11 +52,17 @@ pythonpath = ["tools"]
 [[tool.mypy.overrides]]
 # PyTorch is not installed in CI (only on the training VM and laptops), so the same file would be
 # checked differently in the two places. It is tested locally with PyTorch instead.
-module = ["anpr_ml.torch_ocr", "test_torch_ocr", "anpr_edge.digit_net", "anpr_edge.wiring"]
+module = [
+    "anpr_ml.torch_ocr",
+    "anpr_ml.torch_digits",
+    "test_torch_ocr",
+    "anpr_ml.digit_net",
+    "anpr_edge.wiring",
+]
 ignore_errors = true
 
 [tool.coverage.run]
-omit = ["*/torch_ocr.py", "*/digit_net.py", "*/anpr_edge/wiring.py"]
+omit = ["*/torch_ocr.py", "*/torch_digits.py", "*/digit_net.py", "*/anpr_edge/wiring.py"]
 
 [[tool.mypy.overrides]]
 module = ["google.*"]

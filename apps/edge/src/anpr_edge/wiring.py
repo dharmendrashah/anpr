@@ -50,7 +50,7 @@ class DigitReader:
     """The company's plate digit reader behind the `PlateReader` interface."""
 
     def __init__(self, weights: Path, device: str) -> None:
-        self._net = importlib.import_module("anpr_edge.digit_net")
+        self._net = importlib.import_module("anpr_ml.digit_net")
         torch_device = "cpu" if device == "cpu" else f"cuda:{device}"
         self._device = torch_device
         self._model = self._net.load_oman_lp_digit_model(weights, torch_device)

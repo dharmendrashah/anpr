@@ -32,8 +32,8 @@ def test_only_the_finders_start_a_run_by_themselves() -> None:
     assert AUTO_TRAIN_TASKS == ("truck_front", "plate")
 
 
-def test_the_digit_reader_is_not_trained_in_the_hub() -> None:
-    assert model_type("plate_digits").train_job is None
+def test_each_trained_model_names_the_job_that_trains_it() -> None:
+    assert model_type("plate_digits").train_job == "train_digits"
     assert model_type("plate").train_job == "train"
     assert model_type("plate_ocr").train_job == "train_ocr"
 

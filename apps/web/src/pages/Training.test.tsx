@@ -34,7 +34,7 @@ const summary = (task: string, label: string, over: Partial<ModelTypeSummary> = 
 const types = (over: Record<string, Partial<ModelTypeSummary>> = {}): ModelTypeSummary[] => [
   summary("truck_front", "Vehicle front finder", over["truck_front"]),
   summary("plate", "Plate finder", over["plate"]),
-  summary("plate_digits", "Digit reader", { kind: "reader", trained_here: false, train_job: null, auto_train: false, ...over["plate_digits"] }),
+  summary("plate_digits", "Digit reader", { kind: "reader", train_job: "train_digits", auto_train: false, ...over["plate_digits"] }),
   summary("plate_ocr", "Digit and letter reader", { kind: "reader", train_job: "train_ocr", in_bundle: false, auto_train: false, ...over["plate_ocr"] }),
 ];
 
@@ -54,6 +54,7 @@ describe("buildJob", () => {
   it("builds the request for each kind", () => {
     expect(buildJob("train", form)).toEqual({ kind: "train", params: { task: "plate", epochs: 30 } });
     expect(buildJob("train_ocr", form)).toEqual({ kind: "train_ocr", params: { epochs: 30 } });
+    expect(buildJob("train_digits", form)).toEqual({ kind: "train_digits", params: { epochs: 30 } });
     expect(buildJob("tidy", form)).toEqual({ kind: "tidy", params: {} });
     expect(buildJob("ingest", form)).toEqual({ kind: "ingest", params: { prefix: "gs://b/images/" } });
     expect(buildJob("prelabel", form)).toEqual({
@@ -110,12 +111,13 @@ describe("Training", () => {
     expect(screen.getAllByText("No run waiting").length).toBeGreaterThan(0);
   });
 
-  it("says the digit reader is trained outside the hub and the trial reader is in no release", async () => {
+  it("has a Train link for each of the four models and says the trial reader is in no release", async () => {
     show(fakeApi());
-    expect(await screen.findByText("Trained outside the hub for now")).toBeInTheDocument();
+    expect(await screen.findByText("Trial. No gate runs it yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Trained outside the hub for now")).not.toBeInTheDocument();
     expect(screen.getByText("Trial. No gate runs it yet.")).toBeInTheDocument();
     expect(screen.getByText("Not in a release. No gate runs it yet.")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Train" })).toHaveLength(3);
+    expect(screen.getAllByRole("link", { name: "Train" })).toHaveLength(4);
   });
 
   it("has no Kind select and no train options: training is started on the model page", async () => {

@@ -79,6 +79,14 @@ describe("the plate reader's estimate", () => {
   });
 });
 
+describe("the digit reader's estimate", () => {
+  it("is as short as the other reader's, and uses only its own runs", () => {
+    expect(estimateTrainingSeconds([], "plate_digits", 30, "train_digits")).toBe(STARTUP_SECONDS + 3 * 30 + FINISHING_SECONDS);
+    const finder = job({ kind: "train", status: "succeeded", params: { task: "plate", epochs: 30 }, started_at: "2026-12-05T20:00:00Z", finished_at: "2026-12-05T21:00:00Z" });
+    expect(estimateTrainingSeconds([finder], "plate_digits", 30, "train_digits")).toBe(STARTUP_SECONDS + 3 * 30 + FINISHING_SECONDS);
+  });
+});
+
 describe("formatDuration", () => {
   it("reads naturally", () => {
     expect(formatDuration(45)).toBe("45 s");

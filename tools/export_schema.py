@@ -16,6 +16,7 @@ from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
     TidyParams,
+    TrainDigitsParams,
     TrainJobParams,
     TrainOcrParams,
 )
@@ -111,6 +112,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     TrainJobParams,
     TidyParams,
     TrainOcrParams,
+    TrainDigitsParams,
     DeviceCreate,
     DeviceCreated,
     DeviceEnable,
@@ -152,6 +154,7 @@ REQUESTS = {
     TrainJobParams,
     TidyParams,
     TrainOcrParams,
+    TrainDigitsParams,
     DeviceCreate,
     DeviceEnable,
     DeviceUpdate,

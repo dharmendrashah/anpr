@@ -167,7 +167,16 @@ describe("a model's page", () => {
     expect(fake.createJob).toHaveBeenCalledWith({ kind: "train_ocr", params: { epochs: 120 } });
   });
 
-  it("says the digit reader is trained outside the hub and has no train form", async () => {
+  it("trains the digit reader with its own job and a shorter default length", async () => {
+    const fake = api({ versions: [], type: summary({ task: "plate_digits", label: "Digit reader", kind: "reader", train_job: "train_digits", auto_train: false }) });
+    show(fake, "/training/plate_digits");
+    expect(await screen.findByLabelText("Epochs")).toHaveValue(30);
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(fake.createJob).toHaveBeenCalledWith({ kind: "train_digits", params: { epochs: 30 } });
+    expect(screen.queryByTestId("golden-freeze")).not.toBeInTheDocument();
+  });
+
+  it("says a model that has no training job here is trained outside the hub", async () => {
     const fake = api({ versions: [], type: summary({ task: "plate_digits", label: "Digit reader", kind: "reader", trained_here: false, train_job: null, auto_train: false }) });
     show(fake, "/training/plate_digits");
     expect(await screen.findByTestId("not-trained-here")).toBeInTheDocument();

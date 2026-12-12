@@ -63,16 +63,17 @@ export function estimateTrainingSeconds(
   jobs: readonly JobRecord[],
   task: string,
   epochs: number,
-  kind: "train" | "train_ocr" = "train",
+  kind: "train" | "train_ocr" | "train_digits" = "train",
 ): number {
-  const typicalPerEpoch = kind === "train_ocr" ? 3 : 20; // the plate reader's epochs are short
+  const finder = kind === "train";
+  const typicalPerEpoch = finder ? 20 : 3; // a reader's epochs are short
   const last = jobs.find(
-    (j) => j.kind === kind && j.status === "succeeded" && (kind === "train_ocr" || j.params["task"] === task) &&
+    (j) => j.kind === kind && j.status === "succeeded" && (!finder || j.params["task"] === task) &&
       typeof j.params["epochs"] === "number" && j.started_at !== null && j.finished_at !== null,
   );
   if (last?.started_at && last.finished_at) {
     const lastEpochs = Number(last.params["epochs"]);
-    const floor = kind === "train_ocr" ? 0.5 : 5; // seconds: a run cannot be quicker than this per epoch
+    const floor = finder ? 5 : 0.5; // seconds: a run cannot be quicker than this per epoch
     const perEpoch = Math.max(floor, (seconds(last.started_at, last.finished_at) - STARTUP_SECONDS - FINISHING_SECONDS) / lastEpochs);
     return STARTUP_SECONDS + perEpoch * epochs + FINISHING_SECONDS;
   }

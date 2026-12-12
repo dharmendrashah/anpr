@@ -1,5 +1,8 @@
 """The plate digit reader that already runs on the gates, copied unchanged for the new edge service.
 
+It lives in `anpr_ml` so that the hub's training machine (which has no edge service) and the gates
+load the very same code. The edge service imports it from here.
+
 Source: the company's `anpr-detections` project, `vendor/anpr/utils/ocr/oman_lp_ocr_digit_*.py`
 (model, preprocessing, CTC beam decoding and the confidence signals). Keeping the code identical
 keeps the reading identical: `tests/test_digit_reader_parity.py` checks that against the original

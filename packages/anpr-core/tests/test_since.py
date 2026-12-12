@@ -108,6 +108,7 @@ def test_the_newest_training_job_is_a_running_or_succeeded_one_by_start_time() -
         _job("failed", JobStatus.FAILED, "2026-12-09T00:00:00Z"),
         _job("queued", JobStatus.QUEUED, None),
         _job("tidy", JobStatus.SUCCEEDED, "2026-12-10T00:00:00Z", JobKind.TIDY),
+        _job("digits", JobStatus.SUCCEEDED, "2026-12-11T00:00:00Z", JobKind.TRAIN_DIGITS),
     ]
     found = newest_training_job(jobs)
     assert found is not None

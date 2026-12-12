@@ -4054,6 +4054,7 @@
         "prelabel",
         "train",
         "train_ocr",
+        "train_digits",
         "tidy"
       ],
       "type": "string"
@@ -5765,6 +5766,55 @@
       ],
       "type": "object"
     },
+    "TrainDigitsParams": {
+      "additionalProperties": false,
+      "description": "Fine-tune the chosen digit reader. One epoch is one pass over the typed training plates.",
+      "properties": {
+        "augmentation": {
+          "default": 0.9,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "batch": {
+          "default": 32,
+          "minimum": 2,
+          "type": "integer"
+        },
+        "device": {
+          "default": "0",
+          "type": "string"
+        },
+        "epochs": {
+          "default": 30,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "learning_rate": {
+          "default": 0.0003,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        "seed": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "val_fraction": {
+          "default": 0.15,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        "weak_share": {
+          "default": 0.5,
+          "exclusiveMaximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "TrainJobParams": {
       "additionalProperties": false,
       "properties": {
@@ -6468,6 +6518,9 @@
     "TidyParams": {
       "$ref": "#/$defs/TidyParams"
     },
+    "TrainDigitsParams": {
+      "$ref": "#/$defs/TrainDigitsParams"
+    },
     "TrainJobParams": {
       "$ref": "#/$defs/TrainJobParams"
     },
@@ -6524,6 +6577,7 @@
     "TrainJobParams",
     "TidyParams",
     "TrainOcrParams",
+    "TrainDigitsParams",
     "DeviceCreate",
     "DeviceCreated",
     "DeviceEnable",

@@ -20,6 +20,7 @@ import { useQueryState } from "../lib/urlState";
 import { buildJob, statusVariant } from "./Training";
 
 const PAGE_DEFAULTS = { model: "" };
+const DEFAULT_EPOCHS = { train: 50, train_ocr: 120, train_digits: 30 };
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
@@ -118,8 +119,8 @@ export function ModelPage() {
     await load();
   };
 
-  const trainJob = type.train_job === "train_ocr" ? "train_ocr" : "train";
-  const epochCount = epochs ?? (trainJob === "train_ocr" ? 120 : 50);
+  const trainJob = type.train_job === "train_ocr" || type.train_job === "train_digits" ? type.train_job : "train";
+  const epochCount = epochs ?? DEFAULT_EPOCHS[trainJob];
   const start = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -133,7 +134,7 @@ export function ModelPage() {
     await load();
   };
 
-  const runs = jobs.filter((job) => (job.kind === "train" && job.params["task"] === task) || (job.kind === "train_ocr" && task === "plate_ocr"));
+  const runs = jobs.filter((job) => (job.kind === "train" && job.params["task"] === task) || (job.kind === "train_ocr" && task === "plate_ocr") || (job.kind === "train_digits" && task === "plate_digits"));
   const live = runs.filter((job) => job.status === "running" || job.status === "queued");
   const noModel = runs.filter((job) => !live.includes(job) && job.result["model_id"] === undefined);
   const heldBy = (model: ModelView) => (model.released_in.length > 0 ? `release ${model.released_in.join(", ")}` : "—");

@@ -78,7 +78,9 @@ def test_the_digit_reader_is_not_trained_here_and_the_trial_is_not_in_a_release(
     world: World,
 ) -> None:
     types = _types(world)
-    assert types["plate_digits"]["trained_here"] is False
+    assert types["plate_digits"]["trained_here"] is True
+    assert types["plate_digits"]["train_job"] == "train_digits"
+    assert types["plate_digits"]["auto_promote"] is False
     assert types["plate_digits"]["in_bundle"] is True
     assert types["plate_ocr"]["trained_here"] is True
     assert types["plate_ocr"]["in_bundle"] is False

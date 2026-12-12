@@ -15,6 +15,12 @@ describe("jobOutcome", () => {
     expect(text).toBe("New model plate-1, scored 0.537. Not better than the chosen model: gain too small.");
   });
 
+  it("says how many digits the digit reader got right and names its job", () => {
+    const run = job("train_digits", { model_id: "d-1", exact: 0.8, gate: { promote: false, reasons: ["gain too small"] } });
+    expect(jobOutcome(run)).toBe("New model d-1, 80% of digits read exactly. Not better than the chosen model: gain too small.");
+    expect(kindName(run)).toBe("Train the digit reader");
+  });
+
   it("says a better model can be promoted", () => {
     expect(jobOutcome(job("train", { model_id: "p", map50_95: 0.6, gate: { promote: true, reasons: [] } }))).toContain("can be promoted");
   });

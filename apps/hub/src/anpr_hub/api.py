@@ -31,6 +31,7 @@ from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
     TidyParams,
+    TrainDigitsParams,
     TrainJobParams,
     TrainOcrParams,
 )
@@ -96,6 +97,7 @@ _PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
     JobKind.TRAIN: TrainJobParams,
     JobKind.TIDY: TidyParams,
     JobKind.TRAIN_OCR: TrainOcrParams,
+    JobKind.TRAIN_DIGITS: TrainDigitsParams,
 }
 
 

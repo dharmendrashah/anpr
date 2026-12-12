@@ -14,7 +14,8 @@ class ModelType(BaseModel):
     label: str  # the name on every page
     does: str  # what it does, in a sentence
     kind: Literal["finder", "reader"]
-    train_job: Literal["train", "train_ocr"] | None  # the hub job that trains it; None: not here
+    # the hub job that trains it; None: not trained here
+    train_job: Literal["train", "train_ocr", "train_digits"] | None
     in_bundle: bool  # does a release hold it, so that the gates run it?
     auto_train: bool  # may the hub start a run of it by itself?
     auto_promote: bool  # may a run put its own result in use? (the switch is separate)
@@ -50,7 +51,7 @@ MODEL_TYPES: tuple[ModelType, ...] = (
         label="Digit reader",
         does="Reads the digits of the plate. The gates run it.",
         kind="reader",
-        train_job=None,
+        train_job="train_digits",
         in_bundle=True,
         auto_train=False,
         auto_promote=False,

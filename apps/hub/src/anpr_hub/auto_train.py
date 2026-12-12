@@ -13,7 +13,7 @@ from collections.abc import Callable
 
 from anpr_core.auto_train import AUTO_TRAIN_TASKS, AutoTrainRule, is_due, waiting_since
 from anpr_core.edge import parse_time
-from anpr_core.jobs import TRAIN_KINDS, newest_training_job
+from anpr_core.jobs import CHECK_USING_KINDS, newest_training_job
 from anpr_core.ports import JobRepository, RecordRepository
 
 CHECK_EVERY_SECONDS = 300.0
@@ -50,7 +50,9 @@ class AutoTrain:
         waiting = waiting_since(
             self._records.list(), (trained.started_at or trained.created_at) if trained else ""
         )
-        tried = [j.created_at for j in jobs if j.kind in TRAIN_KINDS]  # a failed start counts too
+        tried = [
+            j.created_at for j in jobs if j.kind in CHECK_USING_KINDS
+        ]  # a failed start counts too
         last_try = parse_time(max(tried)) if tried else None
         if not is_due(self.rule, waiting, last_try, parse_time(self._clock())):
             return []

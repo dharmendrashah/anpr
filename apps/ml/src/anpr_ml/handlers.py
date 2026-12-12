@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,16 +12,18 @@ from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
     TidyParams,
+    TrainDigitsParams,
     TrainJobParams,
     TrainOcrParams,
 )
 from anpr_core.jobs import JobKind, JobProgress, JobRecord
 from anpr_core.model_types import model_type
 from anpr_core.models import ModelRecord
-from anpr_core.ocr import OCR_TASK, OcrMetrics, Read, score_reads
+from anpr_core.ocr import DIGITS_TASK, OCR_TASK, OcrMetrics, Read, score_reads, split_plate
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
 from anpr_core.registry import (
     champion_of,
+    check_promotion,
     promote_if_better,
     register_model,
     register_ocr_model,
@@ -31,9 +33,10 @@ from pydantic import JsonValue
 
 from anpr_ml.composite import CompositeDetector
 from anpr_ml.dataset import export_dataset
+from anpr_ml.digit_engine import DigitEngine, DigitTrainParams
 from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, train_model
 from anpr_ml.ingest import ingest_images
-from anpr_ml.ocr_dataset import export_ocr_dataset
+from anpr_ml.ocr_dataset import OcrItem, export_ocr_dataset
 from anpr_ml.ocr_engine import OcrEngine, OcrTrainParams
 from anpr_ml.prelabel import prelabel, tidy
 
@@ -58,6 +61,7 @@ class Services:
     make_detector: Callable[[Task, Path, int, str], Detector]
     load_model: Callable[[Path], YoloModel]
     ocr: OcrEngine
+    digits: DigitEngine
 
 
 def ingest_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
@@ -159,6 +163,168 @@ def train_ocr_handler(job: JobRecord, services: Services) -> dict[str, JsonValue
             sure_exact=metrics.sure_exact,
         )
     return result
+
+
+MIN_DIGITS = 3  # the gates' digit reader reads three to five digits
+MAX_DIGITS = 5
+SURE_ENOUGH = 0.9  # a device read is used as a label only when the chosen reader is this sure
+GOLDEN_FOR_DIGITS = "digits-"
+
+
+def _digit_item(item: OcrItem) -> OcrItem | None:
+    """The plate with just its digits as the text, or None when the reader cannot read it."""
+    digits = split_plate(item.text)[0]
+    if not MIN_DIGITS <= len(digits) <= MAX_DIGITS:
+        return None
+    return item.model_copy(update={"text": digits})
+
+
+def _digit_items(items: Sequence[OcrItem]) -> list[OcrItem]:
+    return [kept for item in items if (kept := _digit_item(item)) is not None]
+
+
+def _reader_weights(services: Services, model: ModelRecord) -> Path:
+    path = services.work_dir / "weights" / f"{model.id}.pt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(services.store.read_bytes(model.weights_uri))
+    return path
+
+
+def _digit_metrics(
+    services: Services,
+    weights: Path,
+    golden: Sequence[OcrItem],
+    root: Path,
+    golden_version: str,
+    device: str,
+) -> OcrMetrics:
+    """Digits exactly right on the golden plates. The letters are not read, so not scored."""
+    predictions = services.digits.read(weights, [root / item.file for item in golden], device)
+    reads = [
+        Read(
+            truth=item.text,
+            text=prediction.text,
+            confidence=prediction.confidence,
+            edge_strength=item.edge_strength,
+        )
+        for item, prediction in zip(golden, predictions, strict=True)
+    ]
+    return score_reads(reads, golden_version).model_copy(update={"letters_exact": 0.0})
+
+
+def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
+    """Fine-tune the chosen digit reader, then measure it and the chosen one on the golden plates.
+
+    The extra plates are the ones with backend-confirmed digits, and device reads that the chosen
+    reader is sure of and agrees with. Golden, exam and validation plates are never among them (the
+    data set export keeps them out).
+    """
+    params = TrainDigitsParams.model_validate(job.params)
+    chosen = champion_of(services.models, DIGITS_TASK)
+    if chosen is None:
+        raise JobError("the digit reader has no chosen version to start from")
+    start = _reader_weights(services, chosen)
+    root = services.work_dir / "digits"
+    manifest = export_ocr_dataset(
+        services.records.list(), services.store, root, val_fraction=params.val_fraction
+    )
+    typed = _digit_items(manifest.of_split("train"))
+    if not typed:
+        raise JobError("there are no typed plates with three to five digits to train on yet")
+    extra = _digit_items(manifest.of_split("verified")) if params.weak_share > 0 else []
+    device_reads = _digit_items(manifest.of_split("weak")) if params.weak_share > 0 else []
+    agreed = _agreed(services, start, root, device_reads, params.device)
+    started = services.clock()
+
+    def report(done: int, total: int) -> None:
+        progress = JobProgress(
+            stage="training",
+            step=done,
+            total=total,
+            stage_started_at=started,
+            updated_at=services.clock(),
+        )
+        services.jobs.save(job.model_copy(update={"progress": progress}))
+
+    weights = services.digits.train(
+        start,
+        root,
+        typed,
+        [*extra, *agreed],
+        DigitTrainParams(
+            epochs=params.epochs,
+            batch=params.batch,
+            device=params.device,
+            seed=params.seed,
+            learning_rate=params.learning_rate,
+            augmentation=params.augmentation,
+            weak_share=params.weak_share,
+        ),
+        report,
+    )
+
+    metrics: OcrMetrics | None = None
+    golden = _digit_items(manifest.of_split("golden"))
+    golden_version = f"{GOLDEN_FOR_DIGITS}{manifest.golden_version}"
+    if golden and manifest.golden_version is not None:
+        metrics = _digit_metrics(services, weights, golden, root, golden_version, params.device)
+        if chosen.ocr is None or chosen.ocr.golden_version != golden_version:
+            chosen = chosen.model_copy(
+                update={
+                    "ocr": _digit_metrics(
+                        services, start, golden, root, golden_version, params.device
+                    )
+                }
+            )
+            services.models.save(chosen)
+    candidate = register_ocr_model(
+        services.models,
+        services.store,
+        weights=weights.read_bytes(),
+        models_prefix=services.models_prefix,
+        created_at=services.clock(),
+        dataset_version=manifest.version,
+        ocr=metrics,
+        parent_id=chosen.id,
+        task_name=DIGITS_TASK,
+    )
+    decision = check_promotion(candidate, chosen)
+    result: dict[str, JsonValue] = {
+        "model_id": candidate.id,
+        "dataset_version": manifest.version,
+        "golden_version": golden_version if metrics else None,
+        "counts": {
+            **manifest.counts,
+            "typed_for_digits": len(typed),
+            "extra_for_digits": len(extra) + len(agreed),
+            "golden_for_digits": len(golden),
+        },
+        "seed": params.seed,
+        "gate": {"promote": decision.promote, "reasons": list(decision.reasons)},
+    }
+    if metrics is not None:
+        result.update(
+            exact=metrics.exact,
+            sure_reads=metrics.sure_reads,
+            sure_exact=metrics.sure_exact,
+        )
+        if chosen.ocr is not None:
+            result["chosen_exact"] = chosen.ocr.exact
+    return result
+
+
+def _agreed(
+    services: Services, weights: Path, root: Path, reads: Sequence[OcrItem], device: str
+) -> list[OcrItem]:
+    """Device reads the chosen reader reads the same way and is sure about."""
+    if not reads:
+        return []
+    predictions = services.digits.read(weights, [root / item.file for item in reads], device)
+    return [
+        item
+        for item, prediction in zip(reads, predictions, strict=True)
+        if prediction.text == item.text and prediction.confidence >= SURE_ENOUGH
+    ]
 
 
 def tidy_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
@@ -366,4 +532,5 @@ HANDLERS: dict[JobKind, Callable[[JobRecord, Services], dict[str, JsonValue]]] =
     JobKind.TRAIN: train_handler,
     JobKind.TIDY: tidy_handler,
     JobKind.TRAIN_OCR: train_ocr_handler,
+    JobKind.TRAIN_DIGITS: train_digits_handler,
 }

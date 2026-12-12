@@ -4,6 +4,7 @@ import { modelLabel } from "./modelTypes";
 const KIND_NAME: Record<string, string> = {
   train: "Train a finder",
   train_ocr: "Train the digit and letter reader",
+  train_digits: "Train the digit reader",
   tidy: "Tidy labels",
   prelabel: "Pre-mark pictures",
   ingest: "Get new pictures",
@@ -64,7 +65,9 @@ export function jobOutcome(job: JobRecord): string {
     const id = r["model_id"];
     if (typeof id !== "string") return "";
     const score = number(r["map50_95"]);
-    const scored = score === null ? "" : `, scored ${score.toFixed(3)}`;
+    const digits = job.kind === "train_digits" ? number(r["exact"]) : null;
+    const scored =
+      score !== null ? `, scored ${score.toFixed(3)}` : digits !== null ? `, ${Math.round(digits * 100)}% of digits read exactly` : "";
     return `New model ${id}${scored}.${gateWords(r["gate"])}${chosenByItself(r["auto_promote"])}`;
   })();
   return said || job.message || "";

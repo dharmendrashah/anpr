@@ -87,6 +87,26 @@ def test_a_second_start_waits_for_the_cooldown(world: World) -> None:
     assert len(_train_jobs(world)) == 4
 
 
+def test_a_digit_reader_run_neither_resets_the_waiting_count_nor_starts_the_cooldown(
+    world: World,
+) -> None:
+    _seed(world, 3)
+    world.jobs.save(
+        JobRecord(
+            id="digits",
+            kind=JobKind.TRAIN_DIGITS,
+            status=JobStatus.SUCCEEDED,
+            created_at="2026-12-04T20:00:00Z",
+            started_at="2026-12-04T20:00:00Z",
+        )
+    )
+    world.now = "2026-12-04T20:30:00Z"
+    for name in ("p0", "p1", "p2"):
+        _review(world, name)
+        world.mono += 1000
+    assert len(_train_jobs(world)) == 2
+
+
 def test_it_is_checked_at_most_every_five_minutes(world: World) -> None:
     _seed(world, 3)
     _review(world, "p0")

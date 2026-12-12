@@ -15,6 +15,7 @@ from anpr_gcp.clients import create_object_store, create_repositories
 from anpr_gcp.compute import VmLauncher
 from anpr_gcp.launch import Launcher
 
+from anpr_ml.digit_engine import DigitEngine, DigitTrainParams
 from anpr_ml.engine import UltralyticsDetector, load_yolo
 from anpr_ml.handlers import Services
 from anpr_ml.ocr_dataset import OcrItem
@@ -73,6 +74,29 @@ class _LazyOcr:
         return self._engine().read(weights, files, device)
 
 
+class _LazyDigits:
+    """The PyTorch digit reader, loaded on first use like the plate reader."""
+
+    def _engine(self) -> DigitEngine:
+        module = importlib.import_module("anpr_ml.torch_digits")
+        engine: DigitEngine = module.TorchDigits()
+        return engine
+
+    def train(
+        self,
+        start: Path,
+        root: Path,
+        typed: Sequence[OcrItem],
+        extra: Sequence[OcrItem],
+        params: DigitTrainParams,
+        on_epoch: Callable[[int, int], None] | None = None,
+    ) -> Path:
+        return self._engine().train(start, root, typed, extra, params, on_epoch)
+
+    def read(self, weights: Path, files: Sequence[Path], device: str) -> list[OcrPrediction]:
+        return self._engine().read(weights, files, device)
+
+
 def build_cloud_services(config: CloudConfig) -> Services:
     credentials = _local_credentials()
     records, models, jobs = create_repositories(config.project, config.database, credentials)
@@ -87,6 +111,7 @@ def build_cloud_services(config: CloudConfig) -> Services:
         make_detector=_make_detector,
         load_model=load_yolo,
         ocr=_LazyOcr(),
+        digits=_LazyDigits(),
     )
 
 

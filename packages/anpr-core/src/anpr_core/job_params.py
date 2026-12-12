@@ -35,6 +35,21 @@ class TrainOcrParams(_Params):
     pretrain_epochs: int = Field(default=60, ge=0)  # practice on the device reads first; 0 = none
 
 
+class TrainDigitsParams(_Params):
+    """Fine-tune the chosen digit reader. One epoch is one pass over the typed training plates."""
+
+    epochs: int = Field(default=30, ge=1)
+    batch: int = Field(default=32, ge=2)
+    val_fraction: float = Field(default=0.15, gt=0.0, lt=1.0)
+    device: str = "0"
+    seed: int = Field(default=0, ge=0)
+    learning_rate: float = Field(default=3e-4, gt=0.0)
+    augmentation: float = Field(default=0.9, ge=0.0, le=1.0)  # how hard the blur practice gets
+    # The share of each batch taken from plates nobody typed (backend-confirmed digits, or device
+    # reads the chosen reader agrees with). 0: typed plates only.
+    weak_share: float = Field(default=0.5, ge=0.0, lt=1.0)
+
+
 class TidyParams(_Params):
     """Re-apply the plate rules to what is already stored. No GPU needed."""
 

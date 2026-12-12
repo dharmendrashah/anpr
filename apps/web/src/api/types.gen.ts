@@ -33,7 +33,7 @@ export type VerificationStatus = "verified" | "not_found" | "rejected" | "error"
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
-export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "tidy";
+export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "train_digits" | "tidy";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -117,6 +117,7 @@ export interface ApiContract {
   SoftwareView: SoftwareView;
   Stats: Stats;
   TidyParams: TidyParams;
+  TrainDigitsParams: TrainDigitsParams;
   TrainJobParams: TrainJobParams;
   TrainOcrParams: TrainOcrParams;
   TrainingTally: TrainingTally;
@@ -1825,6 +1826,22 @@ export interface TidyParams {
   audit_fraction?: number;
   auto_accept_min_confidence?: number | null;
   best_plate_only?: boolean;
+}
+/**
+ * Fine-tune the chosen digit reader. One epoch is one pass over the typed training plates.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "TrainDigitsParams".
+ */
+export interface TrainDigitsParams {
+  augmentation?: number;
+  batch?: number;
+  device?: string;
+  epochs?: number;
+  learning_rate?: number;
+  seed?: number;
+  val_fraction?: number;
+  weak_share?: number;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
