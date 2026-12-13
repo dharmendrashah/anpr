@@ -91,3 +91,30 @@ and compare it with wb1-right. The hub's camera page does this in one save.
 out of plate finder training (owner's yes, 13 Dec). The front finder and the digit reader still use them.
 Ids: measured with plate finder v7 on 13 Dec (box at least 1.25 times the finder's area, overlap under 75%).
 Saving the picture again in review clears the mark.
+
+## 4. Day against night, per gate (9 to 13 Dec, 1141 passes)
+
+Day = 07:00 to 17:00 Oman time. "No plate" = no plate found. "Read" = the pass has digits. "Asked" = sent to the
+backend (before 1.10.0 a held read was not asked). "Passed" = the backend found the vehicle for exactly our digits.
+
+| Gate | Period | Passes | No plate | Read | Held | Asked | Passed | Passed of reads | Passed of all passes | Passed of asked | Plate sharpness |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| wb1-left | day | 179 | 13% | 87% | 11% | 137 | 120 | 77% | 67% | 88% | 2.32 |
+| wb1-left | night | 131 | 17% | 83% | 31% | 68 | 56 | 51% | 43% | 82% | 1.33 |
+| wb1-right | day | 162 | 35% | 65% | 22% | 71 | 57 | 54% | 35% | 80% | 2.0 |
+| wb1-right | night | 224 | 23% | 77% | 40% | 83 | 66 | 38% | 29% | 80% | 0.90 |
+| wb02-left | day | 137 | 21% | 79% | 17% | 85 | 75 | 69% | 55% | 88% | 1.95 |
+| wb02-left | night | 55 | 40% | 60% | 40% | 11 | 11 | 33% | 20% | 100% | 0.74 |
+| WB02 right | day | 119 | 17% | 83% | 11% | 86 | 77 | 78% | 65% | 90% | 2.4 |
+| WB02 right | night | 134 | 54% | 46% | 25% | 28 | 28 | 46% | 21% | 100% | 0.88 |
+| All gates | day | 597 | 21% | 79% | 15% | 379 | 329 | 70% | 55% | 87% | 2.24 |
+| All gates | night | 544 | 31% | 69% | 34% | 190 | 161 | 43% | 30% | 85% | 1.02 |
+
+What it says:
+- When a read is asked, it is right about as often at night as by day (85% against 87%). The reader is not the main night problem.
+- The night gap is in three steps before the backend: more passes with no plate (31% against 21%), more held reads (34% against 15%), and so fewer reads asked (about half against four fifths of reads). Held reads were not asked before 1.10.0.
+- 1.10.0 asks every read, so the night "asked" and "passed" counts should rise. Not seen yet: its first passes were in daylight.
+- Worst night gates: WB02 right (54% no plate, tiny fronts, still on edge 1.5.0) and wb1-right (40% held). Best: wb1-left.
+- Digit reader on the older golden and validation sets (chosen reader v2), exact whole plate: golden day 88% (129 of 147),
+  night 76% (35 of 46); validation day 94% (67 of 71), night 91% (29 of 32). Small night counts.
+- Plate finder on golden (13 Dec, full frame): right box day 96.7%, night 97.0%. Front finder: day 99.3%, night 100%. The finders are not the night problem.
