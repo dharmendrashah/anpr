@@ -118,3 +118,18 @@ What it says:
 - Digit reader on the older golden and validation sets (chosen reader v2), exact whole plate: golden day 88% (129 of 147),
   night 76% (35 of 46); validation day 94% (67 of 71), night 91% (29 of 32). Small night counts.
 - Plate finder on golden (13 Dec, full frame): right box day 96.7%, night 97.0%. Front finder: day 99.3%, night 100%. The finders are not the night problem.
+
+## 5. Night test started on one camera (13 Dec)
+
+Why: a night frame (10 Dec 18:31) shows the headlights blooming over the plate. The plate is washed out, not dark.
+Every step to a faster shutter made night plates sharper (500: 0.63, 1000: 0.76), so the next step is a faster shutter.
+
+- `wb1-right` (hub version v5): same as v4 but shutter 2000 instead of 1000. Saved and read back from the camera.
+- Schedule on `wb1-right`: v4 from sunrise plus 30 minutes, v5 from sunset minus 30 minutes (16:56 Oman today).
+  By day the camera is back on v4 (read back: shutter 1000 at 13:20 Oman).
+- The other three cameras are unchanged and act as the comparison. Best control: `wb1-left` (same family E).
+- `wb02-left` was not changed. Its camera already reports day/night = day although its version does not set it,
+  so the hub said "nothing changed". My earlier "E not on wb02-left" was therefore wrong: it is probably the same as E in practice.
+- Judge after three nights (about 16 Dec): night plate sharpness, held share and passed share on `wb1-right`
+  against `wb1-left` and `wb02-left`. Undo: pause the schedule, or reset to v4.
+- Not verified: how the shutter 2000 night frames look. Check one night snapshot tonight.
