@@ -137,6 +137,12 @@ def test_a_front_is_written_with_its_boxes_and_plate_and_clears_the_old_not_fron
     )
 
 
+def test_saving_a_picture_clears_the_loose_plate_box_mark() -> None:
+    record = _record(plate_box_loose=True)
+    apply_answer(record, _front(), "2026-12-05T00:00:00Z")
+    assert record.plate_box_loose is False
+
+
 def test_a_not_front_keeps_only_its_rear_boxes_and_leaves_the_golden_set() -> None:
     record = _record(golden=True, plate_text="1871", near_enough=True)
     answer = ReviewAnswer(

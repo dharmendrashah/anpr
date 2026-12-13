@@ -20,6 +20,8 @@ from anpr_core.tasks import PLATE as PLATE_TASK
 from anpr_core.tasks import TRUCK_FRONT, Task
 from pydantic import BaseModel, ConfigDict
 
+LOOSE_PLATE_BOX = "loose_plate_box"
+
 
 class DatasetError(ValueError):
     """The dataset cannot be built (nothing to train on, or the target folder is in use)."""
@@ -108,6 +110,12 @@ def export_dataset(
         raise DatasetError(f"output folder is not empty: {out_dir}")
 
     left_out: dict[str, int] = {}
+    if task.class_name == PLATE_TASK.class_name:
+        loose = [r for r in records if r.plate_box_loose and not (r.golden or r.exam)]
+        if loose:
+            left_out[LOOSE_PLATE_BOX] = len(loose)
+            loose_ids = {r.id for r in loose}
+            records = [r for r in records if r.id not in loose_ids]
     records, ai_only = backend_trusted(records, task)
     if ai_only:
         left_out["ai_only"] = ai_only

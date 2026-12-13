@@ -106,6 +106,9 @@ class ImageRecord(BaseModel):
     backend_plate: Box | None = None
     # The vehicle front the gate found around that plate, when the backend confirmed the digits.
     backend_front: Box | None = None
+    # The person-drawn plate box is much bigger than the plate. The plate finder leaves the
+    # picture out; the front finder and the digit reader still use it. A review save clears it.
+    plate_box_loose: bool = False
 
     def training_labels(self) -> list[Annotation] | None:
         """The labels to train on, or None when the image is not trusted yet.

@@ -3590,6 +3590,10 @@
           ],
           "default": null
         },
+        "plate_box_loose": {
+          "default": false,
+          "type": "boolean"
+        },
         "plate_text": {
           "anyOf": [
             {
@@ -3689,6 +3693,7 @@
         "near_enough",
         "next_id",
         "not_front_kind",
+        "plate_box_loose",
         "plate_text",
         "plate_unreadable",
         "previous_id",
@@ -3916,6 +3921,10 @@
           ],
           "default": null
         },
+        "plate_box_loose": {
+          "default": false,
+          "type": "boolean"
+        },
         "plate_text": {
           "anyOf": [
             {
@@ -4003,6 +4012,7 @@
         "id",
         "near_enough",
         "not_front_kind",
+        "plate_box_loose",
         "plate_text",
         "plate_unreadable",
         "proposals",

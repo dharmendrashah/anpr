@@ -16,6 +16,7 @@ export const reviewImage = (id: string, over: Partial<ImageView> = {}): ImageVie
   exam: false,
   backend_plate: null,
   backend_front: null,
+  plate_box_loose: false,
   url: `https://x/${id}.jpg`,
   width: 100,
   height: 50,

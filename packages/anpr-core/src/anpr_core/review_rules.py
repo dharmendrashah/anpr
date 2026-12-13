@@ -112,6 +112,7 @@ def apply_answer(record: ImageRecord, answer: ReviewAnswer, now: str) -> None:
     record.reviewed_at = now
     record.audit_pending = False
     record.background = not answer.front
+    record.plate_box_loose = False  # a person has just looked at the boxes
     if answer.front:
         record.annotations = list(answer.boxes)
         record.plate_text = None if answer.plate_unreadable else answer.plate_text

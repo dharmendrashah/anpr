@@ -24,6 +24,7 @@ const image = (over: Partial<ImageView>): ImageView => ({
   exam: false,
   backend_plate: null,
   backend_front: null,
+  plate_box_loose: false,
   url: "https://x/i.jpg",
   width: 100,
   height: 50,

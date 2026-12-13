@@ -1332,6 +1332,7 @@ export interface ImageDetail {
   near_enough: boolean | null;
   next_id: string | null;
   not_front_kind: NotFrontKind | null;
+  plate_box_loose: boolean;
   plate_text: string | null;
   plate_unreadable: boolean;
   previous_id: string | null;
@@ -1376,6 +1377,7 @@ export interface ImageView {
   id: string;
   near_enough: boolean | null;
   not_front_kind: NotFrontKind | null;
+  plate_box_loose: boolean;
   plate_text: string | null;
   plate_unreadable: boolean;
   proposals: Annotation[];

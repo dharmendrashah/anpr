@@ -291,6 +291,32 @@ def test_a_twin_of_a_golden_picture_trains_and_unchecked_pictures_are_counted_as
     assert "touches_golden" not in manifest.left_out
 
 
+def test_the_plate_finder_leaves_out_a_loose_plate_box_but_the_front_finder_keeps_it(
+    tmp_path: Path,
+) -> None:
+    records, store = _world()
+    loose = [r.model_copy(update={"plate_box_loose": True}) for r in records[:10]]
+    records = loose + records[10:]
+    plate = export_dataset(records, store, tmp_path / "plate", PLATE)
+    front = export_dataset(records, store, tmp_path / "front", TRUCK_FRONT)
+    loose_ids = {r.id for r in loose}
+    plate_used = set(plate.image_ids["train"] + plate.image_ids["val"])
+    front_used = set(front.image_ids["train"] + front.image_ids["val"])
+    assert not loose_ids & plate_used
+    assert plate.left_out["loose_plate_box"] == 10
+    assert loose_ids <= front_used
+    assert "loose_plate_box" not in front.left_out
+
+
+def test_a_golden_picture_is_not_left_out_for_a_loose_plate_box(tmp_path: Path) -> None:
+    records, store = _world()
+    gold = records[0].model_copy(update={"golden": True, "plate_box_loose": True})
+    records[0] = gold
+    manifest = export_dataset(records, store, tmp_path / "ds", PLATE, golden_ids=[gold.id])
+    assert gold.id in manifest.image_ids["golden"]
+    assert "loose_plate_box" not in manifest.left_out
+
+
 def _verified(record: ImageRecord) -> ImageRecord:
     update = {"backend_digits": "1871", "backend_plate": Box(cx=0.3, cy=0.4, w=0.1, h=0.05)}
     return record.model_copy(update=update)
