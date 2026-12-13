@@ -133,3 +133,19 @@ Every step to a faster shutter made night plates sharper (500: 0.63, 1000: 0.76)
 - Judge after three nights (about 16 Dec): night plate sharpness, held share and passed share on `wb1-right`
   against `wb1-left` and `wb02-left`. Undo: pause the schedule, or reset to v4.
 - Not verified: how the shutter 2000 night frames look. Check one night snapshot tonight.
+
+## 6. All four cameras on the night test (13 Dec)
+
+The owner copied v5 (shutter 2000) from `wb1-right` to the other three cameras at 14:17 Oman time, with no schedule.
+They then ran shutter 2000 in daylight. I added the same schedule to each, so the day version comes back by day:
+
+| Camera | Day version (sunrise + 30) | Night version (sunset - 30) |
+|---|---|---|
+| wb1-left | v5 | v6 |
+| wb1-right | v4 | v5 |
+| wb2-left | v3 | v4 |
+| WB2-RIGHT | v4 | v5 |
+
+Read back from the cameras at about 14:30 Oman: shutter 1000 on all four. Night versions apply from 16:56.
+There is no unchanged camera left, so the comparison is each camera's own night against its earlier nights (family D and E above).
+Undo: pause the schedule on a camera, or save the day version again.
