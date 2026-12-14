@@ -442,3 +442,7 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Not verified: against the real controller; the Jetson; the per-pass answer reaching the hub after a gate restart (it is lost).
 - Seen: a pass closes only when the truck leaves (2 s gap) or after 10 s in view, so a truck that stops for under 10 s is handed over after it has gone and gets one try. Worth deciding whether to hand over earlier.
 - Not tagged. Hub first, then ask the owner, then ONE gate (`gate-wb1-right`). 1.11.0 is on all four gates (it was marked stable by someone else).
+
+## 14 Dec: OCR by plate colour
+
+Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12% of the time (33 passes); washed-out plates at night about 36%. No change shipped yet. Waiting on the owner's yes for the plan (colour and polarity augmentation, balanced sampling of rare plates, typed green and night plates, per-group gate check).
