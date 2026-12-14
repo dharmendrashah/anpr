@@ -1,4 +1,4 @@
-# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0)
+# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0, early in 1.13.0)
 
 Owner request, 14 Dec. After the backend confirms a plate, the gate hands the vehicle to the hardware controller (barrier and platform).
 
@@ -10,6 +10,15 @@ front found -> plate found -> digits read -> backend asked -> backend confirms -
 - It runs on its own thread (`apps/edge/src/anpr_edge/handover.py`). A busy controller never slows a camera, the hub report or the next pass.
 - 202: accepted, done, not sent again. 409, 503 and controller not reached: the same plate and side is sent again every 2 s for as long as the vehicle is still detected at the gate (its pass is open). There is no time limit: one controller cycle can be longer than any fixed wait, and a truck can arrive behind another. It stops on a 202, or when the vehicle is no longer detected (always tried once first). 400 and 401 are not retried (the controller says the request or token must change first); the status says what to fix. Only the newest waiting vehicle is kept (a newer confirmed vehicle replaces it). Resending is safe (the controller returns the same cycle for the active vehicle).
 - A pass is closed when the truck has left (2 s gap) or after 10 s in view, so a truck that stays longer is still "at the gate" and keeps being sent.
+
+## Early hand-over (1.13.0)
+Owner request, 14 Dec: hand over as soon as the backend confirms, not when the pass closes.
+- On a gate with the controller on, once two frames of an open pass read the same digits the gate asks the backend at once (`GateRunner._ask_early`). If the backend confirms (the rule above), the plate goes to the controller then, while the vehicle is still there.
+- At most 2 early backend calls per pass. An error answer is asked again, an answer is reused. When the pass closes, a read already asked is not asked again; a different final read is asked as before.
+- Each early call has its own id (`<event id>-1`, `-2`) so the backend does not take it for a repeat. The pass's event keeps its plain id and the same id is used for the controller record.
+- Once a plate was handed over for a pass, no second plate is sent for that pass, even if the final vote differs. The event then shows the final read while the controller got the earlier one. Rare; if it happens the pass list shows both.
+- A gate with no controller behaves as before: one backend call when the pass closes.
+- Not verified: backend load from the extra calls (about one more per pass), and the real time saved. Tests use fakes.
 
 ## Where the setting lives
 - On the hub, on the gate's device record: `controller` = address, token, side, on/off (`anpr_core.controller`). Set on the gate's Settings tab ("Hardware controller") or `PUT /api/edge/devices/<id>/controller`.

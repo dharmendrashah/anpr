@@ -6,22 +6,36 @@ import io
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from anpr_core.controller import HandoverReport
-from anpr_core.edge import HeartbeatIn, Verification
+from anpr_core.edge import HeartbeatIn, Verification, VerificationStatus
 
 from anpr_edge.events import build_event
 from anpr_edge.handover import Handover, not_sent_reason
-from anpr_edge.passes import PassSettings, PassTracker
+from anpr_edge.passes import Leading, PassSettings, PassTracker
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.spool import Spool
 from anpr_edge.types import Frame, Judgement
-from anpr_edge.verification import Verifier, verify_judgement
+from anpr_edge.verification import Verifier, VerifyRequest, VerifyResult, verify_judgement
 
 logger = logging.getLogger(__name__)
 
 SILENT_AFTER_SECONDS = 30.0  # a camera with no frames for this long is reported as a problem
+EARLY_AGREEING = 2  # frames that must read the same digits before the backend is asked early
+EARLY_ASKS = 2  # backend calls made for one pass before it closes
+
+
+@dataclass
+class _Early:
+    """What was asked of the backend while a pass was still open (one camera, one pass)."""
+
+    started: datetime  # the pass this belongs to
+    event_id: str  # the id the pass's event will carry
+    results: dict[str, VerifyResult] = field(default_factory=dict)  # by digits
+    asks: int = 0
+    offered: bool = False  # the controller was already given a plate for this pass
 
 
 class GateRunner:
@@ -50,6 +64,7 @@ class GateRunner:
         self._verifier = verifier
         self._handover = handover
         self._trackers = {camera: PassTracker(settings) for camera in camera_ids}
+        self._early: dict[str, _Early] = {}
         self._last_frame: dict[str, float | None] = dict.fromkeys(camera_ids)
         self._errors: dict[str, str] = {}
         self._newest: dict[str, Frame] = {}
@@ -97,7 +112,10 @@ class GateRunner:
                 if observation is not None
                 else tracker.tick(frame.captured_at)
             )
-        return self._queue(judgement)
+            leading = tracker.leading()
+        queued = self._queue(judgement)  # first: it ends the earlier pass this frame may follow
+        self._ask_early(frame.camera_id, leading)
+        return queued
 
     def flush(self, now: datetime) -> list[str]:
         """Close passes whose vehicle has left. Call regularly, in case a camera goes silent."""
@@ -152,13 +170,53 @@ class GateRunner:
             self._handover.offer(event_id, digits, lambda: self._vehicle_at_gate(camera_id))
         return None  # the controller's answer follows
 
+    def _ask_early(self, camera_id: str, leading: Leading | None) -> None:
+        """Ask the backend about a vehicle that is still at the gate, and hand it over as soon
+        as the backend confirms, instead of when the pass closes. Only when a controller is
+        waiting: otherwise there is nobody to hurry for."""
+        verifier, handover = self._verifier, self._handover
+        if leading is None or verifier is None or handover is None or not handover.active:
+            return
+        if leading.agreeing < EARLY_AGREEING:
+            return
+        with self._lock:
+            early = self._early.get(camera_id)
+            if early is None or early.started != leading.started:
+                early = self._early[camera_id] = _Early(leading.started, self._new_id())
+            if early.offered or early.asks >= EARLY_ASKS or leading.digits in early.results:
+                return
+            early.asks += 1
+            call_id = f"{early.event_id}-{early.asks}"  # the backend logs each id once
+        result = verifier.verify(
+            VerifyRequest(
+                event_id=call_id,
+                digits=leading.digits,
+                letters=leading.letters,
+                confidence=leading.confidence,
+                camera_id=leading.camera_id,
+                captured_at=leading.captured_at,
+            )
+        )  # outside every lock
+        if result.verification.status is not VerificationStatus.ERROR:
+            early.results[leading.digits] = result  # an error is worth asking again
+        if not_sent_reason(result.verification, leading.digits) is None:
+            early.offered = True
+            handover.offer(early.event_id, leading.digits, lambda: self._vehicle_at_gate(camera_id))
+
     def _queue(self, judgement: Judgement | None) -> list[str]:
         if judgement is None:
             return []
-        event_id = self._new_id()
-        verified = verify_judgement(self._verifier, judgement, event_id)  # outside every lock
-        handover = self._hand_over(
-            event_id, judgement.camera_id, judgement.digits, verified.verification
+        with self._lock:
+            early = self._early.pop(judgement.camera_id, None)
+        event_id = early.event_id if early is not None else self._new_id()
+        asked = early.results.get(judgement.digits or "") if early is not None else None
+        verified = asked or verify_judgement(self._verifier, judgement, event_id)  # no lock held
+        handover = (
+            None
+            if early is not None and early.offered  # the controller already has this vehicle
+            else self._hand_over(
+                event_id, judgement.camera_id, judgement.digits, verified.verification
+            )
         )
         event, jpeg = build_event(
             judgement,

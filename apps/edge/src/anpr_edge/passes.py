@@ -31,6 +31,19 @@ class PassSettings:
     min_frames: int = 1
 
 
+@dataclass(frozen=True)
+class Leading:
+    """What the frames of a pass still open agree on so far."""
+
+    started: datetime  # identifies the pass
+    camera_id: str
+    captured_at: datetime
+    digits: str
+    letters: str | None
+    confidence: float
+    agreeing: int
+
+
 class PassTracker:
     """One camera's pass state. Not thread safe: the caller holds a lock."""
 
@@ -53,6 +66,29 @@ class PassTracker:
     @property
     def active(self) -> bool:
         return self._active
+
+    def leading(self) -> Leading | None:
+        """The read the frames agree on so far, for asking the backend before the vehicle leaves.
+
+        None once the pass has been reported, and while too few frames were seen to count.
+        """
+        if not self._active or self._reported or self._seen < self._settings.min_frames:
+            return None
+        winner = vote(self._reads, self._settings.rule)
+        if winner is None or self._first is None or not self._pictures:
+            return None
+        best = self._pictures.get(winner.digits) or max(
+            self._pictures.values(), key=lambda o: o.score
+        )
+        return Leading(
+            started=self._first,
+            camera_id=best.camera_id,
+            captured_at=best.captured_at,
+            digits=winner.digits,
+            letters=best.read.letters if best.read is not None else None,
+            confidence=winner.confidence,
+            agreeing=winner.agreeing,
+        )
 
     def add(self, observation: Observation) -> Judgement | None:
         """Take one frame that showed a vehicle.

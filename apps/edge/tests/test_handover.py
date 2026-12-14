@@ -228,8 +228,10 @@ def test_a_changed_side_applies_to_the_next_vehicle() -> None:
 class Backend:
     def __init__(self, check: Verification) -> None:
         self._check = check
+        self.asked: list[VerifyRequest] = []
 
     def verify(self, request: VerifyRequest) -> VerifyResult:
+        self.asked.append(request)
         return VerifyResult(self._check, 120)
 
 
@@ -237,13 +239,17 @@ class Offers:
     def __init__(self, active: bool = True) -> None:
         self.active = active
         self.plates: list[str] = []
+        self.event_ids: list[str] = []
 
     def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None:
         self.plates.append(plate)
+        self.event_ids.append(event_id)
         self.still_there = still_there
 
 
-def _runner(tmp_path: Path, check: Verification | None, offers: Offers) -> GateRunner:
+def _runner(
+    tmp_path: Path, check: Verification | None, offers: Offers, backend: Backend | None = None
+) -> GateRunner:
     ids = iter(f"evt-{n}" for n in range(10))
     return GateRunner(
         pipeline=FramePipeline(
@@ -259,7 +265,7 @@ def _runner(tmp_path: Path, check: Verification | None, offers: Offers) -> GateR
         jpeg_quality=80,
         new_id=lambda: next(ids),
         clock=lambda: 0.0,
-        verifier=None if check is None else Backend(check),
+        verifier=backend or (None if check is None else Backend(check)),
         handover=offers,
     )
 
@@ -338,6 +344,90 @@ def test_a_vehicle_whose_pass_ended_by_its_leaving_is_not_at_the_gate(tmp_path: 
 def test_a_gate_with_no_controller_records_nothing_on_its_passes(tmp_path: Path) -> None:
     assert _pass(tmp_path, _verified(), active=False) == ([], None)
     assert _pass(tmp_path / "b", None, active=False) == ([], None)
+
+
+# --- a confirmed vehicle goes to the controller before its pass closes ---------------------------
+
+
+def _early(
+    tmp_path: Path, check: Verification, *, active: bool = True
+) -> tuple[GateRunner, Offers, Backend]:
+    offers, backend = Offers(active), Backend(check)
+    return _runner(tmp_path, check, offers, backend), offers, backend
+
+
+def test_a_vehicle_is_handed_over_while_it_is_still_there_once_two_frames_agree(
+    tmp_path: Path,
+) -> None:
+    gate, offers, backend = _early(tmp_path, _verified())
+    gate.process(frame(0))
+    assert (offers.plates, backend.asked) == ([], [])  # one frame is not enough
+    gate.process(frame(0.5))
+    assert offers.plates == ["1871"]  # the pass is still open
+    assert offers.still_there()
+    gate.process(frame(1.0))
+    gate.finish()
+    assert offers.plates == ["1871"]  # not again when the pass closes
+
+
+def test_the_closed_pass_keeps_the_id_it_was_handed_over_under_and_asks_the_backend_once(
+    tmp_path: Path,
+) -> None:
+    gate, offers, backend = _early(tmp_path, _verified())
+    for seconds in (0, 0.5, 1.0):
+        gate.process(frame(seconds))
+    gate.finish()
+    spool = Spool(tmp_path, max_bytes=50_000_000)
+    event = spool.load(spool.pending()[0])[0]
+    assert offers.event_ids == [event.id]
+    assert len(backend.asked) == 1  # the answer was kept, not asked for again
+    assert event.verification is not None
+    assert event.verification.status is VerificationStatus.VERIFIED
+    assert event.handover is None  # the controller's answer follows
+
+
+def test_a_vehicle_the_backend_did_not_confirm_early_is_not_asked_again_for_the_same_read(
+    tmp_path: Path,
+) -> None:
+    gate, offers, backend = _early(tmp_path, Verification(status=VerificationStatus.NOT_FOUND))
+    for seconds in (0, 0.5, 1.0, 1.5):
+        gate.process(frame(seconds))
+    gate.finish()
+    assert (offers.plates, len(backend.asked)) == ([], 1)
+    spool = Spool(tmp_path, max_bytes=50_000_000)
+    event = spool.load(spool.pending()[0])[0]
+    assert event.handover == HandoverReport(
+        outcome="not_sent", note="backend did not find the plate"
+    )
+
+
+def test_each_early_call_has_its_own_id_apart_from_the_pass_id(tmp_path: Path) -> None:
+    gate, _, backend = _early(tmp_path, Verification(status=VerificationStatus.ERROR))
+    for seconds in (0, 0.5, 1.0, 1.5, 2.0):
+        gate.process(frame(seconds))
+    assert [r.event_id for r in backend.asked] == ["evt-0-1", "evt-0-2"]  # an error is retried, but
+    gate.finish()  # only twice before the close, which asks as it always did
+    assert [r.event_id for r in backend.asked][-1] == "evt-0"
+
+
+def test_a_gate_with_no_controller_asks_the_backend_only_when_the_pass_closes(
+    tmp_path: Path,
+) -> None:
+    gate, offers, backend = _early(tmp_path, _verified(), active=False)
+    for seconds in (0, 0.5, 1.0):
+        gate.process(frame(seconds))
+    assert backend.asked == []
+    gate.finish()
+    assert (offers.plates, len(backend.asked)) == ([], 1)
+
+
+def test_the_next_vehicle_gets_a_new_early_pass(tmp_path: Path) -> None:
+    gate, offers, _ = _early(tmp_path, _verified())
+    for seconds in (0, 0.5):
+        gate.process(frame(seconds))
+    for seconds in (10, 10.5):  # a gap of more than two seconds: another vehicle
+        gate.process(frame(seconds))
+    assert offers.event_ids == ["evt-0", "evt-1"]  # one id per vehicle
 
 
 # --- what the controller answered is kept for the pass until the hub has it ----------------------
