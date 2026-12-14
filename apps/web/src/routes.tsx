@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Camera, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, RefreshCw, type LucideIcon } from "lucide-react";
+import { Camera, Cpu, Images, LayoutDashboard, PackageCheck, RadioTower, RefreshCw, Star, type LucideIcon } from "lucide-react";
 import { Navigate, matchPath, useLocation, useNavigate, useParams } from "react-router";
 import { CameraPage } from "./pages/CameraPage";
 import { Cameras } from "./pages/Cameras";
@@ -8,6 +8,7 @@ import { Check } from "./pages/Check";
 import { CheckRun } from "./pages/CheckRun";
 import { Fleet } from "./pages/Fleet";
 import { GateDetail } from "./pages/GateDetail";
+import { Golden } from "./pages/Golden";
 import { NewGate } from "./pages/NewGate";
 import { ModelPage } from "./pages/ModelPage";
 import { Overview } from "./pages/Overview";
@@ -66,6 +67,7 @@ export const ROUTES: AppRoute[] = [
   { path: "/review", title: "Check", element: <ToCheck side="pictures" /> },
   { path: "/training", title: "Models", element: <Training />, nav: { label: "Models", to: "/training", icon: Cpu, group: "Models" } },
   { path: "/training/:task", title: "Model", element: <ModelPage /> },
+  { path: "/golden", title: "Golden set", element: <Golden />, nav: { label: "Golden set", to: "/golden", icon: Star, group: "Models" } },
   { path: "/releases/:version", title: "Releases", element: <ReleasePage /> },
   { path: "/releases", title: "Releases", element: <Releases />, nav: { label: "Releases", to: "/releases", icon: PackageCheck, group: "Models" } },
 ];
