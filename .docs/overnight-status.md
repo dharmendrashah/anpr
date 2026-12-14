@@ -446,3 +446,9 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 ## 14 Dec: OCR by plate colour
 
 Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12% of the time (33 passes); washed-out plates at night about 36%. No change shipped yet. Waiting on the owner's yes for the plan (colour and polarity augmentation, balanced sampling of rare plates, typed green and night plates, per-group gate check).
+
+## 14 Dec (later): early hand-over and OCR training changes
+
+- Edge 1.13.0: on a gate with the controller on, a pass still open is asked of the backend once two frames agree, and a confirmed plate goes to the controller then (doc 36). Not verified live; the controller still answered 409 earlier. Tag `edge-v1.13.0` only after the hub deploy, one gate first, owner's yes.
+- Digit reader: rare plate kinds get more training turns, colour channel swap and light/dark swap augmentation, per-colour scores and a per-colour release rule (doc 37). Nothing trained yet with the new settings. Waiting for the live set to reach 30 passes, then one run.
+- Owner will add typed plates (step 2), which is what makes green measurable.

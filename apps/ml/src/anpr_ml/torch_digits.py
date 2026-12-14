@@ -25,7 +25,8 @@ from anpr_ml.digit_net import (
 )
 from anpr_ml.ocr_dataset import OcrItem
 from anpr_ml.ocr_engine import OcrPrediction
-from anpr_ml.torch_ocr import augment, pick_device
+from anpr_ml.plate_groups import plate_group, rarity_weights
+from anpr_ml.torch_ocr import augment, pick_device, recolour
 
 CANVAS_WIDTH = 320  # the reader's input: a 192 px plate centred on a grey canvas
 GREY = 96 / 255
@@ -69,6 +70,8 @@ class TorchDigits:
         per_epoch = math.ceil(len(typed) / from_typed)
         total = params.epochs * per_epoch
         typed_pictures = _pictures(root, typed)
+        kinds = [(plate_group(Image.open(root / item.file)), len(item.text)) for item in typed]
+        turns = torch.tensor(rarity_weights(kinds, params.balance), dtype=torch.float)
         extra_pictures = _pictures(root, extra) if extra else None
         optimiser = torch.optim.AdamW(
             model.parameters(), lr=params.learning_rate, weight_decay=1e-4
@@ -77,7 +80,9 @@ class TorchDigits:
             optimiser, max_lr=params.learning_rate, total_steps=total, pct_start=0.1
         )
         for step in range(total):
-            picked = torch.randint(0, len(typed), (from_typed,), generator=generator).tolist()
+            picked = torch.multinomial(
+                turns, from_typed, replacement=True, generator=generator
+            ).tolist()
             labels = [typed[i].text for i in picked]
             batch = typed_pictures[picked].float() / 255
             if extra_pictures is not None:
@@ -85,6 +90,8 @@ class TorchDigits:
                 labels += [extra[i].text for i in more]
                 batch = torch.cat([batch, extra_pictures[more].float() / 255])
             strength = min(params.augmentation, step / (RAMP * total) * params.augmentation)
+            if params.recolour:
+                batch = recolour(batch, generator, strength)
             loss = _loss(model, _to_model(augment(batch, generator, strength)).to(device), labels)
             optimiser.zero_grad()
             loss.backward()

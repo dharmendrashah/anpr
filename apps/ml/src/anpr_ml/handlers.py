@@ -19,7 +19,15 @@ from anpr_core.job_params import (
 from anpr_core.jobs import JobKind, JobProgress, JobRecord
 from anpr_core.model_types import model_type
 from anpr_core.models import ModelRecord
-from anpr_core.ocr import DIGITS_TASK, OCR_TASK, OcrMetrics, Read, score_reads, split_plate
+from anpr_core.ocr import (
+    DIGITS_TASK,
+    OCR_TASK,
+    OcrBucket,
+    OcrMetrics,
+    Read,
+    score_reads,
+    split_plate,
+)
 from anpr_core.ports import Detector, JobRepository, ModelRepository, ObjectStore, RecordRepository
 from anpr_core.registry import (
     champion_of,
@@ -29,6 +37,7 @@ from anpr_core.registry import (
     register_ocr_model,
 )
 from anpr_core.tasks import TASKS, Task, get_task
+from PIL import Image
 from pydantic import JsonValue
 
 from anpr_ml.composite import CompositeDetector
@@ -38,6 +47,7 @@ from anpr_ml.engine import TrainParams, ValModel, YoloModel, evaluate_model, tra
 from anpr_ml.ingest import ingest_images
 from anpr_ml.ocr_dataset import OcrItem, export_ocr_dataset
 from anpr_ml.ocr_engine import OcrEngine, OcrTrainParams
+from anpr_ml.plate_groups import plate_group
 from anpr_ml.prelabel import prelabel, tidy
 
 logger = logging.getLogger(__name__)
@@ -235,6 +245,48 @@ def _with_live(
     )
 
 
+def _with_groups(
+    services: Services,
+    weights: Path,
+    metrics: OcrMetrics,
+    plates: Sequence[OcrItem],
+    root: Path,
+    device: str,
+) -> OcrMetrics:
+    """Add the exact share for each kind of plate, on plates the reader was never trained on."""
+    if not plates:
+        return metrics
+    predictions = services.digits.read(weights, [root / item.file for item in plates], device)
+    kinds: dict[str, list[bool]] = {}
+    for item, prediction in zip(plates, predictions, strict=True):
+        with Image.open(root / item.file) as picture:
+            kinds.setdefault(plate_group(picture), []).append(prediction.text == item.text)
+    return metrics.model_copy(
+        update={
+            "by_group": {
+                name: OcrBucket(images=len(hits), exact=sum(hits) / len(hits))
+                for name, hits in kinds.items()
+            }
+        }
+    )
+
+
+def _score_digits(
+    services: Services,
+    weights: Path,
+    golden: Sequence[OcrItem],
+    live: Sequence[OcrItem],
+    live_version: str | None,
+    root: Path,
+    golden_version: str,
+    params: TrainDigitsParams,
+) -> OcrMetrics:
+    """The golden score, the live score and the score by plate colour of one reader."""
+    metrics = _digit_metrics(services, weights, golden, root, golden_version, params.device)
+    metrics = _with_live(services, weights, metrics, live, live_version, root, params.device)
+    return _with_groups(services, weights, metrics, [*golden, *live], root, params.device)
+
+
 def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
     """Fine-tune the chosen digit reader, then measure it and the chosen one on the golden plates.
 
@@ -291,32 +343,26 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
     golden_version = f"{GOLDEN_FOR_DIGITS}{manifest.golden_version}"
     live = _digit_items(manifest.of_split("live"))
     if golden and manifest.golden_version is not None:
-        metrics = _with_live(
-            services,
-            weights,
-            _digit_metrics(services, weights, golden, root, golden_version, params.device),
-            live,
-            manifest.live_version,
-            root,
-            params.device,
+        metrics = _score_digits(
+            services, weights, golden, live, manifest.live_version, root, golden_version, params
         )
         if (
             chosen.ocr is None
             or chosen.ocr.golden_version != golden_version
             or chosen.ocr.live_version != metrics.live_version
+            or not chosen.ocr.by_group
         ):
             chosen = chosen.model_copy(
                 update={
-                    "ocr": _with_live(
+                    "ocr": _score_digits(
                         services,
                         start,
-                        _digit_metrics(
-                            services, start, golden, root, golden_version, params.device
-                        ),
+                        golden,
                         live,
                         manifest.live_version,
                         root,
-                        params.device,
+                        golden_version,
+                        params,
                     )
                 }
             )

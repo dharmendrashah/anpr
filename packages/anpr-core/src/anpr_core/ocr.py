@@ -111,6 +111,9 @@ class OcrMetrics(BaseModel):
     live_version: str | None = None
     live_images: int = Field(default=0, ge=0)
     live_exact: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Exact reads by the kind of plate (colour), on the golden and the live plates together, so a
+    # reader that gains on red plates cannot hide a loss on green ones. Empty when not measured.
+    by_group: dict[str, OcrBucket] = Field(default_factory=dict)
 
 
 SURE_CONFIDENCE = 0.9
@@ -193,6 +196,8 @@ class OcrGateConfig(BaseModel):
     max_part_regression: float = 0.03  # digits or letters may not get worse by more than this
     require_live: bool = False  # the digit reader must also hold up on the newest passes
     min_live_images: int = 30
+    min_group_images: int = 10  # a kind of plate is checked only when both readers saw this many
+    max_group_regression: float = 0.1  # and it may not get worse by more than this
 
 
 def _live_problems(
@@ -213,6 +218,20 @@ def _live_problems(
             f"the chosen reader reads {champion.live_exact:.0%}"
         ]
     return []
+
+
+def _group_problems(candidate: OcrMetrics, champion: OcrMetrics, rules: OcrGateConfig) -> list[str]:
+    problems = []
+    for name, was in champion.by_group.items():
+        now = candidate.by_group.get(name)
+        if now is None or min(was.images, now.images) < rules.min_group_images:
+            continue
+        if was.exact - now.exact > rules.max_group_regression:
+            problems.append(
+                f"it reads {now.exact:.0%} of the {name} plates exactly, "
+                f"the chosen reader reads {was.exact:.0%}"
+            )
+    return problems
 
 
 def decide_ocr(
@@ -242,6 +261,7 @@ def decide_ocr(
         drop = getattr(champion, part) - getattr(candidate, part)
         if drop > rules.max_part_regression:
             problems.append(f"{part.replace('_exact', '')} got worse by {drop:.3f}")
+    problems.extend(_group_problems(candidate, champion, rules))
     if rules.require_live:
         problems.extend(_live_problems(candidate, champion, rules))
     return Decision(promote=not problems, reasons=tuple(problems))

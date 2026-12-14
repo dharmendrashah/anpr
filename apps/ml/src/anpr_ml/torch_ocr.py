@@ -148,6 +148,21 @@ def augment(
     return torch.cat(out)
 
 
+def recolour(
+    pictures: torch.Tensor, generator: torch.Generator, strength: float = 1.0
+) -> torch.Tensor:
+    """Show plates in other colours: swap the colour channels (a red plate becomes green, the
+    white digits stay white) or turn light-on-dark into dark-on-light. Most are left alone."""
+    out = pictures.clone()
+    for index in range(len(out)):
+        draw = float(torch.rand(1, generator=generator))
+        if draw < 0.35 * strength:
+            out[index] = out[index][torch.randperm(3, generator=generator).to(out.device)]
+        elif draw < 0.43 * strength:
+            out[index] = 1 - out[index]
+    return out
+
+
 def greedy_decode(log_probs: torch.Tensor) -> list[OcrPrediction]:
     """Best class at every step; repeats merge, blanks vanish. Confidence: the geometric mean."""
     best_prob, best_class = log_probs.exp().max(dim=-1)

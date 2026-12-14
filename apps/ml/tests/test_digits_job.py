@@ -267,3 +267,39 @@ def test_the_job_reports_its_progress(tmp_path: Path, jpeg: Callable[[int, int],
     run_job(_queue(services, {"epochs": 3, "device": "cpu"}), services)
     assert (1, 3) in seen
     assert (3, 3) in seen
+
+
+def test_both_readers_are_also_scored_by_the_kind_of_plate(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = _with_chosen_reader(tmp_path)
+    _add(services, jpeg, _typed(40, golden=8))
+    golden = [r for r in services.records.list() if r.golden]
+    for record in golden[:6]:
+        _fake(services).answers[record.id] = _digits(record)
+    for record in golden[:4]:
+        _fake(services).chosen_answers[record.id] = _digits(record)
+
+    finished = run_job(_queue(services, {"epochs": 2, "device": "cpu"}), services)
+
+    candidate = services.models.get(str(finished.result["model_id"]))
+    chosen = champion_of(services.models, DIGITS_TASK)
+    assert candidate is not None
+    assert candidate.ocr is not None
+    assert chosen is not None
+    assert chosen.ocr is not None
+    assert sum(b.images for b in candidate.ocr.by_group.values()) == 8
+    assert sum(b.images for b in chosen.ocr.by_group.values()) == 8
+    assert sum(b.exact * b.images for b in candidate.ocr.by_group.values()) == 6
+    assert sum(b.exact * b.images for b in chosen.ocr.by_group.values()) == 4
+
+
+def test_the_training_is_asked_to_balance_plate_kinds_and_recolour_by_default(
+    tmp_path: Path, jpeg: Callable[[int, int], bytes]
+) -> None:
+    services = _with_chosen_reader(tmp_path)
+    _add(services, jpeg, _typed(40, golden=8))
+    run_job(_queue(services, {"epochs": 1, "device": "cpu"}), services)
+    asked = _fake(services).asked
+    assert asked is not None
+    assert (asked.balance, asked.recolour) == (0.5, True)

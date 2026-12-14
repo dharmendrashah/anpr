@@ -156,3 +156,19 @@ def test_pictures_load_as_a_batch(tmp_path: Path) -> None:
     )
     assert batch.shape == (1, 3, PLATE_HEIGHT, PLATE_WIDTH)
     assert encode("1871") == [2, 9, 8, 2]
+
+
+def test_recolouring_changes_the_colour_but_not_the_shape_or_the_range() -> None:
+    from anpr_ml.torch_ocr import recolour
+
+    pictures = torch.stack(
+        [torch.from_numpy(np.array(_plate_picture("1871"))).permute(2, 0, 1).float() / 255] * 40
+    )
+    out = recolour(pictures, torch.Generator().manual_seed(1))
+    assert out.shape == pictures.shape
+    assert float(out.min()) >= 0.0
+    assert float(out.max()) <= 1.0
+    changed = [not torch.allclose(a, b) for a, b in zip(out, pictures, strict=True)]
+    assert 5 < sum(changed) < 40  # some plates change colour, some are left alone
+    assert torch.allclose(recolour(pictures, torch.Generator().manual_seed(1), 0.0), pictures)
+    assert torch.allclose(out, recolour(pictures, torch.Generator().manual_seed(1)))

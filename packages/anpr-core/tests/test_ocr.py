@@ -6,6 +6,7 @@ from anpr_core.models import ModelStatus
 from anpr_core.ocr import (
     ALPHABET,
     OCR_TASK,
+    OcrBucket,
     OcrMetrics,
     Read,
     assign_ocr_splits,
@@ -210,6 +211,31 @@ def test_a_better_reader_replaces_the_champion_a_worse_one_does_not() -> None:
     assert not decide_ocr(_metrics(0.70, letters=0.7), champion).promote  # letters got worse
     other_set = decide_ocr(_metrics(0.70, gv="g2"), champion)
     assert "different golden sets" in other_set.reasons[0]
+
+
+def _by_group(metrics: OcrMetrics, **groups: tuple[int, float]) -> OcrMetrics:
+    return metrics.model_copy(
+        update={"by_group": {k: OcrBucket(images=n, exact=e) for k, (n, e) in groups.items()}}
+    )
+
+
+def test_a_reader_that_gains_overall_but_loses_a_kind_of_plate_is_not_promoted() -> None:
+    champion = _by_group(_metrics(0.60), red=(120, 0.9), green=(30, 0.5))
+    worse_on_green = _by_group(_metrics(0.70), red=(120, 0.95), green=(30, 0.3))
+    refused = decide_ocr(worse_on_green, champion)
+    assert not refused.promote
+    assert refused.reasons == (
+        "it reads 30% of the green plates exactly, the chosen reader reads 50%",
+    )
+    assert decide_ocr(
+        _by_group(_metrics(0.70), red=(120, 0.95), green=(30, 0.45)), champion
+    ).promote
+
+
+def test_a_kind_of_plate_with_too_few_test_plates_is_not_held_against_a_reader() -> None:
+    champion = _by_group(_metrics(0.60), green=(3, 1.0))
+    assert decide_ocr(_by_group(_metrics(0.70), green=(3, 0.0)), champion).promote
+    assert decide_ocr(_metrics(0.70), champion).promote  # not measured: nothing to compare
 
 
 def test_registering_and_promoting_a_plate_reader_through_the_registry() -> None:

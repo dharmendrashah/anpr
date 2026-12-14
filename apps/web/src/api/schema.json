@@ -4994,6 +4994,12 @@
           },
           "type": "object"
         },
+        "by_group": {
+          "additionalProperties": {
+            "$ref": "#/$defs/OcrBucket"
+          },
+          "type": "object"
+        },
         "char_accuracy": {
           "maximum": 1.0,
           "minimum": 0.0,
@@ -5062,6 +5068,7 @@
       },
       "required": [
         "by_blur",
+        "by_group",
         "char_accuracy",
         "digits_exact",
         "exact",

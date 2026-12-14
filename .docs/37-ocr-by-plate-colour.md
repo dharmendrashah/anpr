@@ -33,3 +33,15 @@ Train 540: red 305, white 163, yellow 31, green 26, other 15. Val 111: green 1. 
 
 - Colour is a rough estimate. Some "white" plates are washed-out red.
 - The backend may not know some plates (green plates may be vehicles it has no record of), so part of the green gap may not be reading errors. Frames disagreeing on the digits says at least part of it is.
+
+## What was changed (14 Dec, owner said go for steps 1 and 3)
+
+Step 1, practise the weak plates (`apps/ml/src/anpr_ml/torch_digits.py`, `plate_groups.py`, `torch_ocr.py`):
+- Training no longer picks typed plates evenly. Each plate has a kind (colour group plus digit count) and rarer kinds get more turns: weight = count to the power of minus 0.5, with a floor of 10 so a single plate is not shown over and over. `DigitTrainParams.balance` (default 0.5; 0 is the old even picking). On the current 540 typed plates green goes from about 5% of turns to about 11%.
+- Recolouring: about a third of training pictures get their colour channels swapped (a red plate with white digits becomes a green plate with white digits) and about one in twelve are turned light-on-dark. It ramps up with the blur practice. `DigitTrainParams.recolour` (default on).
+
+Step 3, check each kind at release (`anpr_core/ocr.py`):
+- Both readers are scored by plate colour on the golden and live plates together (`OcrMetrics.by_group`). The release rule refuses a reader that is worse than the chosen one by more than 10 points on a colour that both readers saw at least 10 plates of.
+- Today this rule can only check red (160 plates) and white (71). Green has 3, yellow 11 (borderline), other 8. Green will be checked once people have typed more green plates (step 2).
+
+Not verified: nothing is trained yet with the new settings, so there is no result. The colour groups are an estimate from the picture. A green gain cannot be measured until there are more typed green plates in the test sets.

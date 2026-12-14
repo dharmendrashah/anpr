@@ -1607,6 +1607,9 @@ export interface OcrMetrics {
   by_blur: {
     [k: string]: OcrBucket;
   };
+  by_group: {
+    [k: string]: OcrBucket;
+  };
   char_accuracy: number;
   digits_exact: number;
   exact: number;

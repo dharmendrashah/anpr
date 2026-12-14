@@ -22,6 +22,8 @@ class DigitTrainParams(BaseModel):
     learning_rate: float = Field(default=3e-4, gt=0.0)
     augmentation: float = Field(default=0.9, ge=0.0, le=1.0)
     weak_share: float = Field(default=0.5, ge=0.0, lt=1.0)
+    balance: float = Field(default=0.5, ge=0.0, le=1.0)  # 0: every plate alike; 1: rare kinds even
+    recolour: bool = True  # also show plates in other colours (see `torch_ocr.recolour`)
 
 
 class DigitEngine(Protocol):
