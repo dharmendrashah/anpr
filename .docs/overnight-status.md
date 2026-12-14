@@ -458,3 +458,4 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 
 - `/golden` page built (`4c8ea2e`): scores per model and per part, list, popup, remove, top-up. Not checked on live data. Per-picture scores per model do not exist; they need saved answers per run.
 - Range of the golden set counted in `.docs/38-golden-range.md`: 61% red, 93% four digits, green 3, blurry 5. Proposal of 29 plates to add, NOT applied. At least two of the 29 have a typed text that looks wrong in the picture, so a second person must type them blind first.
+- 26 typed plates (no blurry) added to the golden set on the owner's yes. Older scores no longer compare; the next run rescoring the chosen model on the new set is the real comparison. Typed text of existing golden plates with no letters may be missing letters (see doc 38).
