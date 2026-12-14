@@ -453,3 +453,8 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Digit reader: rare plate kinds get more training turns, colour channel swap and light/dark swap augmentation, per-colour scores and a per-colour release rule (doc 37). Nothing trained yet with the new settings. Waiting for the live set to reach 30 passes, then one run.
 - Owner will add typed plates (step 2), which is what makes green measurable.
 - 14 Dec 15:10 UTC: digit run `fe238a5526c1` started on a spot `g2-standard-4` (asia-south1-b), live set 60 plates. Estimated cost under USD 1; deletes itself. Check on finish: the candidate has `by_group` scores (proves the new code ran), whether it clears the digit gate, and which live passes it misses. Not promoted by the job. Edge `edge-v1.13.0` tag pushed after the hub deploy; no gate runs it yet (stable is still 1.12.0).
+
+## 14 Dec (evening): golden page and golden range
+
+- `/golden` page built (`4c8ea2e`): scores per model and per part, list, popup, remove, top-up. Not checked on live data. Per-picture scores per model do not exist; they need saved answers per run.
+- Range of the golden set counted in `.docs/38-golden-range.md`: 61% red, 93% four digits, green 3, blurry 5. Proposal of 29 plates to add, NOT applied. At least two of the 29 have a typed text that looks wrong in the picture, so a second person must type them blind first.
