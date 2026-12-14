@@ -18,6 +18,7 @@ import type {
   TrainingTally,
   CaptureReviewBody,
   DeviceCreate,
+  ControllerSave,
   DeviceUpdate,
   VideoPlan,
   EventDetail,
@@ -161,6 +162,7 @@ export interface Api {
   check(query?: CheckQuery): Promise<CheckPage>;
   edgeEvent(id: string, query?: EventQuery): Promise<EventDetail>;
   updateDevice(id: string, body: DeviceUpdate): Promise<DeviceView>;
+  saveController(id: string, body: ControllerSave): Promise<DeviceView>;
   videoPlan(query: VideoQuery): Promise<VideoPlan>;
   reviewCapture(id: string, body: CaptureReviewBody): Promise<EventView>;
   /** Ask the vision model what this capture's plate says; the answer is a suggestion only. */
@@ -283,6 +285,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     undoCaptureReview: (id) => call("DELETE", `/api/edge/events/${encodeURIComponent(id)}/review`),
     videoPlan: (query) => call("GET", `/api/edge/video${queryString(query)}`),
     updateDevice: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}`, body),
+    saveController: (id, body) => call("PUT", `/api/edge/devices/${encodeURIComponent(id)}/controller`, body),
     edgeEvents: (query = {}) => call("GET", `/api/edge/events${queryString(query)}`),
     check: (query = {}) => call("GET", `/api/edge/check${queryString(query)}`),
     cameras: () => call("GET", "/api/edge/cameras"),

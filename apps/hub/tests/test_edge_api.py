@@ -780,3 +780,79 @@ def test_bad_frame_reads_are_refused(world: World, frames: list[dict[str, Any]])
     token = _register(world)
     response = _device_call(world, token, "POST", "/api/edge/events", _event(frames=frames))
     assert response.status == 422
+
+
+# --- the hardware controller of a gate ------------------------------------------------------
+
+CONTROLLER = {"enabled": True, "url": "172.19.22.11:8080", "side": "LEFT", "token": "s3cret"}
+
+
+def test_the_controller_is_saved_and_the_dashboard_is_never_shown_its_token(world: World) -> None:
+    _register(world)
+    saved = world.call("PUT", "/api/edge/devices/gate-01/controller", CONTROLLER)
+    assert saved.status == 200
+    assert saved.body["controller"] == {  # type: ignore[index]
+        "enabled": True,
+        "url": "http://172.19.22.11:8080",
+        "side": "LEFT",
+    }
+    assert "s3cret" not in str(saved.body)
+    assert "s3cret" not in str(world.call("GET", "/api/edge/devices").body)
+
+
+def test_saving_without_a_token_keeps_the_saved_one_and_the_first_save_needs_one(
+    world: World,
+) -> None:
+    _register(world)
+    without = {k: v for k, v in CONTROLLER.items() if k != "token"}
+    first = world.call("PUT", "/api/edge/devices/gate-01/controller", without)
+    assert first.status == 422
+    world.call("PUT", "/api/edge/devices/gate-01/controller", CONTROLLER)
+    again = world.call("PUT", "/api/edge/devices/gate-01/controller", {**without, "side": "RIGHT"})
+    assert again.status == 200
+    stored = world.devices.get("gate-01")
+    assert stored is not None
+    assert stored.controller is not None
+    assert (stored.controller.token, stored.controller.side) == ("s3cret", "RIGHT")
+
+
+def test_a_gate_is_told_where_the_controller_is_only_while_it_is_switched_on(
+    world: World,
+) -> None:
+    token = _register(world)
+    assert _device_call(world, token, "GET", "/api/edge/controller").body == {"controller": None}
+    world.call("PUT", "/api/edge/devices/gate-01/controller", CONTROLLER)
+    on = _device_call(world, token, "GET", "/api/edge/controller").body
+    assert on["controller"] == {
+        "enabled": True,
+        "url": "http://172.19.22.11:8080",
+        "token": "s3cret",
+        "side": "LEFT",
+    }
+    world.call("PUT", "/api/edge/devices/gate-01/controller", {**CONTROLLER, "enabled": False})
+    assert _device_call(world, token, "GET", "/api/edge/controller").body == {"controller": None}
+
+
+def test_one_gate_never_gets_another_gates_controller(world: World) -> None:
+    _register(world, "gate-01")
+    other = _register(world, "gate-02", "WB02 in")
+    world.call("PUT", "/api/edge/devices/gate-01/controller", CONTROLLER)
+    assert _device_call(world, other, "GET", "/api/edge/controller").body == {"controller": None}
+    assert world.call("GET", "/api/edge/controller", token="").status == 401
+
+
+def test_a_bad_controller_request_is_refused_and_an_unknown_gate_is_not_found(
+    world: World,
+) -> None:
+    _register(world)
+    bad = {**CONTROLLER, "url": "http://172.19.22.11:8080/api/v1"}
+    assert world.call("PUT", "/api/edge/devices/gate-01/controller", bad).status == 422
+    assert world.call("PUT", "/api/edge/devices/nope/controller", CONTROLLER).status == 404
+
+
+def test_the_heartbeat_carries_how_the_last_hand_over_went(world: World) -> None:
+    token = _register(world)
+    body = {"handover_status": "1871: accepted, barrier opening"}
+    assert _device_call(world, token, "POST", "/api/edge/heartbeat", body).status == 200
+    listed = world.call("GET", "/api/edge/devices").body["items"]  # type: ignore[index]
+    assert listed[0]["handover_status"] == "1871: accepted, barrier opening"

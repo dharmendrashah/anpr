@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from anpr_core.capture_filter import EventCounts
+from anpr_core.controller import ControllerSave
 from anpr_core.front_rules import MIN_FRONT_AREA, REAR_VETO_IOU
 from anpr_core.image_query import ImageQuery
 from anpr_core.job_params import (
@@ -123,6 +124,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     AnalyticsView,
     EdgeStats,
     DeviceUpdate,
+    ControllerSave,
     EventCounts,
     EventDetail,
     BulkReviewBody,
@@ -160,6 +162,7 @@ REQUESTS = {
     DeviceCreate,
     DeviceEnable,
     DeviceUpdate,
+    ControllerSave,
     CaptureReviewBody,
     BulkReviewBody,
     ReleaseCreate,

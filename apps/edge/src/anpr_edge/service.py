@@ -13,6 +13,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from anpr_edge.camera_control import POLL_SECONDS, CameraController
+from anpr_edge.handover import ControllerHandover
 from anpr_edge.hub_client import AuthError, HubClient, RejectedError, TransientError
 from anpr_edge.runner import GateRunner
 from anpr_edge.sender import Sender
@@ -39,6 +40,7 @@ class Service:
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         updater: ModelUpdater | None = None,
         cameras: CameraController | None = None,
+        handover: ControllerHandover | None = None,
     ) -> None:
         self._runner = runner
         self._sources = sources
@@ -51,6 +53,7 @@ class Service:
         self._now = now
         self._updater = updater
         self._cameras = cameras
+        self._handover = handover
         self._next_heartbeat = 0.0
         self.failed: list[str] = []
 
@@ -64,6 +67,8 @@ class Service:
             thread.start()
         if self._cameras is not None:
             threading.Thread(target=self._control, name="camera-control", daemon=True).start()
+        if self._handover is not None:
+            threading.Thread(target=self._handover.run, name="handover", daemon=True).start()
         while any(t.is_alive() for t in threads) and not self._stop.is_set():
             self.maintain()
             self._stop.wait(self._send_every)
@@ -85,10 +90,14 @@ class Service:
         self._next_heartbeat = self._clock() + self._heartbeat_every
         if self._updater is not None:
             self._runner.update_status = self._updater.status
+        if self._handover is not None:
+            self._runner.handover_status = self._handover.status
         try:
             wanted = self._client.heartbeat(self._runner.heartbeat())
             if self._updater is not None:
                 self._updater.request(wanted)  # downloads in the background if it differs
+            if self._handover is not None:
+                self._handover.set_link(self._client.controller())
         except (TransientError, AuthError, RejectedError) as error:
             logger.warning("heartbeat not delivered: %s", error)
 

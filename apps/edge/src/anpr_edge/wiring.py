@@ -22,6 +22,7 @@ from PIL import Image
 from anpr_edge.camera_control import CameraController
 from anpr_edge.capture import open_stream, silence_ffmpeg_once
 from anpr_edge.config import CameraConfig, EdgeConfig, read_backend_token, read_token
+from anpr_edge.handover import ControllerHandover
 from anpr_edge.hub_client import HubClient
 from anpr_edge.models import model_id
 from anpr_edge.modelstore import InstalledRelease, ModelStore, UpdateError
@@ -183,6 +184,7 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         ),
         upload=client.upload_picture,
     )
+    handover = ControllerHandover(session, clock=time.monotonic, stop=stop)
     runner = GateRunner(
         pipeline=first[0],
         spool=spool,
@@ -204,6 +206,7 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         new_id=lambda: uuid.uuid4().hex,
         clock=time.monotonic,
         verifier=verifier,
+        handover=handover,
         settings_version=controller.version_of,
     )
     runner_holder.append(runner)
@@ -218,4 +221,5 @@ def build_service(config: EdgeConfig, stop: threading.Event) -> Service:
         clock=time.monotonic,
         updater=updater,
         cameras=controller,
+        handover=handover,
     )

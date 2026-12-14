@@ -128,6 +128,38 @@ describe("gate page", () => {
       expect(await screen.findByText(/is not a time zone name/)).toBeInTheDocument();
     });
 
+    it("saves the hardware controller, sending the token only when one is typed", async () => {
+      const saveController = vi.fn(async () => device());
+      const withController = device("gate-01", {
+        controller: { enabled: true, url: "http://172.19.22.11:8080", side: "LEFT" },
+        handover_status: "1871: accepted, barrier opening",
+      });
+      renderAt("/gates/gate-01/settings", fakeApi({ saveController, edgeDevices: vi.fn(async () => ({ items: [withController] })) }));
+      expect(await screen.findByLabelText("Controller address")).toHaveValue("http://172.19.22.11:8080");
+      expect(screen.getByLabelText("Controller token")).toHaveValue("");
+      expect(screen.getByLabelText("Controller token")).toHaveAttribute("placeholder", "Saved. Leave empty to keep it.");
+      expect(screen.getByText("1871: accepted, barrier opening")).toBeInTheDocument();
+      await userEvent.selectOptions(screen.getByLabelText("Side"), "RIGHT");
+      await userEvent.click(screen.getByRole("button", { name: "Save controller" }));
+      expect(saveController).toHaveBeenCalledWith("gate-01", { enabled: true, url: "http://172.19.22.11:8080", side: "RIGHT", token: null });
+      await userEvent.type(screen.getByLabelText("Controller token"), " new-token ");
+      await userEvent.click(screen.getByRole("button", { name: "Save controller" }));
+      expect(saveController).toHaveBeenLastCalledWith("gate-01", { enabled: true, url: "http://172.19.22.11:8080", side: "RIGHT", token: "new-token" });
+    });
+
+    it("starts the controller switched off with no address, and shows the hub's reason when it refuses", async () => {
+      const saveController = vi.fn(async () => {
+        throw new Error("give the controller token");
+      });
+      renderAt("/gates/gate-01/settings", fakeApi({ saveController }));
+      expect(await screen.findByLabelText("Controller address")).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Save controller" })).toBeDisabled();
+      expect(screen.getByText("None yet")).toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText("Controller address"), "172.19.22.11:8080");
+      await userEvent.click(screen.getByRole("button", { name: "Save controller" }));
+      expect(await screen.findByText("give the controller token")).toBeInTheDocument();
+    });
+
     it("renames the gate", async () => {
       const updateDevice = vi.fn(async () => device());
       renderAt("/gates/gate-01/settings", fakeApi({ updateDevice }));

@@ -429,3 +429,9 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Edge 1.10.0 is running on three gates (wb1-left from 10:54 Oman, wb1-right 11:07, wb02-left 12:30), not one as planned. Only gate-wb2-right is on 1.5.0. Who or what moved the other two is not known. 1.10.0 has 12 passes so far, all daytime; too few to judge.
 - 13 Dec training batch: plate run `53ea5a7d0a82` 0.7495 against 0.760, refused. Front run `2b6e0c052d38` candidate `truck_front-b2115ca0df` 0.8809 on golden `4a94f58eb8bb`, not promoted. Digit run `3d08b460c790` candidate v5 refused: live set 27 passes, rule needs 30. Live set is 29 now (149 confirmed untyped passes); the next digit run needs one more pass.
 - Not verified: the new left-out count in a real run, whether a gate keeps behaving with 1.10.0 over days, what the camera `day_night` setting does.
+
+## 14 Dec: controller handover built (edge 1.11.0, not tagged)
+- New: per-gate hardware controller setting on the hub (address, token, side, on/off), pulled by the gate; after a backend confirmation the gate calls the controller. Details and limits: `.docs/36-controller-handover.md`.
+- Not tagged. Plan: push, wait for the hub deploy, then tag `edge-v1.11.0` only after the owner's yes; install on ONE gate first. The setting is off until someone saves it on the hub, so a gate on 1.11.0 does nothing new until then.
+- Not verified: any real call to the controller (it answers 409 for every call, S3 fault), `handover` thread on a Jetson.
+- Night shutter schedule on all four cameras (doc 35 section 6): compare after about 16 Dec.

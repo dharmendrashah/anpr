@@ -1761,6 +1761,70 @@
       ],
       "type": "object"
     },
+    "ControllerSave": {
+      "additionalProperties": false,
+      "description": "A change from the dashboard. No token means keep the one already saved.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "side": {
+          "enum": [
+            "LEFT",
+            "RIGHT"
+          ],
+          "type": "string"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "url": {
+          "maxLength": 200,
+          "pattern": "^https?://[A-Za-z0-9.-]+(:\\d{1,5})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "url",
+        "side"
+      ],
+      "type": "object"
+    },
+    "ControllerView": {
+      "description": "What the dashboard may see: everything but the token.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "side": {
+          "enum": [
+            "LEFT",
+            "RIGHT"
+          ],
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "side",
+        "url"
+      ],
+      "type": "object"
+    },
     "DeviceCreate": {
       "additionalProperties": false,
       "properties": {
@@ -2113,6 +2177,16 @@
           },
           "type": "object"
         },
+        "controller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ControllerView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "created_at": {
           "type": "string"
         },
@@ -2121,6 +2195,16 @@
         },
         "gate": {
           "type": "string"
+        },
+        "handover_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "type": "string"
@@ -2226,9 +2310,11 @@
       },
       "required": [
         "camera_status",
+        "controller",
         "created_at",
         "enabled",
         "gate",
+        "handover_status",
         "id",
         "last_seen_at",
         "models",
@@ -6593,6 +6679,9 @@
     "CommandPage": {
       "$ref": "#/$defs/CommandPage"
     },
+    "ControllerSave": {
+      "$ref": "#/$defs/ControllerSave"
+    },
     "DeviceCreate": {
       "$ref": "#/$defs/DeviceCreate"
     },
@@ -6794,6 +6883,7 @@
     "AnalyticsView",
     "EdgeStats",
     "DeviceUpdate",
+    "ControllerSave",
     "EventCounts",
     "EventDetail",
     "BulkReviewBody",

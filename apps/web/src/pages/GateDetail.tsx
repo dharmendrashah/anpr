@@ -4,6 +4,7 @@ import { KeyRound, Power } from "lucide-react";
 import type { DeviceStats, DeviceView } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Filter } from "../components/Filter";
+import { ControllerSettings } from "../components/ControllerSettings";
 import { SiteSettings } from "../components/SiteSettings";
 import { TokenNotice } from "../components/TokenNotice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -295,6 +296,8 @@ function Settings({ device, onChanged, onSecret }: { device: DeviceView; onChang
       )}
 
       <SiteSettings device={device} onChanged={onChanged} />
+
+      <ControllerSettings device={device} onChanged={onChanged} />
 
       <div className="overflow-hidden rounded-md border">
         <Table>

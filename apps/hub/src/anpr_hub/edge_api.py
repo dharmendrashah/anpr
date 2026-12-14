@@ -18,6 +18,13 @@ from typing import Literal
 
 from anpr_core.boxes import Box
 from anpr_core.capture_filter import EventCounts, Filtered, FilterSpec, apply_filters, read_bounds
+from anpr_core.controller import (
+    ControllerLink,
+    ControllerSave,
+    ControllerView,
+    ControllerWork,
+    view_of,
+)
 from anpr_core.edge import (
     ID_PATTERN,
     MAX_LABELS,
@@ -182,6 +189,8 @@ class DeviceView(BaseModel):
     models: dict[str, str]
     release_version: str | None
     update_status: str | None
+    handover_status: str | None
+    controller: ControllerView | None  # where the gate hands vehicles; never the token
     up_to_date: bool | None  # None when no release has been published yet
     queue_depth: int | None
     camera_status: dict[str, str]
@@ -506,6 +515,7 @@ class EdgeService:
         event_id = r"(?P<event_id>[A-Za-z0-9_-]{1,64})"
         return [
             ("POST", re.compile(r"/api/edge/heartbeat"), self._heartbeat, "device"),
+            ("GET", re.compile(r"/api/edge/controller"), self._controller_work, "device"),
             ("POST", re.compile(r"/api/edge/events"), self._post_event, "device"),
             ("POST", re.compile(rf"/api/edge/events/{event_id}/confirm"), self._confirm, "device"),
             ("GET", re.compile(r"/api/edge/events"), self._list_events, "admin"),
@@ -538,6 +548,12 @@ class EdgeService:
             ("POST", re.compile(r"/api/edge/devices"), self._create_device, "admin"),
             ("PUT", re.compile(rf"/api/edge/devices/{device_id}"), self._update_device, "admin"),
             ("PUT", re.compile(rf"/api/edge/devices/{device_id}/enabled"), self._enable, "admin"),
+            (
+                "PUT",
+                re.compile(rf"/api/edge/devices/{device_id}/controller"),
+                self._save_controller,
+                "admin",
+            ),
             ("POST", re.compile(rf"/api/edge/devices/{device_id}/token"), self._rotate, "admin"),
         ]
 
@@ -565,6 +581,7 @@ class EdgeService:
                     "models": body.models,
                     "release_version": body.release_version or None,
                     "update_status": body.update_status or None,
+                    "handover_status": body.handover_status or None,
                     "queue_depth": body.queue_depth,
                     "camera_status": body.camera_status,
                 }
@@ -573,6 +590,10 @@ class EdgeService:
         current = self._version_for(device)
         beat = Heartbeat(ok=True, server_time=now, release=current)
         return Response(200, beat.model_dump(mode="json"))
+
+    def _controller_work(self, request: Request, device: EdgeDevice) -> Response:
+        link = device.controller if device.controller and device.controller.enabled else None
+        return Response(200, ControllerWork(controller=link).model_dump(mode="json"))
 
     def _version_for(self, device: EdgeDevice) -> str | None:
         """The release this gate should run: its pilot if it has one, else the fleet release."""
@@ -637,6 +658,8 @@ class EdgeService:
             models=device.models,
             release_version=device.release_version,
             update_status=device.update_status,
+            handover_status=device.handover_status,
+            controller=view_of(device.controller),
             up_to_date=self._up_to_date(device),
             queue_depth=device.queue_depth,
             camera_status=device.camera_status,
@@ -685,6 +708,17 @@ class EdgeService:
         device = self._device_or_404(device_id).model_copy(update={"enabled": body.enabled})
         self.devices.save(device)
         return Response(200, self._view(device).model_dump(mode="json"))
+
+    def _save_controller(self, request: Request, device_id: str) -> Response:
+        body = ControllerSave.model_validate(request.body)
+        device = self._device_or_404(device_id)
+        token = body.token or (device.controller.token if device.controller else None)
+        if token is None:
+            raise HttpError(422, "give the controller token")
+        link = ControllerLink(enabled=body.enabled, url=body.url, token=token, side=body.side)
+        saved = device.model_copy(update={"controller": link})
+        self.devices.save(saved)
+        return Response(200, self._view(saved).model_dump(mode="json"))
 
     def _update_device(self, request: Request, device_id: str) -> Response:
         body = DeviceUpdate.model_validate(request.body)

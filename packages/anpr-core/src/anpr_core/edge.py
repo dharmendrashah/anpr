@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
+from anpr_core.controller import ControllerLink
 from anpr_core.labels import Annotation
 from anpr_core.records import DIGITS_PATTERN, NotFrontKind
 from anpr_core.site import Site
@@ -125,16 +126,19 @@ def look_reasons(event: EdgeEvent) -> list[str]:
     return reasons
 
 
-def backend_confirms_digits(event: EdgeEvent) -> bool:
+def confirms_digits(check: Verification | None, digits: str | None) -> bool:
     """The backend found a vehicle for exactly these digits, so the read is right to act on."""
-    check = event.verification
     return (
         check is not None
         and check.status is VerificationStatus.VERIFIED
         and check.match_type == "ALL_DIGITS"
-        and event.digits is not None
-        and check.matched_value == event.digits
+        and digits is not None
+        and check.matched_value == digits
     )
+
+
+def backend_confirms_digits(event: EdgeEvent) -> bool:
+    return confirms_digits(event.verification, event.digits)
 
 
 def _frames_disagree(event: EdgeEvent) -> bool:
@@ -236,6 +240,8 @@ class EdgeDevice(BaseModel):
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id in use on the device
     release_version: str | None = None  # the model release the device runs
     update_status: str | None = None  # how the last attempt to update the models went
+    handover_status: str | None = None  # how the last hand-over to the hardware controller went
+    controller: ControllerLink | None = None  # the hardware controller this gate hands vehicles to
     queue_depth: int | None = None  # events waiting on the device to be sent
     camera_status: dict[str, str] = Field(default_factory=dict)  # camera id -> "ok" or a problem
     video: dict[str, VideoSource] = Field(default_factory=dict)  # camera id -> its recordings
@@ -320,6 +326,7 @@ class HeartbeatIn(BaseModel):
     models: dict[str, str] = Field(default_factory=dict)
     release_version: str = Field(default="", max_length=16)
     update_status: str = Field(default="", max_length=200)
+    handover_status: str = Field(default="", max_length=200)
     queue_depth: int | None = Field(default=None, ge=0)
     camera_status: dict[str, str] = Field(default_factory=dict)
 

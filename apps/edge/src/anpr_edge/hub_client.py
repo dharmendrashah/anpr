@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from anpr_core.camera_control import CameraReport, CameraWork, CameraWorkItem
+from anpr_core.controller import ControllerLink, ControllerWork
 from anpr_core.edge import EventIn, HeartbeatIn
 from anpr_core.releases import OfferResponse, ReleaseOffer
 
@@ -80,6 +81,14 @@ class HubClient:
             return CameraWork.model_validate(data)
         except ValueError as error:
             raise RejectedError(f"the camera work is malformed: {error}") from error
+
+    def controller(self) -> ControllerLink | None:
+        """Where this gate hands confirmed vehicles, or None when it should not."""
+        data = self._call("GET", "/api/edge/controller", None).json()
+        try:
+            return ControllerWork.model_validate(data).controller
+        except ValueError as error:
+            raise RejectedError(f"the controller setting is malformed: {error}") from error
 
     def camera_report(self, report: CameraReport) -> CameraWorkItem:
         """What was seen on a camera and any change made. Returns the camera as the hub has it."""

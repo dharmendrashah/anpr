@@ -8,9 +8,10 @@ import threading
 from collections.abc import Callable
 from datetime import datetime
 
-from anpr_core.edge import HeartbeatIn
+from anpr_core.edge import HeartbeatIn, confirms_digits
 
 from anpr_edge.events import build_event
+from anpr_edge.handover import Handover
 from anpr_edge.passes import PassSettings, PassTracker
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.spool import Spool
@@ -35,6 +36,7 @@ class GateRunner:
         new_id: Callable[[], str],
         clock: Callable[[], float],
         verifier: Verifier | None = None,
+        handover: Handover | None = None,
         settings_version: Callable[[str], int | None] = lambda camera_id: None,
     ) -> None:
         self._settings_version = settings_version
@@ -45,11 +47,13 @@ class GateRunner:
         self._new_id = new_id
         self._clock = clock
         self._verifier = verifier
+        self._handover = handover
         self._trackers = {camera: PassTracker(settings) for camera in camera_ids}
         self._last_frame: dict[str, float | None] = dict.fromkeys(camera_ids)
         self._errors: dict[str, str] = {}
         self._newest: dict[str, Frame] = {}
         self.update_status = ""  # how the last model update went, told to the hub
+        self.handover_status = ""  # how the last hand-over to the controller went
         self._lock = threading.Lock()  # guards the pass trackers: cameras run in their own threads
         self._spool_lock = threading.Lock()  # a slow backend call must not hold either lock
 
@@ -123,6 +127,7 @@ class GateRunner:
             models=dict(self._pipeline.models),
             release_version=self._pipeline.release_version,
             update_status=self.update_status,
+            handover_status=self.handover_status,
             queue_depth=self._spool.count(),
             camera_status=status,
         )
@@ -132,6 +137,13 @@ class GateRunner:
             return []
         event_id = self._new_id()
         verified = verify_judgement(self._verifier, judgement, event_id)  # outside every lock
+        digits = judgement.digits
+        if (
+            self._handover is not None
+            and digits is not None
+            and confirms_digits(verified.verification, digits)
+        ):
+            self._handover.offer(digits)  # before the picture is encoded: the barrier waits
         event, jpeg = build_event(
             judgement,
             event_id=event_id,

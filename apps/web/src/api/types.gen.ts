@@ -74,6 +74,7 @@ export interface ApiContract {
   CheckPage: CheckPage;
   CommandBody: CommandBody;
   CommandPage: CommandPage;
+  ControllerSave: ControllerSave;
   DeviceCreate: DeviceCreate;
   DeviceCreated: DeviceCreated;
   DeviceEnable: DeviceEnable;
@@ -995,6 +996,18 @@ export interface Command {
   text: string;
 }
 /**
+ * A change from the dashboard. No token means keep the one already saved.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ControllerSave".
+ */
+export interface ControllerSave {
+  enabled: boolean;
+  side: "LEFT" | "RIGHT";
+  token?: string | null;
+  url: string;
+}
+/**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "DeviceCreate".
  */
@@ -1021,9 +1034,11 @@ export interface DeviceView {
   camera_status: {
     [k: string]: string;
   };
+  controller: ControllerView | null;
   created_at: string;
   enabled: boolean;
   gate: string;
+  handover_status: string | null;
   id: string;
   last_seen_at: string | null;
   models: {
@@ -1041,6 +1056,17 @@ export interface DeviceView {
   video: {
     [k: string]: VideoSource;
   };
+}
+/**
+ * What the dashboard may see: everything but the token.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "ControllerView".
+ */
+export interface ControllerView {
+  enabled: boolean;
+  side: "LEFT" | "RIGHT";
+  url: string;
 }
 /**
  * A gate's time zone and, when sun times are needed, its place.
