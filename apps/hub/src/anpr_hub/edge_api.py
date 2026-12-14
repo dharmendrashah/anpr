@@ -23,6 +23,7 @@ from anpr_core.controller import (
     ControllerSave,
     ControllerView,
     ControllerWork,
+    HandoverReport,
     view_of,
 )
 from anpr_core.edge import (
@@ -518,6 +519,12 @@ class EdgeService:
             ("GET", re.compile(r"/api/edge/controller"), self._controller_work, "device"),
             ("POST", re.compile(r"/api/edge/events"), self._post_event, "device"),
             ("POST", re.compile(rf"/api/edge/events/{event_id}/confirm"), self._confirm, "device"),
+            (
+                "POST",
+                re.compile(rf"/api/edge/events/{event_id}/handover"),
+                self._handover,
+                "device",
+            ),
             ("GET", re.compile(r"/api/edge/events"), self._list_events, "admin"),
             ("GET", re.compile(rf"/api/edge/events/{event_id}"), self._get_event, "admin"),
             (
@@ -642,6 +649,14 @@ class EdgeService:
             self.events.save(event)
             self._keep_backend_read(event)
         return Response(200, self._accepted(event).model_dump(mode="json"))
+
+    def _handover(self, request: Request, device: EdgeDevice, event_id: str) -> Response:
+        report = HandoverReport.model_validate(request.body)
+        event = self.events.get(event_id)
+        if event is None or event.device_id != device.id:
+            raise HttpError(404, f"unknown event {event_id!r}")
+        self.events.save(event.model_copy(update={"handover": report}))
+        return Response(200, {"ok": True})
 
     # --- dashboard calls ----------------------------------------------------------------
 

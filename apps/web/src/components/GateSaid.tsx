@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { EventView, PlateProposal } from "../api/types.gen";
 import { useApi } from "../ApiContext";
 import { Button } from "@/components/ui/button";
-import { backendShort, MIN_PLATE_PX, percent, plateOf } from "../lib/captures";
+import { backendShort, handoverShort, MIN_PLATE_PX, percent, plateOf } from "../lib/captures";
 import { formatMs } from "../lib/edge";
 
 interface Props {
@@ -35,6 +35,7 @@ export function GateSaid({ event, onUse }: Props) {
   const rows: [string, string][] = [
     ["Device read", read === null ? "No plate" : `${read}${event.ocr_confidence === null ? "" : ` (${percent(event.ocr_confidence)} sure)`}`],
     ["Backend", backendShort(event.verification)],
+    ["Controller", handoverShort(event.handover)],
     ["Plate width", event.plate_width_px === null ? "not known" : `${event.plate_width_px} px${narrow ? ", narrow for letters" : ""}`],
     ["Work on the gate", formatMs(event.timings?.total_ms)],
     ["Release and software", `${event.release_version || "unknown"} · ${event.software_version || "unknown"}`],

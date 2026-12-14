@@ -63,6 +63,18 @@ class ControllerSave(BaseModel):
         return value
 
 
+HandoverOutcome = Literal["sent", "refused", "not_sent"]
+
+
+class HandoverReport(BaseModel):
+    """How a pass went at the controller: kept on the pass, shown in the lists."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: HandoverOutcome
+    note: str = Field(default="", max_length=120)  # why it was refused or not sent
+
+
 class ControllerWork(BaseModel):
     """The gate's answer from the hub: where to hand vehicles, or nothing."""
 

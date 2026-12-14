@@ -24,6 +24,7 @@ import {
   BACKEND_LABEL,
   isBlind,
   backendShort,
+  handoverShort,
   parseCaptureQuery,
   percent,
   plateOf,
@@ -305,6 +306,7 @@ export function CaptureList({ fixedDevice }: { fixedDevice?: string }) {
               <TableHead>Why it is here</TableHead>
               <TableHead className="hidden md:table-cell">Gate</TableHead>
               <TableHead className="hidden lg:table-cell">Backend</TableHead>
+              <TableHead className="hidden xl:table-cell">Controller</TableHead>
               <TableHead className="text-right">When</TableHead>
             </TableRow>
           </TableHeader>
@@ -387,6 +389,7 @@ function Row({ event, blind, onOpen, searchFor, picked, onToggle }: { event: Eve
         <div className="text-xs text-muted-foreground">{event.camera_id}</div>
       </TableCell>
       <TableCell className="hidden lg:table-cell text-sm">{blind ? "" : backendShort(event.verification)}</TableCell>
+      <TableCell className="hidden xl:table-cell text-sm">{blind ? "" : handoverShort(event.handover)}</TableCell>
       <TableCell className="text-right text-sm tabular-nums" title={clock(event.captured_at)}>
         {ago(event.captured_at)}
         <Link to={`/captures/${encodeURIComponent(event.id)}/video`} onClick={(e) => e.stopPropagation()} className="block text-xs underline">

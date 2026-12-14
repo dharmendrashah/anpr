@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 
+from anpr_core.controller import HandoverReport
 from anpr_core.edge import EventIn, Timings
 from anpr_core.front_rules import PLATE
 
@@ -25,6 +26,7 @@ def build_event(
     jpeg_quality: int,
     verified: VerifyResult | None = None,
     settings_version: int | None = None,
+    handover: HandoverReport | None = None,
 ) -> tuple[EventIn, bytes]:
     event = EventIn(
         id=event_id,
@@ -45,6 +47,7 @@ def build_event(
         latency_ms=judgement.latency_ms,
         timings=_timings(judgement, verified),
         verification=verified.verification if verified else None,
+        handover=handover,
         frames=list(judgement.frames),
         models=dict(judgement.models),
         release_version=judgement.release_version,

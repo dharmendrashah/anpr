@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
-from anpr_core.controller import ControllerLink
+from anpr_core.controller import ControllerLink, HandoverReport
 from anpr_core.labels import Annotation
 from anpr_core.records import DIGITS_PATTERN, NotFrontKind
 from anpr_core.site import Site
@@ -279,6 +279,7 @@ class EdgeEvent(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0)  # from the best frame to the judgement
     timings: Timings | None = None
     verification: Verification | None = None
+    handover: HandoverReport | None = None  # what the hardware controller did; none while pending
     frames: list[FrameRead] = Field(default_factory=list, max_length=MAX_FRAMES)  # per frame reads
     models: dict[str, str] = Field(default_factory=dict)  # task -> model id used for this event
     software_version: str = Field(default="", max_length=64)
@@ -357,6 +358,7 @@ class EventIn(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0, le=600_000)
     timings: Timings | None = None
     verification: Verification | None = None
+    handover: HandoverReport | None = None  # known at once only when it was not sent
     frames: list[FrameRead] = Field(default_factory=list, max_length=MAX_FRAMES)
     models: dict[str, str] = Field(default_factory=dict)
     software_version: str = Field(default="", max_length=64)

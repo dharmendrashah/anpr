@@ -2497,6 +2497,17 @@
           "default": false,
           "type": "boolean"
         },
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandoverReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
@@ -2762,6 +2773,7 @@
         "frames_seen",
         "gate",
         "golden",
+        "handover",
         "id",
         "image_id",
         "image_uploaded",
@@ -2874,6 +2886,17 @@
         "golden": {
           "default": false,
           "type": "boolean"
+        },
+        "handover": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HandoverReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "pattern": "^[A-Za-z0-9_-]{1,64}$",
@@ -3107,6 +3130,7 @@
         "frames_seen",
         "gate",
         "golden",
+        "handover",
         "id",
         "image_id",
         "image_uploaded",
@@ -3437,6 +3461,30 @@
       "required": [
         "added",
         "golden_total"
+      ],
+      "type": "object"
+    },
+    "HandoverReport": {
+      "additionalProperties": false,
+      "description": "How a pass went at the controller: kept on the pass, shown in the lists.",
+      "properties": {
+        "note": {
+          "default": "",
+          "maxLength": 120,
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "sent",
+            "refused",
+            "not_sent"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "note",
+        "outcome"
       ],
       "type": "object"
     },

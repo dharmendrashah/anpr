@@ -1,5 +1,5 @@
 import type { EventQuery } from "../api/client";
-import type { EdgeDecision, EventView, Verification } from "../api/types.gen";
+import type { EdgeDecision, EventView, HandoverReport, Verification } from "../api/types.gen";
 import { oneOf } from "./urlState";
 
 /** Under this many pixels across, plate letters are hard to read. */
@@ -119,6 +119,20 @@ export function backendShort(verification: Verification | null): string {
       return BACKEND_LABEL.rejected ?? "";
     case "error":
       return BACKEND_LABEL.error ?? "";
+  }
+}
+
+/** What the hardware controller did with a pass, in a few words. A dash while the answer is not in yet, or when the gate has no controller. */
+export function handoverShort(report: HandoverReport | null): string {
+  if (report === null) return "–";
+  const why = report.note ? `: ${report.note}` : "";
+  switch (report.outcome) {
+    case "sent":
+      return "Sent";
+    case "refused":
+      return `Refused${why}`;
+    case "not_sent":
+      return `Not sent${why}`;
   }
 }
 

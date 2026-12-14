@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from anpr_core.camera_control import CameraReport, CameraWork, CameraWorkItem
-from anpr_core.controller import ControllerLink, ControllerWork
+from anpr_core.controller import ControllerLink, ControllerWork, HandoverReport
 from anpr_core.edge import EventIn, HeartbeatIn
 from anpr_core.releases import OfferResponse, ReleaseOffer
 
@@ -113,6 +113,11 @@ class HubClient:
 
     def confirm(self, event_id: str) -> None:
         self._call("POST", f"/api/edge/events/{event_id}/confirm", None)
+
+    def report_handover(self, event_id: str, report: HandoverReport) -> None:
+        """Tell the hub how the controller took this pass. A pass the hub does not have yet is
+        refused (404): the caller tries again later."""
+        self._call("POST", f"/api/edge/events/{event_id}/handover", report.model_dump(mode="json"))
 
     def upload_picture(self, url: str, jpeg: bytes) -> None:
         """PUT the picture to the signed link. The link carries its own permission: no token."""

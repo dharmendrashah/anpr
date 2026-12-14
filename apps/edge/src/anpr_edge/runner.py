@@ -8,10 +8,11 @@ import threading
 from collections.abc import Callable
 from datetime import datetime
 
-from anpr_core.edge import HeartbeatIn, confirms_digits
+from anpr_core.controller import HandoverReport
+from anpr_core.edge import HeartbeatIn, Verification
 
 from anpr_edge.events import build_event
-from anpr_edge.handover import Handover
+from anpr_edge.handover import Handover, not_sent_reason
 from anpr_edge.passes import PassSettings, PassTracker
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.spool import Spool
@@ -132,18 +133,33 @@ class GateRunner:
             camera_status=status,
         )
 
+    def _vehicle_at_gate(self, camera_id: str) -> bool:
+        """Is a vehicle front still being detected on this camera (the pass is still open)."""
+        with self._lock:
+            return self._trackers[camera_id].active
+
+    def _hand_over(
+        self, event_id: str, camera_id: str, digits: str | None, verification: Verification
+    ) -> HandoverReport | None:
+        """Offer a confirmed vehicle to the controller, before the picture is encoded: the
+        barrier waits. Returns what is already known about the pass: only why it was not sent."""
+        if self._handover is None or not self._handover.active:
+            return None
+        reason = not_sent_reason(verification, digits)
+        if reason is not None:
+            return HandoverReport(outcome="not_sent", note=reason)
+        if digits is not None:
+            self._handover.offer(event_id, digits, lambda: self._vehicle_at_gate(camera_id))
+        return None  # the controller's answer follows
+
     def _queue(self, judgement: Judgement | None) -> list[str]:
         if judgement is None:
             return []
         event_id = self._new_id()
         verified = verify_judgement(self._verifier, judgement, event_id)  # outside every lock
-        digits = judgement.digits
-        if (
-            self._handover is not None
-            and digits is not None
-            and confirms_digits(verified.verification, digits)
-        ):
-            self._handover.offer(digits)  # before the picture is encoded: the barrier waits
+        handover = self._hand_over(
+            event_id, judgement.camera_id, judgement.digits, verified.verification
+        )
         event, jpeg = build_event(
             judgement,
             event_id=event_id,
@@ -151,6 +167,7 @@ class GateRunner:
             jpeg_quality=self._quality,
             verified=verified,
             settings_version=self._settings_version(judgement.camera_id),
+            handover=handover,
         )
         with self._spool_lock:
             self._spool.add(event, jpeg)

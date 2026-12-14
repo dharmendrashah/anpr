@@ -856,3 +856,37 @@ def test_the_heartbeat_carries_how_the_last_hand_over_went(world: World) -> None
     assert _device_call(world, token, "POST", "/api/edge/heartbeat", body).status == 200
     listed = world.call("GET", "/api/edge/devices").body["items"]  # type: ignore[index]
     assert listed[0]["handover_status"] == "1871: accepted, barrier opening"
+
+
+def test_the_gate_tells_the_hub_how_the_controller_took_a_pass(world: World) -> None:
+    token = _register(world)
+    sent = {"outcome": "refused", "note": "HTTP 409 for 47 s, then the vehicle left"}
+    assert _device_call(world, token, "POST", "/api/edge/events/evt-1/handover", sent).status == 404
+    assert _device_call(world, token, "POST", "/api/edge/events", _event("evt-1")).status == 201
+    first = _device_call(world, token, "GET", "/api/edge/events/evt-1")
+    assert first.status == 401  # a device cannot read the dashboard
+    assert world.call("GET", "/api/edge/events/evt-1").body["handover"] is None  # type: ignore[index]
+    assert _device_call(world, token, "POST", "/api/edge/events/evt-1/handover", sent).status == 200
+    assert world.call("GET", "/api/edge/events/evt-1").body["handover"] == sent  # type: ignore[index]
+
+
+def test_a_pass_may_arrive_with_its_not_sent_reason_already_on_it(world: World) -> None:
+    token = _register(world)
+    note = {"outcome": "not_sent", "note": "backend did not find the plate"}
+    _device_call(world, token, "POST", "/api/edge/events", _event("evt-1", handover=note))
+    assert world.call("GET", "/api/edge/events/evt-1").body["handover"] == note  # type: ignore[index]
+
+
+def test_one_gate_cannot_record_a_hand_over_on_another_gates_pass(world: World) -> None:
+    mine = _register(world, "gate-01")
+    other = _register(world, "gate-02", "WB02 in")
+    _device_call(world, mine, "POST", "/api/edge/events", _event("evt-1"))
+    sent = {"outcome": "sent"}
+    assert _device_call(world, other, "POST", "/api/edge/events/evt-1/handover", sent).status == 404
+
+
+def test_a_hand_over_with_an_unknown_outcome_is_refused(world: World) -> None:
+    token = _register(world)
+    _device_call(world, token, "POST", "/api/edge/events", _event("evt-1"))
+    bad = {"outcome": "opened"}
+    assert _device_call(world, token, "POST", "/api/edge/events/evt-1/handover", bad).status == 422

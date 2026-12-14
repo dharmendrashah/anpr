@@ -1,11 +1,17 @@
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from anpr_core.controller import ControllerLink
+from anpr_core.controller import ControllerLink, HandoverReport
 from anpr_core.edge import Verification, VerificationStatus
-from anpr_edge.handover import GIVE_UP_SECONDS, IDLE_SECONDS, RETRY_SECONDS, ControllerHandover
+from anpr_edge.handover import (
+    IDLE_SECONDS,
+    REPORT_KEEP_SECONDS,
+    RETRY_SECONDS,
+    ControllerHandover,
+)
 from anpr_edge.hub_client import HubClient, RejectedError
 from anpr_edge.passes import PassSettings
 from anpr_edge.pipeline import FramePipeline
@@ -15,7 +21,7 @@ from anpr_edge.service import Service
 from anpr_edge.spool import Spool
 from anpr_edge.types import PlateRead
 from anpr_edge.verification import VerifyRequest, VerifyResult
-from edge_support import ITS_PLATE, NEAR_TRUCK, FakeDetector, FakeReader, FakeTimer, frame
+from edge_support import ITS_PLATE, NEAR_TRUCK, FakeDetector, FakeReader, FakeTimer, at, frame
 
 TOKEN = "s3cret-controller-token"
 
@@ -41,6 +47,14 @@ class Controller:
         if isinstance(reply, Exception):
             raise reply
         return reply
+
+
+def stays() -> bool:
+    return True
+
+
+def leaves() -> bool:
+    return False
 
 
 class Clock:
@@ -70,7 +84,7 @@ def handover(*replies: Reply | Exception) -> tuple[ControllerHandover, Controlle
 
 def test_a_confirmed_plate_is_sent_with_its_side_and_the_token() -> None:
     gate, controller, _ = handover(Reply(202, {"cycleId": "c1"}))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     assert gate.step() == IDLE_SECONDS
     url, body, headers = controller.calls[0]
     assert url == "http://172.19.22.11:8080/api/v1/vehicles"
@@ -83,7 +97,7 @@ def test_a_confirmed_plate_is_sent_with_its_side_and_the_token() -> None:
 
 def test_a_controller_that_is_not_ready_is_asked_again_until_it_accepts() -> None:
     gate, controller, clock = handover(Reply(409), Reply(409), Reply(202))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     assert gate.step() == RETRY_SECONDS
     assert "not ready" in gate.status
     assert gate.step() < RETRY_SECONDS + 0.001  # too early: nothing is sent
@@ -97,16 +111,50 @@ def test_a_controller_that_is_not_ready_is_asked_again_until_it_accepts() -> Non
 
 
 @pytest.mark.parametrize("busy", [Reply(409), Reply(503), ConnectionError("down")])
-def test_it_gives_up_after_the_time_allowed_and_says_why(busy: Reply | Exception) -> None:
-    gate, controller, clock = handover(busy)
-    gate.offer("1871")
+def test_a_vehicle_still_at_the_gate_is_sent_again_for_as_long_as_it_takes(
+    busy: Reply | Exception,
+) -> None:
+    gate, controller, clock = handover(busy, busy, Reply(202))
+    controller.replies = [busy] * 100 + [Reply(202)]
+    gate.offer("evt-1", "1871", stays)
+    for _ in range(100):  # 200 s: longer than any cap the controller's cycle would fit in
+        assert gate.step() == RETRY_SECONDS
+        clock.now += RETRY_SECONDS
+    assert gate.pending_reports() == []
     gate.step()
-    clock.now += GIVE_UP_SECONDS
+    assert gate.pending_reports() == [("evt-1", HandoverReport(outcome="sent"))]
+    assert len(controller.calls) == 101
+    assert {c[1]["vehicleNumber"] for c in controller.calls} == {"1871"}  # type: ignore[index]
+
+
+@pytest.mark.parametrize("busy", [Reply(409), Reply(503), ConnectionError("down")])
+def test_it_stops_when_the_vehicle_is_no_longer_at_the_gate_and_says_why(
+    busy: Reply | Exception,
+) -> None:
+    here = [True]
+    gate, controller, clock = handover(busy)
+    gate.offer("evt-1", "1871", lambda: here[0])
+    gate.step()
+    clock.now += RETRY_SECONDS
+    gate.step()
+    here[0] = False
+    clock.now += RETRY_SECONDS
     assert gate.step() == IDLE_SECONDS
-    assert "gave up" in gate.status
+    assert "the vehicle left" in gate.status
+    ((_, report),) = gate.pending_reports()
+    assert report.outcome == "refused"
+    assert report.note.endswith("for 4 s, then the vehicle left")
     sent = len(controller.calls)
     gate.step()
     assert len(controller.calls) == sent
+
+
+def test_a_vehicle_that_has_left_still_gets_its_first_try() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.offer("evt-1", "1871", leaves)
+    gate.step()
+    assert len(controller.calls) == 1
+    assert gate.pending_reports() == [("evt-1", HandoverReport(outcome="sent"))]
 
 
 @pytest.mark.parametrize(
@@ -114,7 +162,7 @@ def test_it_gives_up_after_the_time_allowed_and_says_why(busy: Reply | Exception
 )
 def test_a_refusal_that_retrying_cannot_cure_is_not_retried(code: int, words: str) -> None:
     gate, controller, clock = handover(Reply(code))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.step()
     clock.now += RETRY_SECONDS
     gate.step()
@@ -126,7 +174,7 @@ def test_the_token_never_appears_in_the_status_or_the_log(caplog: pytest.LogCapt
     caplog.set_level("DEBUG")
     for reply in (Reply(202), Reply(401), Reply(409), ConnectionError("down")):
         gate, _, _ = handover(reply)
-        gate.offer("1871")
+        gate.offer("evt-1", "1871", stays)
         gate.step()
         assert TOKEN not in gate.status
     assert TOKEN not in caplog.text
@@ -134,9 +182,9 @@ def test_the_token_never_appears_in_the_status_or_the_log(caplog: pytest.LogCapt
 
 def test_a_newer_vehicle_takes_the_place_of_one_still_waiting() -> None:
     gate, controller, clock = handover(Reply(409), Reply(202))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.step()
-    gate.offer("5812")
+    gate.offer("evt-2", "5812", stays)
     clock.now += RETRY_SECONDS
     gate.step()
     assert [call[1] for call in controller.calls] == [
@@ -148,9 +196,9 @@ def test_a_newer_vehicle_takes_the_place_of_one_still_waiting() -> None:
 def test_nothing_is_sent_when_the_hub_has_no_controller_or_it_is_switched_off() -> None:
     gate, controller, _ = handover(Reply(202))
     gate.set_link(None)
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.set_link(link(enabled=False))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     assert gate.step() == IDLE_SECONDS
     assert controller.calls == []
     assert gate.status == "off"
@@ -158,7 +206,7 @@ def test_nothing_is_sent_when_the_hub_has_no_controller_or_it_is_switched_off() 
 
 def test_switching_the_controller_off_drops_a_vehicle_that_was_waiting() -> None:
     gate, controller, clock = handover(Reply(409))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.step()
     gate.set_link(None)
     clock.now += RETRY_SECONDS
@@ -169,7 +217,7 @@ def test_switching_the_controller_off_drops_a_vehicle_that_was_waiting() -> None
 def test_a_changed_side_applies_to_the_next_vehicle() -> None:
     gate, controller, _ = handover(Reply(202))
     gate.set_link(link(side="RIGHT"))
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.step()
     assert controller.calls[0][1] == {"vehicleNumber": "1871", "side": "RIGHT"}
 
@@ -186,19 +234,20 @@ class Backend:
 
 
 class Offers:
-    def __init__(self) -> None:
+    def __init__(self, active: bool = True) -> None:
+        self.active = active
         self.plates: list[str] = []
 
-    def offer(self, plate: str) -> None:
+    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None:
         self.plates.append(plate)
+        self.still_there = still_there
 
 
-def _pass(tmp_path: Path, check: Verification | None, vehicles: FakeDetector) -> list[str]:
-    offers = Offers()
+def _runner(tmp_path: Path, check: Verification | None, offers: Offers) -> GateRunner:
     ids = iter(f"evt-{n}" for n in range(10))
-    gate = GateRunner(
+    return GateRunner(
         pipeline=FramePipeline(
-            vehicles,
+            FakeDetector(NEAR_TRUCK),
             FakeDetector(ITS_PLATE),
             FakeReader(PlateRead("1871", 0.93)),
             timer=FakeTimer(),
@@ -213,9 +262,17 @@ def _pass(tmp_path: Path, check: Verification | None, vehicles: FakeDetector) ->
         verifier=None if check is None else Backend(check),
         handover=offers,
     )
+
+
+def _pass(
+    tmp_path: Path, check: Verification | None, active: bool = True
+) -> tuple[list[str], HandoverReport | None]:
+    offers = Offers(active)
+    gate = _runner(tmp_path, check, offers)
     gate.process(frame(0))
     gate.finish()
-    return offers.plates
+    spool = Spool(tmp_path, max_bytes=50_000_000)
+    return offers.plates, spool.load(spool.pending()[0])[0].handover
 
 
 def _verified(**changes: Any) -> Verification:
@@ -228,23 +285,113 @@ def _verified(**changes: Any) -> Verification:
 
 
 def test_a_pass_the_backend_confirmed_is_handed_over(tmp_path: Path) -> None:
-    assert _pass(tmp_path, _verified(), FakeDetector(NEAR_TRUCK)) == ["1871"]
+    plates, known = _pass(tmp_path, _verified())
+    assert plates == ["1871"]
+    assert known is None  # the controller's answer follows
 
 
 @pytest.mark.parametrize(
-    "check",
+    ("check", "why"),
     [
-        None,
-        Verification(status=VerificationStatus.NOT_FOUND),
-        Verification(status=VerificationStatus.ERROR, message="timeout"),
-        _verified(matched_value="1872"),
-        _verified(match_type="THREE_DIGITS"),
+        (None, "backend not asked"),
+        (Verification(status=VerificationStatus.SKIPPED), "backend not asked"),
+        (Verification(status=VerificationStatus.NOT_FOUND), "backend did not find the plate"),
+        (
+            Verification(status=VerificationStatus.ERROR, message="timeout"),
+            "backend gave no usable answer",
+        ),
+        (_verified(matched_value="1872"), "backend matched only part of the plate"),
+        (_verified(match_type="THREE_DIGITS"), "backend matched only part of the plate"),
     ],
 )
-def test_a_pass_the_backend_did_not_confirm_is_never_handed_over(
-    tmp_path: Path, check: Verification | None
+def test_a_pass_the_backend_did_not_confirm_is_never_handed_over_and_says_why(
+    tmp_path: Path, check: Verification | None, why: str
 ) -> None:
-    assert _pass(tmp_path, check, FakeDetector(NEAR_TRUCK)) == []
+    plates, known = _pass(tmp_path, check)
+    assert plates == []
+    assert known == HandoverReport(outcome="not_sent", note=why)
+
+
+def test_the_vehicle_counts_as_at_the_gate_until_its_pass_is_closed(tmp_path: Path) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, _verified(), offers)
+    gate.process(frame(0))
+    assert offers.plates == []  # the pass is still open
+    gate.process(frame(11))  # a long stay: the pass is reported while the vehicle is still there
+    assert offers.plates == ["1871"]
+    assert offers.still_there()
+    gate.flush(at(12))
+    assert offers.still_there()
+    gate.flush(at(20))  # no vehicle for longer than the gap
+    assert not offers.still_there()
+
+
+def test_a_vehicle_whose_pass_ended_by_its_leaving_is_not_at_the_gate(tmp_path: Path) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, _verified(), offers)
+    gate.process(frame(0))
+    gate.finish()
+    assert offers.plates == ["1871"]
+    assert not offers.still_there()
+
+
+def test_a_gate_with_no_controller_records_nothing_on_its_passes(tmp_path: Path) -> None:
+    assert _pass(tmp_path, _verified(), active=False) == ([], None)
+    assert _pass(tmp_path / "b", None, active=False) == ([], None)
+
+
+# --- what the controller answered is kept for the pass until the hub has it ----------------------
+
+
+def test_each_answer_is_kept_for_its_pass() -> None:
+    sent, _, _ = handover(Reply(202))
+    sent.offer("evt-1", "1871", stays)
+    sent.step()
+    assert sent.pending_reports() == [("evt-1", HandoverReport(outcome="sent"))]
+    sent.delivered("evt-1")
+    assert sent.pending_reports() == []
+
+    refused, _, _ = handover(Reply(401))
+    refused.offer("evt-2", "1871", stays)
+    refused.step()
+    assert refused.pending_reports() == [
+        (
+            "evt-2",
+            HandoverReport(outcome="refused", note="the controller refused the token (HTTP 401)"),
+        )
+    ]
+
+
+def test_a_vehicle_the_controller_never_took_is_refused_with_the_last_answer() -> None:
+    here = [True]
+    gate, _, clock = handover(Reply(409))
+    gate.offer("evt-1", "1871", lambda: here[0])
+    gate.step()
+    here[0] = False
+    clock.now += 7
+    gate.step()
+    assert gate.pending_reports() == [
+        ("evt-1", HandoverReport(outcome="refused", note="HTTP 409 for 7 s, then the vehicle left"))
+    ]
+
+
+def test_a_vehicle_that_was_replaced_or_dropped_says_so() -> None:
+    gate, _, _ = handover(Reply(409))
+    gate.offer("evt-1", "1871", stays)
+    gate.offer("evt-2", "5812", stays)
+    assert dict(gate.pending_reports()) == {
+        "evt-1": HandoverReport(outcome="not_sent", note="a newer vehicle took its place")
+    }
+    gate.set_link(None)
+    assert dict(gate.pending_reports())["evt-2"].note == "the controller was switched off"
+
+
+def test_an_answer_the_hub_never_asked_for_is_forgotten_after_a_while() -> None:
+    gate, _, clock = handover(Reply(202))
+    gate.offer("evt-1", "1871", stays)
+    gate.step()
+    clock.now += REPORT_KEEP_SECONDS + 1
+    assert gate.pending_reports() == []
 
 
 # --- the gate learns where the controller is from the hub ---------------------------------------
@@ -253,8 +400,17 @@ def test_a_pass_the_backend_did_not_confirm_is_never_handed_over(
 class Hub:
     def __init__(self, controller: object) -> None:
         self.controller, self.down = controller, False
+        self.known: set[str] = set()  # the passes this hub has
+        self.told: list[tuple[str, object]] = []
 
     def post(self, url: str, *, json: object, headers: dict[str, str], timeout: float) -> Reply:
+        if self.down:
+            raise ConnectionError("hub unreachable")
+        if url.endswith("/handover"):
+            event_id = url.split("/")[-2]
+            if event_id not in self.known:
+                return Reply(404)
+            self.told.append((event_id, json))
         return Reply(200, {"release": None})
 
     def get(self, url: str, *, headers: dict[str, str], timeout: float) -> Reply:
@@ -304,7 +460,7 @@ def test_the_heartbeat_picks_up_the_controller_and_a_change_replaces_it(tmp_path
     hub = Hub({"controller": link().model_dump()})
     service, gate = _service(tmp_path, hub)
     service.maintain()
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     assert gate.step() == IDLE_SECONDS
     assert gate.status == "1871: accepted, barrier opening"
     hub.controller = {"controller": None}
@@ -320,7 +476,7 @@ def test_a_hub_that_is_down_leaves_the_controller_as_it_was(tmp_path: Path) -> N
     hub.down = True
     service._next_heartbeat = 0.0  # the next beat is due
     service.maintain()
-    gate.offer("1871")
+    gate.offer("evt-1", "1871", stays)
     gate.step()
     assert gate.status == "1871: accepted, barrier opening"
 
@@ -329,3 +485,33 @@ def test_a_malformed_controller_answer_is_refused(tmp_path: Path) -> None:
     client = HubClient("https://hub.example", "t" * 30, Hub({"controller": {"url": 5}}))
     with pytest.raises(RejectedError):
         client.controller()
+
+
+def test_the_hub_is_told_how_a_pass_went_once_it_has_the_pass(tmp_path: Path) -> None:
+    hub = Hub({"controller": link().model_dump()})
+    service, gate = _service(tmp_path, hub)
+    service.maintain()
+    gate.offer("evt-1", "1871", stays)
+    gate.step()
+    service.maintain()  # the hub does not have this pass yet
+    assert hub.told == []
+    assert gate.pending_reports() != []
+    hub.known.add("evt-1")
+    service.maintain()
+    assert hub.told == [("evt-1", {"outcome": "sent", "note": ""})]
+    assert gate.pending_reports() == []
+
+
+def test_a_hub_that_is_down_is_told_later(tmp_path: Path) -> None:
+    hub = Hub({"controller": link().model_dump()})
+    hub.known.add("evt-1")
+    service, gate = _service(tmp_path, hub)
+    service.maintain()
+    gate.offer("evt-1", "1871", stays)
+    gate.step()
+    hub.down = True
+    service.maintain()
+    assert gate.pending_reports() != []
+    hub.down = False
+    service.maintain()
+    assert len(hub.told) == 1

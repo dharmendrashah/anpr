@@ -38,7 +38,7 @@ export const agentDetail = (over: Partial<AgentDetail> = {}): AgentDetail => ({
 export const capture = (id = "evt-1", over: Partial<EventView> = {}): EventView => ({
   id, device_id: "gate-01", gate: "WB01 in", camera_id: "cam-1", captured_at: "2026-12-09T09:59:30Z", received_at: null, decision: "held",
   digits: "56880", letters: null, ocr_confidence: 0.43, vehicle_area: 0.36, plate_sharpness: 1.4, plate_width_px: 112, settings_version: 1, frames_seen: 16, agreeing_frames: 2, other_vehicles: 0,
-  latency_ms: 211, models: { plate: "plate-3fe877059f" }, software_version: "1.0.1", release_version: "1.2.0",
+  latency_ms: 211, handover: null, models: { plate: "plate-3fe877059f" }, software_version: "1.0.1", release_version: "1.2.0",
   detections: [
     { class_id: 1, box: { cx: 0.5, cy: 0.4, w: 0.4, h: 0.5 }, confidence: 0.91, origin: "ai" },
     { class_id: 0, box: { cx: 0.5, cy: 0.7, w: 0.1, h: 0.05 }, confidence: 0.53, origin: "ai" },

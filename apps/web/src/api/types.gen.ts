@@ -850,6 +850,7 @@ export interface EventView {
   frames_seen: number;
   gate: string;
   golden: boolean;
+  handover: HandoverReport | null;
   id: string;
   image_id: string | null;
   image_uploaded: boolean;
@@ -901,6 +902,16 @@ export interface FrameRead {
   front_area: number | null;
   sharpness: number | null;
   t_ms: number;
+}
+/**
+ * How a pass went at the controller: kept on the pass, shown in the lists.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "HandoverReport".
+ */
+export interface HandoverReport {
+  note: string;
+  outcome: "sent" | "refused" | "not_sent";
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
@@ -1246,6 +1257,7 @@ export interface EventDetail {
   frames_seen: number;
   gate: string;
   golden: boolean;
+  handover: HandoverReport | null;
   id: string;
   image_id: string | null;
   image_uploaded: boolean;

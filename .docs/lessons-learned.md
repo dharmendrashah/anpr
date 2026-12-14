@@ -217,3 +217,9 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: a 105 px plate at night was read 7 times with 7 different results. The vote capped the confidence at 50%, the rule wanted 85%, so the read was held and the backend was never asked (seen on `wb1-left`, 13 Dec).
 - Consequence: the backend pass rate was only taken over confident reads, so it looked better than the truth, and the hardest reads never got a verdict that could teach the models.
 - Rule: send every read that has digits to the backend. Measure a model by what the backend does with all of its passes, not with the ones the gate was already sure of.
+
+
+## L83: a fixed time limit on a retry is wrong when the other side's cycle is longer
+- What happened: the controller handover gave up after 30 s of HTTP 409. The vehicle `155` on `gate-wb1-left` was refused for 30 s because the controller was still busy with another truck; the barrier never opened for it.
+- Consequence: a truck that arrived behind another could never be handed over, and the hub only kept the last outcome per gate, so the cause had to be guessed.
+- Rule: retry for as long as the thing you are doing it for still exists (here: the truck is still detected), not for a number of seconds. Record the outcome on each item, not only on the device.

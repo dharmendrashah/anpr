@@ -435,3 +435,10 @@ No new hub features. Work only on what blocks or improves model quality: labelli
 - Not tagged. Plan: push, wait for the hub deploy, then tag `edge-v1.11.0` only after the owner's yes; install on ONE gate first. The setting is off until someone saves it on the hub, so a gate on 1.11.0 does nothing new until then.
 - Not verified: any real call to the controller (it answers 409 for every call, S3 fault), `handover` thread on a Jetson.
 - Night shutter schedule on all four cameras (doc 35 section 6): compare after about 16 Dec.
+
+
+## 14 Dec (later): controller retries until the truck leaves, per-pass record (edge 1.12.0, not tagged)
+- Owner request after vehicle 155 on `gate-wb1-left` got 30 s of 409. The gate now sends again every 2 s while the vehicle is still detected, until 202 (400/401 still stop). Each pass records sent / refused / not sent with the reason. Details: `.docs/36-controller-handover.md`.
+- Not verified: against the real controller; the Jetson; the per-pass answer reaching the hub after a gate restart (it is lost).
+- Seen: a pass closes only when the truck leaves (2 s gap) or after 10 s in view, so a truck that stops for under 10 s is handed over after it has gone and gets one try. Worth deciding whether to hand over earlier.
+- Not tagged. Hub first, then ask the owner, then ONE gate (`gate-wb1-right`). 1.11.0 is on all four gates (it was marked stable by someone else).

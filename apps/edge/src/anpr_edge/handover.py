@@ -2,8 +2,10 @@
 
 The gate calls this only after the backend has confirmed the plate. The controller can be busy
 for a while (the platform is occupied), so the send runs on its own thread: a slow controller
-never holds up a camera, the report to the hub or the next pass. Only the newest vehicle waits;
-sending the same plate and side again is safe, the controller answers with the same cycle.
+never holds up a camera, the report to the hub or the next pass. Only the newest vehicle waits.
+The same plate and side is sent again every few seconds for as long as the vehicle is still at
+the gate, until the controller accepts it: sending it again is safe, the controller answers with
+the same cycle. There is no time limit, because one cycle can be longer than any fixed wait.
 
 Where the controller is and its token come from the hub and are kept in memory only.
 """
@@ -16,7 +18,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from anpr_core.controller import ControllerLink
+from anpr_core.controller import ControllerLink, HandoverReport
+from anpr_core.edge import Verification, VerificationStatus, confirms_digits
 
 from anpr_edge.hub_client import PostSession
 
@@ -25,20 +28,40 @@ logger = logging.getLogger(__name__)
 PATH = "/api/v1/vehicles"
 TIMEOUT_SECONDS = 3.0
 RETRY_SECONDS = 2.0  # the controller asks for a retry every 1 to 3 seconds
-GIVE_UP_SECONDS = 30.0  # after this the vehicle has moved on or a person has taken over
 IDLE_SECONDS = 5.0
+REPORT_KEEP_SECONDS = 600.0  # how long an outcome waits for the hub to know the pass
 
 NOT_NOW = {409, 503}  # busy or shutting down: try again soon
 NO_RETRY = {400: "the controller refused the request", 401: "the controller refused the token"}
 
 
 class Handover(Protocol):
-    def offer(self, plate: str) -> None: ...
+    @property
+    def active(self) -> bool: ...
+
+    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None: ...
+
+
+def not_sent_reason(verification: Verification | None, digits: str | None) -> str | None:
+    """Why a pass is not handed over; None when it is (the backend confirmed the digits)."""
+    if digits is None:
+        return "no plate read"
+    if verification is None or verification.status is VerificationStatus.SKIPPED:
+        return "backend not asked"
+    if confirms_digits(verification, digits):
+        return None
+    if verification.status is VerificationStatus.NOT_FOUND:
+        return "backend did not find the plate"
+    if verification.status is VerificationStatus.VERIFIED:
+        return "backend matched only part of the plate"
+    return "backend gave no usable answer"
 
 
 @dataclass
 class _Waiting:
+    event_id: str
     plate: str
+    still_there: Callable[[], bool]  # is the vehicle still detected at the gate
     offered_at: float
     next_try: float
 
@@ -54,23 +77,48 @@ class ControllerHandover:
         self._waiting: _Waiting | None = None
         self._lock = threading.Lock()
         self._wake = threading.Event()
+        self._reports: dict[str, tuple[HandoverReport, float]] = {}  # not yet told to the hub
         self.status = ""  # how the last hand-over went, told to the hub
+
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self._link is not None
+
+    def pending_reports(self) -> list[tuple[str, HandoverReport]]:
+        """Outcomes the hub has not been told yet. Old ones are dropped."""
+        cutoff = self._clock() - REPORT_KEEP_SECONDS
+        with self._lock:
+            self._reports = {k: v for k, v in self._reports.items() if v[1] >= cutoff}
+            return [(event_id, report) for event_id, (report, _) in self._reports.items()]
+
+    def delivered(self, event_id: str) -> None:
+        with self._lock:
+            self._reports.pop(event_id, None)
+
+    def _not_sent(self, event_id: str, note: str) -> None:
+        """Call with the lock held."""
+        report = HandoverReport(outcome="not_sent", note=note)
+        self._reports[event_id] = (report, self._clock())
 
     def set_link(self, link: ControllerLink | None) -> None:
         with self._lock:
             self._link = link if link is not None and link.enabled else None
-            if self._link is None:
+            if self._link is None and self._waiting is not None:
+                self._not_sent(self._waiting.event_id, "the controller was switched off")
                 self._waiting = None
         if link is None or not link.enabled:
             self.status = "off"
 
-    def offer(self, plate: str) -> None:
+    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None:
         """A vehicle the backend has confirmed. Returns at once."""
         now = self._clock()
         with self._lock:
             if self._link is None:
                 return
-            self._waiting = _Waiting(plate=plate, offered_at=now, next_try=now)
+            if self._waiting is not None:
+                self._not_sent(self._waiting.event_id, "a newer vehicle took its place")
+            self._waiting = _Waiting(event_id, plate, still_there, offered_at=now, next_try=now)
         self._wake.set()
 
     def run(self) -> None:
@@ -88,25 +136,32 @@ class ControllerHandover:
         now = self._clock()
         if now < waiting.next_try:
             return waiting.next_try - now
-        outcome = self._send(link, waiting.plate)
-        if outcome is None:  # accepted, or a refusal retrying cannot cure
-            self._done(waiting)
+        answer = self._send(link, waiting.plate)
+        if isinstance(answer, HandoverReport):  # accepted, or a refusal retrying cannot cure
+            self._finish(waiting, answer)
             return IDLE_SECONDS
-        if now - waiting.offered_at >= GIVE_UP_SECONDS:
-            self.status = f"{waiting.plate}: gave up after {int(GIVE_UP_SECONDS)} s ({outcome})"
+        if not waiting.still_there():
+            waited = int(now - waiting.offered_at)
+            self.status = f"{waiting.plate}: stopped, the vehicle left ({answer}, {waited} s)"
             logger.warning("hand-over of %s", self.status)
-            self._done(waiting)
+            note = f"{answer} for {waited} s, then the vehicle left"
+            self._finish(waiting, HandoverReport(outcome="refused", note=note))
             return IDLE_SECONDS
         waiting.next_try = now + RETRY_SECONDS
         return RETRY_SECONDS
+
+    def _finish(self, waiting: _Waiting, report: HandoverReport) -> None:
+        with self._lock:
+            self._reports[waiting.event_id] = (report, self._clock())
+        self._done(waiting)
 
     def _done(self, waiting: _Waiting) -> None:
         with self._lock:
             if self._waiting is waiting:  # a newer vehicle may have replaced it meanwhile
                 self._waiting = None
 
-    def _send(self, link: ControllerLink, plate: str) -> str | None:
-        """None when this vehicle is finished with; otherwise why it is worth trying again."""
+    def _send(self, link: ControllerLink, plate: str) -> HandoverReport | str:
+        """The outcome when this vehicle is finished with; otherwise why to try again."""
         try:
             response = self._session.post(
                 link.url + PATH,
@@ -122,11 +177,11 @@ class ControllerHandover:
         if code == 202:
             self.status = f"{plate}: accepted, barrier opening"
             logger.info("hand-over of %s %s side: accepted", plate, link.side)
-            return None
+            return HandoverReport(outcome="sent")
         if code in NOT_NOW:
             self.status = f"{plate}: controller not ready (HTTP {code}), trying again"
             return f"HTTP {code}"
         reason = NO_RETRY.get(code, "unexpected answer")
         self.status = f"{plate}: {reason} (HTTP {code})"
         logger.error("hand-over of %s: %s (HTTP %d)", plate, reason, code)
-        return None
+        return HandoverReport(outcome="refused", note=f"{reason} (HTTP {code})")

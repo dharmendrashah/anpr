@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTURE_DEFAULTS, backendShort, parseCaptureQuery, plateOf, reasonText, toEventQuery } from "./captures";
+import { CAPTURE_DEFAULTS, backendShort, handoverShort, parseCaptureQuery, plateOf, reasonText, toEventQuery } from "./captures";
 
 const base = { ...CAPTURE_DEFAULTS };
 const request = (changes: Partial<typeof base> = {}, fixedDevice?: string) => toEventQuery(parseCaptureQuery({ ...base, ...changes }), fixedDevice);
@@ -57,5 +57,15 @@ describe("words", () => {
     expect(backendShort(v("skipped"))).toBe("Not asked");
     expect(backendShort(v("error"))).toBe("No answer");
     expect(backendShort(v("rejected"))).toBe("Request refused");
+  });
+});
+
+describe("handoverShort", () => {
+  it("says what the controller did, with the reason when there is one", () => {
+    expect(handoverShort(null)).toBe("–");
+    expect(handoverShort({ outcome: "sent", note: "" })).toBe("Sent");
+    expect(handoverShort({ outcome: "refused", note: "HTTP 409 for 47 s, then the vehicle left" })).toBe("Refused: HTTP 409 for 47 s, then the vehicle left");
+    expect(handoverShort({ outcome: "not_sent", note: "backend did not find the plate" })).toBe("Not sent: backend did not find the plate");
+    expect(handoverShort({ outcome: "not_sent", note: "" })).toBe("Not sent");
   });
 });

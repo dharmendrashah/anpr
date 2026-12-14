@@ -85,6 +85,21 @@ class Service:
         if self._clock() >= self._next_heartbeat:
             self._heartbeat()
         self._sender.drain()
+        self._report_handovers()
+
+    def _report_handovers(self) -> None:
+        """Tell the hub how each pass went at the controller, once the hub knows the pass."""
+        if self._handover is None:
+            return
+        for event_id, report in self._handover.pending_reports():
+            try:
+                self._client.report_handover(event_id, report)
+            except (TransientError, AuthError):
+                return  # the hub is not reachable: try again next round
+            except RejectedError as error:  # most likely the pass has not arrived yet
+                logger.info("hand-over of %s not recorded yet: %s", event_id, error)
+                continue
+            self._handover.delivered(event_id)
 
     def _heartbeat(self) -> None:
         self._next_heartbeat = self._clock() + self._heartbeat_every

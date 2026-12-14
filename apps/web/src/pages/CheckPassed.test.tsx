@@ -66,6 +66,16 @@ describe("Passed by backend", () => {
     expect(within(second).getAllByText("–").length).toBeGreaterThan(0);
   });
 
+  it("shows what the controller did with each pass", async () => {
+    const refused = passedItem("evt-2");
+    refused.event = { ...refused.event!, handover: { outcome: "refused", note: "HTTP 409 for 47 s, then the vehicle left" } };
+    const sent = passedItem("evt-1");
+    sent.event = { ...sent.event!, handover: { outcome: "sent", note: "" } };
+    renderAt("/check?side=passed", passing([sent, refused]));
+    expect(await screen.findByText("Sent")).toBeInTheDocument();
+    expect(screen.getByText("Refused: HTTP 409 for 47 s, then the vehicle left")).toBeInTheDocument();
+  });
+
   it("puts one of the slowest 1 in 20 in bold, and nothing in bold without totals", async () => {
     const slow = passedItem("evt-1");
     slow.event = { ...slow.event!, timings: { vehicle_ms: 80, plate_ms: 60, ocr_ms: 70, backend_ms: 2500, total_ms: 3000 } };

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { PAGE_SIZE, WINDOWS } from "../lib/captures";
+import { handoverShort, PAGE_SIZE, WINDOWS } from "../lib/captures";
 import { formatMs } from "../lib/edge";
 import { PASSED_DEFAULTS, isSlow, matchedOn, periodText, toListQuery, toPassedQuery, type Versions } from "../lib/passed";
 import { ago, clock } from "../lib/time";
@@ -18,7 +18,7 @@ import { CaptureDialog } from "./CaptureView";
 import { PassedTotals } from "./PassedTotals";
 
 const REFRESH_MS = 30000;
-const COLUMNS = 9;
+const COLUMNS = 10;
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
@@ -181,6 +181,7 @@ export function CheckPassed() {
               <TableHead className="hidden md:table-cell">Gate</TableHead>
               <TableHead>Plate</TableHead>
               <TableHead>Matched on</TableHead>
+              <TableHead>Controller</TableHead>
               <TableHead className="hidden text-right lg:table-cell">Vehicle front</TableHead>
               <TableHead className="hidden text-right lg:table-cell">Number plate</TableHead>
               <TableHead className="hidden text-right lg:table-cell">Plate reading</TableHead>
@@ -244,6 +245,7 @@ function Row({ item, steps, onOpen }: { item: CheckItem; steps: PassedSteps | un
       </TableCell>
       <TableCell className="font-mono text-base font-semibold">{item.plate ?? "No plate"}</TableCell>
       <TableCell className="text-sm">{matchedOn(event?.verification ?? null)}</TableCell>
+      <TableCell className="text-sm">{handoverShort(event?.handover ?? null)}</TableCell>
       <Time ms={timings?.vehicle_ms} slow={step(timings?.vehicle_ms, "vehicle")} className="hidden lg:table-cell" />
       <Time ms={timings?.plate_ms} slow={step(timings?.plate_ms, "plate")} className="hidden lg:table-cell" />
       <Time ms={timings?.ocr_ms} slow={step(timings?.ocr_ms, "digits")} className="hidden lg:table-cell" />
