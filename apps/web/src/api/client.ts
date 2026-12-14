@@ -150,6 +150,7 @@ export interface Api {
   models(task?: string): Promise<ModelPage>;
   promote(modelId: string): Promise<Promotion>;
   putBack(modelId: string): Promise<Promotion>;
+  choose(modelId: string): Promise<Promotion>;
   modelTypes(): Promise<ModelTypePage>;
   compareModels(other: string, base?: string): Promise<Verdict>;
   edgeDevices(): Promise<DevicePage>;
@@ -264,6 +265,7 @@ export function createApi(token: () => string, fetchFn: FetchFn = (i, init) => f
     models: (task) => call("GET", `/api/models${task ? `?task=${encodeURIComponent(task)}` : ""}`),
     promote: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/promote`),
     putBack: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/put-back`),
+    choose: (modelId) => call("POST", `/api/models/${encodeURIComponent(modelId)}/choose`),
     modelTypes: () => call("GET", "/api/model-types"),
     compareModels: (other, base) =>
       call("GET", `/api/models/compare?a=${encodeURIComponent(other)}${base === undefined ? "" : `&b=${encodeURIComponent(base)}`}`),

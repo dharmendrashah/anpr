@@ -26,6 +26,8 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : "something went wrong";
 }
 
+const goldenOf = (model: ModelView): string | null => model.metrics?.golden_version ?? model.ocr?.golden_version ?? null;
+
 const shown = (value: number | null, unit: "score" | "percent"): string =>
   value === null ? "—" : unit === "percent" ? `${(value * 100).toFixed(1)}%` : value.toFixed(3);
 
@@ -134,6 +136,28 @@ export function ModelPage() {
     await load();
   };
 
+  const measure = async (ids: string[]) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const created = await api.createJob({ kind: "rescore", params: { task, model_ids: ids } });
+      setNotice(`Measuring ${ids.length === 1 ? "1 version" : `${ids.length} versions`} again on the golden set (job ${created.job.id}). It takes a few minutes.`);
+    } catch (e) {
+      setError(message(e));
+    }
+    await load();
+  };
+
+  const choose = (model: ModelView) => {
+    const other = chosen !== null && goldenOf(model) !== goldenOf(chosen);
+    const text = `Make v${model.version} the chosen model without the checks? Nothing will stop it if it is worse.${other ? " Its score is on a different golden set from the chosen model's, so the two cannot be compared yet: measure both again first." : ""}`;
+    if (window.confirm(text)) void act(() => api.choose(model.id), `v${model.version} is now the chosen model. Put the chosen one back from the table if this was a mistake.`);
+  };
+
+  const measuring = jobs.filter((job) => job.kind === "rescore" && job.params["task"] === task);
+  const measuringNow = measuring.filter((job) => job.status === "running" || job.status === "queued");
+  const lastMeasure = [...measuring].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const canMeasure = task !== "plate_ocr";
   const runs = jobs.filter((job) => (job.kind === "train" && job.params["task"] === task) || (job.kind === "train_ocr" && task === "plate_ocr") || (job.kind === "train_digits" && task === "plate_digits"));
   const live = runs.filter((job) => job.status === "running" || job.status === "queued");
   const noModel = runs.filter((job) => !live.includes(job) && job.result["model_id"] === undefined);
@@ -164,6 +188,17 @@ export function ModelPage() {
       {live.map((job) => (
         <RunningJob key={job.id} job={job} now={now} />
       ))}
+
+      {measuringNow.map((job) => (
+        <div key={job.id} role="status" data-testid="measuring" className="rounded-md border border-primary/30 p-3 text-sm">
+          Measuring the versions again on the golden set (job {job.id}). {job.status === "queued" ? "Waiting for a worker machine to start." : "It takes a few minutes."}
+        </div>
+      ))}
+      {measuringNow.length === 0 && lastMeasure?.status === "failed" && (
+        <Alert variant="destructive">
+          <AlertDescription>Measuring again failed: {lastMeasure.message || "no reason given"}</AlertDescription>
+        </Alert>
+      )}
 
       <Card>
         <CardHeader>
@@ -236,7 +271,14 @@ export function ModelPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Versions</CardTitle>
-          <CardDescription>The newest first. Scores are on the golden set named in the table; compare only scores from the same one.</CardDescription>
+          <CardDescription>The newest first. Scores are on the golden set named in the table; compare only scores from the same one. Measuring again puts a version on today&apos;s golden set.</CardDescription>
+          {canMeasure && versions.length > 0 && (
+            <div>
+              <Button type="button" size="sm" variant="outline" disabled={measuringNow.length > 0} onClick={() => void measure([])}>
+                Measure all versions again
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -248,12 +290,13 @@ export function ModelPage() {
                 <TableHead className="hidden sm:table-cell">Golden set</TableHead>
                 <TableHead className="hidden sm:table-cell">Made by</TableHead>
                 <TableHead>On the gates</TableHead>
+                <TableHead>Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {versions.length === 0 && noModel.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No versions yet.</TableCell>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">No versions yet.</TableCell>
                 </TableRow>
               )}
               {noModel.map((job) => (
@@ -276,6 +319,18 @@ export function ModelPage() {
                     <TableCell className="hidden font-mono text-xs sm:table-cell">{(model.metrics?.golden_version ?? model.ocr?.golden_version ?? "—").slice(0, 8)}</TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">{run ? `run ${run.id}` : "added by hand"}</TableCell>
                     <TableCell className="text-sm">{heldBy(model)}</TableCell>
+                    <TableCell className="space-x-2 whitespace-nowrap">
+                      {canMeasure && (
+                        <Button type="button" size="sm" variant="outline" aria-label={`Measure v${model.version} again`} disabled={measuringNow.length > 0} onClick={() => void measure([model.id])}>
+                          Measure again
+                        </Button>
+                      )}
+                      {model.status !== "champion" && (
+                        <Button type="button" size="sm" variant="outline" aria-label={`Choose v${model.version}`} onClick={() => choose(model)}>
+                          Choose
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 );
               })}

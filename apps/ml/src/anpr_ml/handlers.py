@@ -11,6 +11,7 @@ from anpr_core.gate import AUTO_PROMOTE_GATE, Metrics
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
+    RescoreParams,
     TidyParams,
     TrainDigitsParams,
     TrainJobParams,
@@ -279,12 +280,12 @@ def _score_digits(
     live_version: str | None,
     root: Path,
     golden_version: str,
-    params: TrainDigitsParams,
+    device: str,
 ) -> OcrMetrics:
     """The golden score, the live score and the score by plate colour of one reader."""
-    metrics = _digit_metrics(services, weights, golden, root, golden_version, params.device)
-    metrics = _with_live(services, weights, metrics, live, live_version, root, params.device)
-    return _with_groups(services, weights, metrics, [*golden, *live], root, params.device)
+    metrics = _digit_metrics(services, weights, golden, root, golden_version, device)
+    metrics = _with_live(services, weights, metrics, live, live_version, root, device)
+    return _with_groups(services, weights, metrics, [*golden, *live], root, device)
 
 
 def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
@@ -344,7 +345,14 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
     live = _digit_items(manifest.of_split("live"))
     if golden and manifest.golden_version is not None:
         metrics = _score_digits(
-            services, weights, golden, live, manifest.live_version, root, golden_version, params
+            services,
+            weights,
+            golden,
+            live,
+            manifest.live_version,
+            root,
+            golden_version,
+            params.device,
         )
         if (
             chosen.ocr is None
@@ -362,7 +370,7 @@ def train_digits_handler(job: JobRecord, services: Services) -> dict[str, JsonVa
                         manifest.live_version,
                         root,
                         golden_version,
-                        params,
+                        params.device,
                     )
                 }
             )
@@ -632,6 +640,101 @@ def _with_metrics_on(
     return updated
 
 
+def _rescore_digits(
+    services: Services, params: RescoreParams, targets: list[ModelRecord]
+) -> dict[str, JsonValue]:
+    root = services.work_dir / "digits"
+    manifest = export_ocr_dataset(services.records.list(), services.store, root)
+    golden = _digit_items(manifest.of_split("golden"))
+    if not golden or manifest.golden_version is None:
+        raise JobError("there are no golden plates with three to five digits to measure on")
+    live = _digit_items(manifest.of_split("live"))
+    golden_version = f"{GOLDEN_FOR_DIGITS}{manifest.golden_version}"
+    done: list[JsonValue] = []
+    for model in targets:
+        ocr = _score_digits(
+            services,
+            _reader_weights(services, model),
+            golden,
+            live,
+            manifest.live_version,
+            root,
+            golden_version,
+            params.device,
+        )
+        _save_score(services, model.id, {"ocr": ocr})
+        done.append(model.id)
+    return {
+        "rescored": done,
+        "skipped": {},
+        "golden_version": golden_version,
+        "images": len(golden),
+    }
+
+
+def _rescore_finders(
+    services: Services, params: RescoreParams, targets: list[ModelRecord]
+) -> dict[str, JsonValue]:
+    task = get_task(params.task)
+    records = services.records.list()
+    dataset_dir = services.work_dir / "dataset"
+    manifest = export_dataset(
+        records,
+        services.store,
+        dataset_dir,
+        task,
+        golden_ids=[r.id for r in records if r.golden],
+    )
+    if manifest.golden_version is None:
+        raise JobError("there is no golden set to measure on")
+    measure = _measurer(
+        dataset_dir / "golden.yaml",
+        dict(enumerate(task.class_names)),
+        task.imgsz,
+        manifest.golden_version,
+        manifest.counts["golden"],
+        params.device,
+    )
+    done: list[JsonValue] = []
+    skipped: dict[str, JsonValue] = {}
+    for model in targets:
+        if model.metrics is not None and model.metrics.per_class_map50_95.keys() != set(
+            task.class_names
+        ):
+            skipped[model.id] = "it finds fewer kinds than the golden set holds"
+            continue
+        path = services.work_dir / "weights" / f"{model.id}.pt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(services.store.read_bytes(model.weights_uri))
+        _save_score(services, model.id, {"metrics": measure(services.load_model(path))})
+        done.append(model.id)
+    return {
+        "rescored": done,
+        "skipped": skipped,
+        "golden_version": manifest.golden_version,
+        "images": manifest.counts["golden"],
+    }
+
+
+def _save_score(services: Services, model_id: str, score: dict[str, object]) -> None:
+    """Write the new score on the record as it is now: a choice made meanwhile is kept."""
+    current = services.models.get(model_id)
+    if current is not None:
+        services.models.save(current.model_copy(update=score))
+
+
+def rescore_handler(job: JobRecord, services: Services) -> dict[str, JsonValue]:
+    """Measure versions of one model again on the golden set as it is now. Changes no choice."""
+    params = RescoreParams.model_validate(job.params)
+    versions = services.models.list(params.task)
+    targets = [m for m in versions if not params.model_ids or m.id in params.model_ids]
+    if not targets:
+        raise JobError(f"there is no version of {params.task!r} to measure")
+    if params.task == DIGITS_TASK:
+        return _rescore_digits(services, params, targets)
+    return _rescore_finders(services, params, targets)
+
+
 HANDLERS: dict[JobKind, Callable[[JobRecord, Services], dict[str, JsonValue]]] = {
     JobKind.INGEST: ingest_handler,
     JobKind.PRELABEL: prelabel_handler,
@@ -639,4 +742,5 @@ HANDLERS: dict[JobKind, Callable[[JobRecord, Services], dict[str, JsonValue]]] =
     JobKind.TIDY: tidy_handler,
     JobKind.TRAIN_OCR: train_ocr_handler,
     JobKind.TRAIN_DIGITS: train_digits_handler,
+    JobKind.RESCORE: rescore_handler,
 }

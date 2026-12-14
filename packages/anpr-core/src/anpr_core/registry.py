@@ -218,6 +218,17 @@ def put_back_in_use(models: ModelRepository, model_id: str, *, now: str) -> None
     _choose(models, model, now, "person")
 
 
+def choose_by_person(models: ModelRepository, model_id: str, *, now: str) -> None:
+    """A person makes a candidate or a replaced model the chosen one. No gate: their decision."""
+    model = models.get(model_id)
+    if model is None:
+        raise KeyError(f"unknown model {model_id!r}")
+    if model.status is ModelStatus.CHAMPION:
+        _settle(models, model.task)
+        return
+    _choose(models, model, now, "person")
+
+
 def _choose(
     models: ModelRepository, model: ModelRecord, now: str, by: Literal["run", "person"]
 ) -> None:

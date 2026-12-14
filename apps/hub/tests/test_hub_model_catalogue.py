@@ -235,6 +235,50 @@ def test_putting_back_needs_a_replaced_model_and_no_run_going(world: World) -> N
     assert call("POST", f"/api/models/{old}/put-back").status == 409
 
 
+def test_a_person_can_choose_a_version_the_gate_would_refuse(world: World) -> None:
+    current = _save(world, "plate", "cur", score=0.80)
+    worse = _save(
+        world, "plate", "worse", ModelStatus.CANDIDATE, score=0.55, created_at="2026-12-02"
+    )
+    refused = world.call("POST", f"/api/models/{worse}/promote")
+    assert refused.body["promoted"] is False  # type: ignore[index]
+    assert world.call("POST", f"/api/models/{worse}/choose").status == 200
+    assert world.models.get(worse).status is ModelStatus.CHAMPION  # type: ignore[union-attr]
+    assert world.models.get(worse).promoted_by == "person"  # type: ignore[union-attr]
+    assert world.models.get(current).status is ModelStatus.RETIRED  # type: ignore[union-attr]
+
+
+def test_choosing_waits_while_a_run_or_a_new_measure_is_going(world: World) -> None:
+    _save(world, "plate", "cur")
+    new = _save(world, "plate", "new", ModelStatus.CANDIDATE, created_at="2026-12-02")
+    call = world.call
+    assert call("POST", "/api/models/ghost/choose").status == 404
+    assert call("POST", "/api/jobs", {"kind": "rescore", "params": {"task": "plate"}}).status == 201
+    blocked = call("POST", f"/api/models/{new}/choose")
+    assert blocked.status == 409
+    assert "measured again" in blocked.body["error"]  # type: ignore[index]
+
+
+def test_a_new_measure_can_only_ask_for_a_gated_model_and_its_own_versions(world: World) -> None:
+    mine = _save(world, "plate", "mine")
+    other = _save(world, "truck_front", "other")
+    call = world.call
+    for params in (
+        {"task": "plate_ocr"},
+        {"task": "nonsense"},
+        {"task": "plate", "model_ids": [other]},
+        {},
+    ):
+        assert call("POST", "/api/jobs", {"kind": "rescore", "params": params}).status == 422
+    ok = {"kind": "rescore", "params": {"task": "plate", "model_ids": [mine]}}
+    assert call("POST", "/api/jobs", ok).status == 201
+    assert call("POST", "/api/jobs", ok).status == 409  # one at a time
+
+
+def test_choose_needs_the_token(world: World) -> None:
+    assert world.call("POST", "/api/models/x/choose", token=None).status == 401
+
+
 def test_put_back_needs_the_token(world: World) -> None:
     assert world.call("POST", "/api/models/x/put-back", token=None).status == 401
 

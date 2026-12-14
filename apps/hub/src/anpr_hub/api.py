@@ -30,6 +30,7 @@ from anpr_core.image_trace import trace_event
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
+    RescoreParams,
     TidyParams,
     TrainDigitsParams,
     TrainJobParams,
@@ -47,7 +48,7 @@ from anpr_core.records import (
     normalize_plate,
     suggest_plate,
 )
-from anpr_core.registry import champion_of, promote_if_better, put_back_in_use
+from anpr_core.registry import champion_of, choose_by_person, promote_if_better, put_back_in_use
 from anpr_core.review_rules import ReviewAnswer, apply_answer
 from anpr_core.splits import choose_exam, choose_golden
 from anpr_core.tasks import HUB_CLASSES
@@ -99,6 +100,7 @@ _PARAMS_FOR_KIND: dict[JobKind, type[BaseModel]] = {
     JobKind.TIDY: TidyParams,
     JobKind.TRAIN_OCR: TrainOcrParams,
     JobKind.TRAIN_DIGITS: TrainDigitsParams,
+    JobKind.RESCORE: RescoreParams,
 }
 
 
@@ -317,6 +319,12 @@ class Hub:
                 "POST",
                 re.compile(rf"/api/models/(?P<model_id>{_ID})/promote"),
                 self._promote,
+                "admin",
+            ),
+            (
+                "POST",
+                re.compile(rf"/api/models/(?P<model_id>{_ID})/choose"),
+                self._choose,
                 "admin",
             ),
             (
@@ -731,7 +739,18 @@ class Hub:
             if not trained:
                 raise HttpError(422, f"the hub does not train {task!r} with a finder run")
             params = self._train_params(TrainJobParams.model_validate(params))
+        if body.kind is JobKind.RESCORE:
+            self._check_rescore(RescoreParams.model_validate(params))
         return self._start_job(body.kind, params)
+
+    def _check_rescore(self, params: RescoreParams) -> None:
+        """Only the models the gates use can be measured again, and only their own versions."""
+        if not known_task(params.task) or params.task == OCR_TASK:
+            raise HttpError(422, f"the hub does not measure {params.task!r} again")
+        own = {model.id for model in self._deps.models.list(params.task)}
+        unknown = [model_id for model_id in params.model_ids if model_id not in own]
+        if unknown:
+            raise HttpError(422, f"not a version of {params.task!r}: {', '.join(unknown)}")
 
     def _train_params(self, params: TrainJobParams) -> dict[str, JsonValue]:
         """The hub alone decides whether a run chooses its own result. Left out when it does not,
@@ -779,6 +798,9 @@ class Hub:
         model = self._deps.models.get(model_id)
         if model is None:
             raise HttpError(404, f"unknown model {model_id!r}")
+        for job in self._live_jobs():
+            if job.kind is JobKind.RESCORE and job.params.get("task") == model.task:
+                raise HttpError(409, "the versions are being measured again; wait for it")
         if not known_task(model.task) or model_type(model.task).train_job is None:
             return
         spec = model_type(model.task)
@@ -799,6 +821,15 @@ class Hub:
             raise HttpError(409, str(error)) from error
         promotion = Promotion(promoted=decision.promote, reasons=list(decision.reasons))
         return Response(200, promotion.model_dump(mode="json"))
+
+    def _choose(self, request: Request, model_id: str) -> Response:
+        """A person's choice, with no gate. A version already chosen stays chosen."""
+        self._refuse_while_training(model_id)
+        try:
+            choose_by_person(self._deps.models, model_id, now=self._deps.clock())
+        except KeyError as error:
+            raise HttpError(404, f"unknown model {model_id!r}") from error
+        return Response(200, Promotion(promoted=True, reasons=[]).model_dump(mode="json"))
 
     def _put_back(self, request: Request, model_id: str) -> Response:
         self._refuse_while_training(model_id)

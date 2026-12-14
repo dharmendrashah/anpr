@@ -33,7 +33,7 @@ export type VerificationStatus = "verified" | "not_found" | "rejected" | "error"
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JobKind".
  */
-export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "train_digits" | "tidy";
+export type JobKind = "ingest" | "prelabel" | "train" | "train_ocr" | "train_digits" | "tidy" | "rescore";
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema
  * via the `definition` "JsonValue".
@@ -113,6 +113,7 @@ export interface ApiContract {
   ReleaseCreate: ReleaseCreate;
   ReleasePage: ReleasePage;
   ReleaseView: ReleaseView;
+  RescoreParams: RescoreParams;
   ReviewBody: ReviewBody;
   ShellBody: ShellBody;
   SoftwareCreate: SoftwareCreate;
@@ -1818,6 +1819,17 @@ export interface ReleaseModelView {
   sha256: string;
   size_bytes: number;
   status: ModelStatus | null;
+}
+/**
+ * Measure versions of one model again on the golden set as it is now. Trains nothing.
+ *
+ * This interface was referenced by `ApiContract`'s JSON-Schema
+ * via the `definition` "RescoreParams".
+ */
+export interface RescoreParams {
+  device?: string;
+  model_ids?: string[];
+  task: string;
 }
 /**
  * This interface was referenced by `ApiContract`'s JSON-Schema

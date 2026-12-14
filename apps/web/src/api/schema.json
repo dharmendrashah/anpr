@@ -4228,7 +4228,8 @@
         "train",
         "train_ocr",
         "train_digits",
-        "tidy"
+        "tidy",
+        "rescore"
       ],
       "type": "string"
     },
@@ -5552,6 +5553,29 @@
       ],
       "type": "object"
     },
+    "RescoreParams": {
+      "additionalProperties": false,
+      "description": "Measure versions of one model again on the golden set as it is now. Trains nothing.",
+      "properties": {
+        "device": {
+          "default": "0",
+          "type": "string"
+        },
+        "model_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
     "ReviewBody": {
       "additionalProperties": false,
       "properties": {
@@ -6851,6 +6875,9 @@
     "ReleaseView": {
       "$ref": "#/$defs/ReleaseView"
     },
+    "RescoreParams": {
+      "$ref": "#/$defs/RescoreParams"
+    },
     "ReviewBody": {
       "$ref": "#/$defs/ReviewBody"
     },
@@ -6927,6 +6954,7 @@
     "IngestParams",
     "PrelabelParams",
     "TrainJobParams",
+    "RescoreParams",
     "TidyParams",
     "TrainOcrParams",
     "TrainDigitsParams",

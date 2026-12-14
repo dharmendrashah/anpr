@@ -16,6 +16,7 @@ from anpr_core.image_query import ImageQuery
 from anpr_core.job_params import (
     IngestParams,
     PrelabelParams,
+    RescoreParams,
     TidyParams,
     TrainDigitsParams,
     TrainJobParams,
@@ -113,6 +114,7 @@ CONTRACT: tuple[type[BaseModel], ...] = (
     IngestParams,
     PrelabelParams,
     TrainJobParams,
+    RescoreParams,
     TidyParams,
     TrainOcrParams,
     TrainDigitsParams,
@@ -156,6 +158,7 @@ REQUESTS = {
     IngestParams,
     PrelabelParams,
     TrainJobParams,
+    RescoreParams,
     TidyParams,
     TrainOcrParams,
     TrainDigitsParams,

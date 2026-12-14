@@ -50,6 +50,14 @@ class TrainDigitsParams(_Params):
     weak_share: float = Field(default=0.5, ge=0.0, lt=1.0)
 
 
+class RescoreParams(_Params):
+    """Measure versions of one model again on the golden set as it is now. Trains nothing."""
+
+    task: str
+    model_ids: list[str] = Field(default_factory=list)  # empty: every version of the task
+    device: str = "0"
+
+
 class TidyParams(_Params):
     """Re-apply the plate rules to what is already stored. No GPU needed."""
 

@@ -7,6 +7,7 @@ from anpr_core.ocr import OcrMetrics
 from anpr_core.registry import (
     champion_of,
     check_promotion,
+    choose_by_person,
     model_id_for,
     promote_if_better,
     put_back_in_use,
@@ -378,6 +379,33 @@ def test_a_replaced_model_can_be_put_back_in_use_by_a_person() -> None:
     replaced = models.get(current.id)
     assert replaced is not None
     assert replaced.status is ModelStatus.RETIRED
+
+
+def test_a_person_can_choose_a_candidate_that_the_gate_would_refuse() -> None:
+    models, store = MemoryModelRepository(), MemoryObjectStore()
+    current = _register(models, store, b"cur", status=ModelStatus.CHAMPION, metrics=_metrics(0.80))
+    worse = _register(models, store, b"worse", metrics=_metrics(0.60))
+    assert not check_promotion(worse, current).promote
+    choose_by_person(models, worse.id, now=NOW)
+    chosen = models.get(worse.id)
+    assert chosen is not None
+    assert (chosen.status, chosen.promoted_by, chosen.promoted_at) == (
+        ModelStatus.CHAMPION,
+        "person",
+        NOW,
+    )
+    replaced = models.get(current.id)
+    assert replaced is not None
+    assert replaced.status is ModelStatus.RETIRED
+
+
+def test_choosing_the_chosen_model_again_changes_nothing_and_unknown_is_an_error() -> None:
+    models, store = MemoryModelRepository(), MemoryObjectStore()
+    current = _register(models, store, b"cur", status=ModelStatus.CHAMPION, metrics=_metrics(0.80))
+    choose_by_person(models, current.id, now=NOW)
+    assert models.get(current.id) == current
+    with pytest.raises(KeyError):
+        choose_by_person(models, "missing", now=NOW)
 
 
 def test_only_a_replaced_model_can_be_put_back_and_it_must_exist() -> None:

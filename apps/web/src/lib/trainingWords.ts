@@ -5,6 +5,7 @@ const KIND_NAME: Record<string, string> = {
   train: "Train a finder",
   train_ocr: "Train the digit and letter reader",
   train_digits: "Train the digit reader",
+  rescore: "Measure versions again",
   tidy: "Tidy labels",
   prelabel: "Pre-mark pictures",
   ingest: "Get new pictures",
@@ -14,6 +15,10 @@ export function kindName(job: JobRecord): string {
   if (job.kind === "train") {
     const task = job.params["task"];
     return typeof task === "string" ? `Train the ${modelLabel(task).toLowerCase()}` : KIND_NAME["train"] ?? job.kind;
+  }
+  if (job.kind === "rescore") {
+    const task = job.params["task"];
+    return typeof task === "string" ? `Measure the ${modelLabel(task).toLowerCase()} again` : KIND_NAME["rescore"] ?? job.kind;
   }
   return KIND_NAME[job.kind] ?? job.kind;
 }
@@ -61,6 +66,11 @@ export function jobOutcome(job: JobRecord): string {
     }
     if (job.kind === "prelabel") {
       return sentence([count(number(r["proposed"]), "picture proposed", "pictures proposed"), count(number(r["auto_accepted"]), "accepted by the AI", "accepted by the AI"), count(number(r["failed"]), "failed", "failed")]);
+    }
+    if (job.kind === "rescore") {
+      const done = Array.isArray(r["rescored"]) ? r["rescored"].length : null;
+      const skipped = typeof r["skipped"] === "object" && r["skipped"] !== null ? Object.keys(r["skipped"]).length : 0;
+      return sentence([count(done, "version measured again", "versions measured again"), skipped > 0 ? count(skipped, "left as it was", "left as they were") : null, count(number(r["images"]), "golden picture used", "golden pictures used")]);
     }
     const id = r["model_id"];
     if (typeof id !== "string") return "";

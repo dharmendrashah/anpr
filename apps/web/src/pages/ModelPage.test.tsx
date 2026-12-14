@@ -39,6 +39,7 @@ function api(over: { versions?: ModelView[]; type?: ModelTypeSummary; verdict?: 
     compareModels: vi.fn(async () => over.verdict ?? passes),
     promote: vi.fn(async () => ({ promoted: true, reasons: [] })),
     putBack: vi.fn(async () => ({ promoted: true, reasons: [] })),
+    choose: vi.fn(async () => ({ promoted: true, reasons: [] })),
     createJob: vi.fn(async () => ({ job: { id: "j9" }, worker: "g2 in asia-south1-b" })),
     trainingTally: vi.fn(async () => ({ waiting: 9, auto_train_min: 100 })),
   } as unknown as Api;
@@ -174,6 +175,84 @@ describe("a model's page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(fake.createJob).toHaveBeenCalledWith({ kind: "train_digits", params: { epochs: 30 } });
     expect(screen.queryByTestId("golden-freeze")).not.toBeInTheDocument();
+  });
+
+  it("lets a person choose a version the checks would refuse, after a warning", async () => {
+    const fake = api({ verdict: { passes: false, headline: "Not better.", reasons: ["x"], images: 200, measures: [] } });
+    const sure = vi.spyOn(window, "confirm").mockReturnValue(true);
+    show(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Choose v2" }));
+    expect(sure).toHaveBeenCalledWith(expect.stringContaining("without the checks"));
+    expect(fake.choose).toHaveBeenCalledWith("plate-b");
+    expect(await screen.findByRole("status")).toHaveTextContent("v2 is now the chosen model.");
+    expectPlainWords();
+  });
+
+  it("chooses nothing when the person says no, and offers no Choose on the chosen version", async () => {
+    const fake = api();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    show(fake);
+    expect(screen.queryByRole("button", { name: "Choose v1" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Choose v2" }));
+    expect(fake.choose).not.toHaveBeenCalled();
+  });
+
+  it("warns that a version scored on another golden set cannot be compared yet", async () => {
+    const other = model("plate-b", 2, "candidate", { metrics: { ...scored(0.7), golden_version: "other999" } });
+    const fake = api({ versions: [model("plate-a", 1, "champion"), other], type: summary({ chosen: model("plate-a", 1, "champion"), newest_candidate: other }) });
+    const sure = vi.spyOn(window, "confirm").mockReturnValue(false);
+    show(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Choose v2" }));
+    expect(sure).toHaveBeenCalledWith(expect.stringContaining("different golden set"));
+  });
+
+  it("shows why a choice the hub refused", async () => {
+    const fake = api();
+    fake.choose = vi.fn(async () => {
+      throw new Error("the versions are being measured again; wait for it");
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    show(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Choose v2" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("being measured again");
+  });
+
+  it("measures one version again on today's golden set from its row", async () => {
+    const fake = api();
+    show(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Measure v1 again" }));
+    expect(fake.createJob).toHaveBeenCalledWith({ kind: "rescore", params: { task: "plate", model_ids: ["plate-a"] } });
+    expect(await screen.findByRole("status")).toHaveTextContent("Measuring 1 version again on the golden set (job j9)");
+  });
+
+  it("measures every version again with one button, and waits while that runs", async () => {
+    const fake = api();
+    show(fake);
+    await userEvent.click(await screen.findByRole("button", { name: "Measure all versions again" }));
+    expect(fake.createJob).toHaveBeenCalledWith({ kind: "rescore", params: { task: "plate", model_ids: [] } });
+    vi.mocked(fake.jobs).mockResolvedValue({
+      items: [{ id: "m1", kind: "rescore", status: "running", params: { task: "plate" }, created_at: "t", started_at: null, finished_at: null, message: "", attempts: 1, launched_at: null, progress: null, result: {} }],
+    });
+    expect(await screen.findByTestId("measuring", {}, { timeout: 12000 })).toHaveTextContent("job m1");
+    expect(screen.getByRole("button", { name: "Measure v1 again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Measure all versions again" })).toBeDisabled();
+    expectPlainWords();
+  }, 15000);
+
+  it("says when measuring again failed", async () => {
+    const fake = api();
+    vi.mocked(fake.jobs).mockResolvedValue({
+      items: [{ id: "m1", kind: "rescore", status: "failed", params: { task: "plate" }, created_at: "t", started_at: null, finished_at: null, message: "there is no golden set to measure on", attempts: 1, launched_at: null, progress: null, result: {} }],
+    });
+    show(fake);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Measuring again failed: there is no golden set to measure on");
+  });
+
+  it("does not offer to measure the trial reader again", async () => {
+    const fake = api({ versions: [model("ocr-a", 1, "candidate", { task: "plate_ocr" })], type: summary({ task: "plate_ocr", label: "Digit and letter reader", kind: "reader", train_job: "train_ocr", in_bundle: false }) });
+    show(fake, "/training/plate_ocr");
+    await screen.findByRole("button", { name: "Choose v1" });
+    expect(screen.queryByRole("button", { name: /Measure/ })).not.toBeInTheDocument();
   });
 
   it("says a model that has no training job here is trained outside the hub", async () => {

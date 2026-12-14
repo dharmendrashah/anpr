@@ -21,6 +21,12 @@ describe("jobOutcome", () => {
     expect(kindName(run)).toBe("Train the digit reader");
   });
 
+  it("says how many versions a measure again covered, and names its job", () => {
+    const run = job("rescore", { rescored: ["a", "b"], skipped: { c: "x" }, images: 258 }, "", { task: "plate_digits" });
+    expect(jobOutcome(run)).toBe("2 versions measured again, 1 left as it was, 258 golden pictures used.");
+    expect(kindName(run)).toBe("Measure the digit reader again");
+  });
+
   it("says a better model can be promoted", () => {
     expect(jobOutcome(job("train", { model_id: "p", map50_95: 0.6, gate: { promote: true, reasons: [] } }))).toContain("can be promoted");
   });

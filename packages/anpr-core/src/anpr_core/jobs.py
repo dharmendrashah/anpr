@@ -15,6 +15,7 @@ class JobKind(str, Enum):
     TRAIN_OCR = "train_ocr"  # teach the plate reader from the typed plate numbers
     TRAIN_DIGITS = "train_digits"  # fine-tune the gates' digit reader from its chosen version
     TIDY = "tidy"  # apply the plate-on-truck rule to the stored proposals, no detection
+    RESCORE = "rescore"  # measure existing versions of one model again on the golden set
 
 
 class JobStatus(str, Enum):
