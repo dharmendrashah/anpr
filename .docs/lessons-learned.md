@@ -228,3 +228,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: "green 0 of 3" was quoted after 26 plates had been added to the golden set, and the live set (backend-confirmed plates only) scored 60 of 60 for every reader.
 - Consequence: the first number was out of date, the second could not tell a good reader from a better one.
 - Rule: rescore every version when the golden set changes before comparing. A set that only holds plates the backend already accepted cannot rank readers; count it as a safety check only.
+
+## L85: a colour count from a heuristic must be looked at before it is quoted
+- What happened: the recount said 13 "yellow private-car plates" on the old cameras. Looking at the 13 crops showed 11 yellow kerb stones on wb2-right, one headlight and one red plate on a yellow truck. There are no yellow plates in the data. The earlier "white" counts from `plate_group` had the same problem (washed-out red plates counted as white).
+- Consequence: a rare kind that does not exist was put in the list of kinds to train for, and a colour table in doc 37 is unreliable.
+- Rule: open a sample of every group a colour test reports before using its count. The plate finder also marks kerb stones as plates at wb2-right (they are in the plate boxes of reviewed pictures).
