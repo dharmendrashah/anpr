@@ -1,8 +1,11 @@
-"""Name the colour layout of a plate from the picture, so rare kinds can be typed first.
+"""Name the colour layout of a plate from the picture, so unusual plates can be typed first.
 
 It is a rough estimate that only has to be right often enough to put a plate in front of a
-person; nobody relies on it for a decision. The numbers were tuned on the plate crops of the
-gates and checked by eye (doc 39). Washed-out red plates and anything unclear come out as "other".
+person; nobody relies on it for a decision. Checked by eye on every hub picture
+(.docs/40-rare-plate-colour-check.md): all green plates and most green-strip plates are right.
+"white" is mostly red plates washed out by light, plus a few real white ones; both are worth
+typing. A grey night picture says nothing about colour and a kerb stone looks like a plate
+there, so it comes out as "other".
 """
 
 from __future__ import annotations
@@ -13,11 +16,13 @@ from statistics import median
 from anpr_core.boxes import Box
 from anpr_core.edge import PlateKind
 from anpr_hub.plate_crop import CropError, plate_png
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 SIZE = (96, 32)  # the plate is shrunk first: the colour does not need the detail
 GREEN_BODY = 14  # how much greener than red and blue the lower half is for a green plate
 GREEN_STRIP = 15  # the same for the strip on top of a white plate
+GREY_SIZE = (200, 112)
+GREY_BELOW = 2  # mean colour spread per pixel (0 to 510) under which a picture counts as grey
 Rgb = tuple[float, float, float]
 
 
@@ -46,6 +51,7 @@ def kind_of_plate(plate: Image.Image) -> PlateKind:
         return "green"
     if (
         _greener(top) > GREEN_STRIP
+        and top[0] < top[1] * 0.8  # a yellow band on a red plate has as much red as green
         and _greener(low) < 8
         and _redder(low) < 12
         and sum(low) / 3 > 100
@@ -61,10 +67,21 @@ def kind_of_plate(plate: Image.Image) -> PlateKind:
     return "white" if brightness > 120 and saturation < 0.2 else "other"
 
 
+def is_grey_picture(picture: Image.Image) -> bool:
+    """A night picture from the infrared camera has no colour at all, so no plate colour in it."""
+    small = picture.convert("RGB").resize(GREY_SIZE)
+    red, green, blue = (small.getchannel(i).tobytes() for i in range(3))
+    spread = sum(abs(r - g) + abs(g - b) for r, g, b in zip(red, green, blue, strict=True))
+    return spread / len(red) < GREY_BELOW
+
+
 def plate_kind(jpeg: bytes, box: Box) -> PlateKind | None:
     """The kind of the plate in the box, or None when the picture or box cannot give a plate."""
     try:
         plate = Image.open(io.BytesIO(plate_png(jpeg, box)))
-    except CropError:
+        picture = Image.open(io.BytesIO(jpeg))
+    except (CropError, UnidentifiedImageError):
         return None
+    if is_grey_picture(picture):
+        return "other"  # kerb stones and every plate look white here; the colour is unknown
     return kind_of_plate(plate)

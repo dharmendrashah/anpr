@@ -238,3 +238,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the first version of the plate colour history call (`/api/edge/plate-kinds`) read every picture of 14 days in one request and timed out at two minutes on the live hub.
 - Consequence: the request was cut off and nobody knew how far it got.
 - Rule: a pass over stored history does a fixed number of items per call, newest first, and says how many are left. An item that cannot be judged is marked as done, or the same items are tried again forever.
+
+## L87: a colour test must be tried on the whole pictures, not only on plate crops
+- What happened: the test was tuned on 600 plate crops, all from colour pictures. On all 4,897 hub pictures 51 of 152 "white" hits came from grey infrared night pictures (kerb stones and plates, colour unknowable), and a red plate under a yellow band counted as a green strip plate.
+- Consequence: a person would have been sent to type kerb stones.
+- Rule: run a new test on every picture that exists and open a sample of every group it names before shipping it. A picture with no colour cannot give a colour.
