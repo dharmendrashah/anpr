@@ -2608,6 +2608,24 @@
           "minimum": 0,
           "type": "integer"
         },
+        "plate_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "red",
+                "green",
+                "green_strip",
+                "white",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "plate_sharpness": {
           "anyOf": [
             {
@@ -2786,6 +2804,7 @@
         "ocr_confidence",
         "of",
         "other_vehicles",
+        "plate_kind",
         "plate_sharpness",
         "plate_width_px",
         "position",
@@ -2985,6 +3004,24 @@
           "minimum": 0,
           "type": "integer"
         },
+        "plate_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "red",
+                "green",
+                "green_strip",
+                "white",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "plate_sharpness": {
           "anyOf": [
             {
@@ -3141,6 +3178,7 @@
         "models",
         "ocr_confidence",
         "other_vehicles",
+        "plate_kind",
         "plate_sharpness",
         "plate_width_px",
         "proposal",

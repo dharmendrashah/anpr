@@ -36,6 +36,7 @@ from anpr_core.edge import (
     EdgeEvent,
     EventIn,
     HeartbeatIn,
+    PlateKind,
     PlateProposal,
     VerificationStatus,
     VideoSource,
@@ -91,6 +92,7 @@ from anpr_hub.capture_query import MAX_ANALYTICS_DAYS as MAX_LIST_DAYS
 from anpr_hub.capture_query import analytics_spec, list_spec
 from anpr_hub.http import HttpError, Request, Response
 from anpr_hub.plate_crop import CropError, plate_png
+from anpr_hub.plate_kind import plate_kind
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 logger = logging.getLogger(__name__)
@@ -548,6 +550,7 @@ class EdgeService:
             ),
             ("POST", re.compile(r"/api/edge/proposals"), self._propose_batch, "admin"),
             ("POST", re.compile(r"/api/edge/backend-reads"), self._keep_backend_reads, "admin"),
+            ("POST", re.compile(r"/api/edge/plate-kinds"), self._name_plate_kinds, "admin"),
             ("GET", re.compile(r"/api/edge/training-tally"), self._training_tally, "admin"),
             ("GET", re.compile(r"/api/edge/stats"), self._stats, "admin"),
             ("GET", re.compile(r"/api/edge/analytics"), self._analytics, "admin"),
@@ -646,9 +649,20 @@ class EdgeService:
             ]:
                 raise HttpError(409, "the picture has not arrived yet")
             event = event.model_copy(update={"image_uploaded": True})
+            event = event.model_copy(update={"plate_kind": self._kind_of(event)})
             self.events.save(event)
             self._keep_backend_read(event)
         return Response(200, self._accepted(event).model_dump(mode="json"))
+
+    def _kind_of(self, event: EdgeEvent) -> PlateKind | None:
+        """The colour layout of the plate in the capture's picture, None when it cannot be told."""
+        box = self._plate_box(event)
+        if box is None or event.image_uri is None:
+            return None
+        try:
+            return plate_kind(self.store.read_bytes(event.image_uri), box)
+        except FileNotFoundError:
+            return None
 
     def _handover(self, request: Request, device: EdgeDevice, event_id: str) -> Response:
         report = HandoverReport.model_validate(request.body)
@@ -876,6 +890,21 @@ class EdgeService:
         events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
         kept = sum(self._keep_backend_read(e) for e in events if e.review is None)
         return Response(200, {"kept": kept})
+
+    def _name_plate_kinds(self, request: Request) -> Response:
+        """Name the plate colour of captures that arrived before the hub did it on arrival."""
+        since = parse_time(self.clock()) - PROPOSAL_LOOKBACK
+        events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
+        waiting = [
+            e
+            for e in events
+            if e.plate_kind is None and e.image_uploaded and self._plate_box(e) is not None
+        ]
+        for event in waiting:
+            kind = self._kind_of(event)
+            if kind is not None:
+                self.events.save(event.model_copy(update={"plate_kind": kind}))
+        return Response(200, {"named": len(waiting)})
 
     def _propose(self, request: Request, event_id: str) -> Response:
         event = self.events.get(event_id)

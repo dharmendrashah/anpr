@@ -2,6 +2,7 @@ import io
 from typing import Any
 
 import pytest
+from anpr_core.edge import look_reasons
 from anpr_core.records import image_id_for
 from hub_support import World, build_hub
 from PIL import Image
@@ -133,3 +134,53 @@ def test_the_catch_up_call_keeps_confirmed_reads_whose_picture_came_earlier(
     record = world.records.get(image_id_for(uri))
     assert record is not None
     assert record.backend_digits == "1871"
+
+
+def _plate_jpeg(body: tuple[int, int, int]) -> bytes:
+    """A frame with a plate of one colour where BOXES says the plate is."""
+    frame = Image.new("RGB", (640, 480), (10, 20, 30))
+    frame.paste(Image.new("RGB", (64, 19), body), (288, 255))
+    buffer = io.BytesIO()
+    frame.save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+def test_a_green_plate_is_named_when_the_picture_arrives_and_a_person_is_asked_to_type_it(
+    world: World,
+) -> None:
+    token = _token(world)
+    uri = _post(world, token, verification=None)
+    world.store.write_bytes(uri, _plate_jpeg((30, 140, 60)))
+    assert world.call("POST", "/api/edge/events/evt-1/confirm", token=token).status == 200
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    assert stored.plate_kind == "green"
+    assert "rare_plate" in look_reasons(stored)
+
+
+def test_a_red_plate_is_named_red_and_asks_nobody(world: World) -> None:
+    token = _token(world)
+    uri = _post(world, token, verification=None)
+    world.store.write_bytes(uri, _plate_jpeg((170, 30, 30)))
+    assert world.call("POST", "/api/edge/events/evt-1/confirm", token=token).status == 200
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    assert stored.plate_kind == "red"
+    assert "rare_plate" not in look_reasons(stored)
+
+
+def test_captures_that_arrived_before_get_their_plate_colour_named_on_request(
+    world: World,
+) -> None:
+    token = _token(world)
+    uri = _post(world, token, verification=None)
+    world.store.write_bytes(uri, _plate_jpeg((30, 140, 60)))
+    assert world.call("POST", "/api/edge/events/evt-1/confirm", token=token).status == 200
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    world.events.save(stored.model_copy(update={"plate_kind": None}))
+    done = world.call("POST", "/api/edge/plate-kinds")
+    assert done.status == 200
+    again = world.events.get("evt-1")
+    assert again is not None
+    assert again.plate_kind == "green"

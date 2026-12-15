@@ -83,6 +83,7 @@ export const REASON_LABEL: Record<string, string> = {
   backend_failed: "Backend did not answer",
   small_vehicle: "Vehicle far away",
   frames_disagree: "Frames disagree",
+  rare_plate: "Rare plate colour",
 };
 
 export const REASONS = ["", ...Object.keys(REASON_LABEL)];

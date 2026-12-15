@@ -27,6 +27,12 @@ MAX_FRAMES = (
 )
 MAX_LABELS = 12  # short maps a device sends (models in use, camera status)
 
+# The colour layout of a plate, estimated by the hub from the picture. Red is the usual Omani
+# plate. Green (public transport), green with a white body (a strip on top) and white (UAE style)
+# are rare, and the digit reader has too few typed examples of them (doc 37).
+PlateKind = Literal["red", "green", "green_strip", "white", "other"]
+RARE_PLATE_KINDS: tuple[PlateKind, ...] = ("green", "green_strip", "white")
+
 
 class EdgeDecision(str, Enum):
     READ = "read"  # a vehicle front and a plate were found and the plate was read with confidence
@@ -97,6 +103,7 @@ LOOK_REASONS = (
     "backend_failed",
     "small_vehicle",
     "frames_disagree",
+    "rare_plate",
 )
 
 
@@ -123,6 +130,8 @@ def look_reasons(event: EdgeEvent) -> list[str]:
         reasons.append("small_vehicle")
     if not backend_confirms_digits(event) and _frames_disagree(event):
         reasons.append("frames_disagree")
+    if event.plate_kind in RARE_PLATE_KINDS:
+        reasons.append("rare_plate")  # a person types it: the reader has few like it to learn from
     return reasons
 
 
@@ -286,6 +295,7 @@ class EdgeEvent(BaseModel):
     release_version: str = Field(default="", max_length=16)  # the model release in use
     image_uri: str | None = None  # the vehicle frame in the hub bucket
     image_uploaded: bool = False  # the device confirmed it sent the picture
+    plate_kind: PlateKind | None = None  # set by the hub from the picture; None: not looked at
     review: CaptureReview | None = None  # set when a person has checked it
     proposal: PlateProposal | None = None  # a vision model's read, shown to the person who types
 

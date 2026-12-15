@@ -209,12 +209,14 @@ def gate_row(
 
 
 def merged(rows: Iterable[CheckRow], oldest_first: bool) -> list[CheckRow]:
-    """By the time of the picture; a row with no time goes last in both directions."""
+    """By the time of the picture; a row with no time goes last in both directions. A rare kind of
+    plate comes before the rest: people type it first because the reader has few like it."""
 
-    def key(row: CheckRow) -> tuple[bool, float, str]:
+    def key(row: CheckRow) -> tuple[bool, bool, float, str]:
+        rare = "rare_plate" not in row.reasons
         if row.at is None:
-            return (True, 0.0, row.id)
+            return (rare, True, 0.0, row.id)
         seconds = parse_time(row.at).timestamp()
-        return (False, seconds if oldest_first else -seconds, row.id)
+        return (rare, False, seconds if oldest_first else -seconds, row.id)
 
     return sorted(rows, key=key)

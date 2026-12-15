@@ -192,6 +192,12 @@ def test_merging_orders_by_time_and_puts_undated_rows_last() -> None:
     assert [r.id for r in merged(given, True)] == ["old", "new", "none"]
 
 
+def test_a_rare_plate_comes_before_newer_rows_of_the_same_list() -> None:
+    given = rows(("old", "2026-12-01T00:00:00Z"), ("new", "2026-12-05T00:00:00Z"))
+    given[0] = given[0].model_copy(update={"reasons": ["rare_plate"]})
+    assert [r.id for r in merged(given, False)] == ["old", "new"]
+
+
 def test_a_picture_with_no_typed_plate_shows_what_the_gate_read() -> None:
     backend = picture_row(picture("n", ReviewStatus.NEW, backend_digits="70765"))
     by_name = picture_row(

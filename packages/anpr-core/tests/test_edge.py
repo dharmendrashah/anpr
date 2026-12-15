@@ -144,6 +144,18 @@ def _look(**changes: object) -> list[str]:
     return look_reasons(_event(**changes))
 
 
+@pytest.mark.parametrize("kind", ["green", "green_strip", "white"])
+def test_a_rare_plate_colour_needs_a_person_even_when_the_read_is_confident(kind: str) -> None:
+    assert _look(vehicle_area=0.2, frames_seen=6, agreeing_frames=6, plate_kind=kind) == [
+        "rare_plate"
+    ]
+
+
+@pytest.mark.parametrize("kind", [None, "red", "other"])
+def test_a_red_or_unnamed_plate_is_not_a_rare_one(kind: str | None) -> None:
+    assert _look(vehicle_area=0.2, frames_seen=6, agreeing_frames=6, plate_kind=kind) == []
+
+
 def test_a_confident_read_of_a_large_front_needs_nobody() -> None:
     assert _look(vehicle_area=0.2, frames_seen=6, agreeing_frames=6) == []
 

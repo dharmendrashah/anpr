@@ -864,6 +864,7 @@ export interface EventView {
   };
   ocr_confidence: number | null;
   other_vehicles: number;
+  plate_kind: ("red" | "green" | "green_strip" | "white" | "other") | null;
   plate_sharpness: number | null;
   plate_width_px: number | null;
   proposal: PlateProposal | null;
@@ -1273,6 +1274,7 @@ export interface EventDetail {
   ocr_confidence: number | null;
   of: number;
   other_vehicles: number;
+  plate_kind: ("red" | "green" | "green_strip" | "white" | "other") | null;
   plate_sharpness: number | null;
   plate_width_px: number | null;
   position: number | null;
