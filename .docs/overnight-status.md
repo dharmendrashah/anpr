@@ -475,3 +475,9 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Errors of v7 on golden (29 plates): many are sharp, large plates (51376 read 51766, 6655 as 6855, 5543 as 9543), so resolution is not the only cause. Plate 1575 is in the golden set about six times. A few golden texts look wrong or unreadable. Colour grouping by the picture is rough.
 - Conclusion: more training on the same data does not help. The lever is more typed green and white plates (step 2) and a golden set rechecked by a second person. No 1.5.0 drafted: it would hold the same reader.
 - Not verified: a real GPU `rescore` run, `by_group` on records is stale until measured again.
+
+## 15 Dec (later): public Omani plates tried, no gain
+
+- Source: `DRAGON20-3/Plate_Reading` (IEEE Access 2025), 782 plate crops with 3 to 5 digits, mostly yellow plates, no licence stated. Added to digit reader training only, local on the Apple GPU, same start (v7), 10 epochs, seeds 0 to 2, with and without. Never in val, live or golden.
+- Mean without / with: val 95.0 / 96.7 of 108, live 59.0 / 59.7 of 60, golden 192.0 / 191.0 of 218. Val up, golden down: noise. Dropped. Nothing was asked of the authors; the data was not committed or sent anywhere.
+- Next idea if more data is wanted: synthetic white and green plates in the gate style (needs the plate fonts). Not started.
