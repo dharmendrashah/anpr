@@ -466,3 +466,12 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Measure again: new job `rescore` (spot GPU, one at a time like data jobs). It loads each asked version, scores it on the golden set as it is now (digit reader: also the live set and the colours), and writes the score on the record. It changes no choice and trains nothing. A finder with fewer kinds than the golden set holds is left as it was. The trial reader (`plate_ocr`) is not offered.
 - Choose: `POST /api/models/{id}/choose`, a person's choice with no gate (`promoted_by` person). The page asks first and warns when the golden sets differ. Refused while a run or a measure of the same model is going. The old chosen version stays in the table as Replaced and can be put back.
 - Not verified: a real `rescore` run on a GPU (fakes only), the buttons on live data. Cost of one measure of all versions is a few minutes of a spot GPU, under USD 1.
+
+## 15 Dec: local digit reader work (nothing shipped)
+
+- Release 1.4.0 already exists (14 Dec) and all four gates run it, with digit reader v7 (`plate_digits-dd106a672c`), plate `plate-ea6a449a39`, front `truck_front-8f7ca86585`. Earlier notes saying the gates ran v2 were wrong.
+- Local training on the Apple GPU works: `PYTORCH_ENABLE_MPS_FALLBACK=1`, device `mps`, 10 epochs in about 90 s (CPU is too slow). The real job can be run with `anpr-ml enqueue` then `run-job` using `.creds/gcp.json`.
+- Local fine-tunes from v7 (seeds 0 to 2, 10 to 30 epochs): val 94 to 96 of 108 (v7 93), golden 187 to 194 of 218 (v7 189, v6 192). Noise level. The real job `local-digits-1457` made candidate `plate_digits-bac746fd58` (v8): golden 85.3% against 86.7% for v7, live 60/60 for both. Gate said no (gain -0.014). It is a candidate only, not chosen.
+- Errors of v7 on golden (29 plates): many are sharp, large plates (51376 read 51766, 6655 as 6855, 5543 as 9543), so resolution is not the only cause. Plate 1575 is in the golden set about six times. A few golden texts look wrong or unreadable. Colour grouping by the picture is rough.
+- Conclusion: more training on the same data does not help. The lever is more typed green and white plates (step 2) and a golden set rechecked by a second person. No 1.5.0 drafted: it would hold the same reader.
+- Not verified: a real GPU `rescore` run, `by_group` on records is stale until measured again.

@@ -223,3 +223,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the controller handover gave up after 30 s of HTTP 409. The vehicle `155` on `gate-wb1-left` was refused for 30 s because the controller was still busy with another truck; the barrier never opened for it.
 - Consequence: a truck that arrived behind another could never be handed over, and the hub only kept the last outcome per gate, so the cause had to be guessed.
 - Rule: retry for as long as the thing you are doing it for still exists (here: the truck is still detected), not for a number of seconds. Record the outcome on each item, not only on the device.
+
+## L84: a score from a set that changed, or a set that only holds easy cases, says little
+- What happened: "green 0 of 3" was quoted after 26 plates had been added to the golden set, and the live set (backend-confirmed plates only) scored 60 of 60 for every reader.
+- Consequence: the first number was out of date, the second could not tell a good reader from a better one.
+- Rule: rescore every version when the golden set changes before comparing. A set that only holds plates the backend already accepted cannot rank readers; count it as a safety check only.
