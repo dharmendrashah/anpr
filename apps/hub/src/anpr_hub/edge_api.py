@@ -106,6 +106,7 @@ SIGNING_THREADS = 10
 PROPOSAL_THREADS = 6
 PROPOSAL_BATCH_MAX = 30  # one call must finish well inside the hub's request time limit
 PROPOSAL_LOOKBACK = timedelta(days=14)
+KIND_BATCH = 150  # captures named in one call, so a call ends well inside the time limit
 LOW_CONFIDENCE = 0.8  # a read below this is counted as shaky in the statistics
 
 _Auth = str  # "none", "admin" or "device"
@@ -892,7 +893,10 @@ class EdgeService:
         return Response(200, {"kept": kept})
 
     def _name_plate_kinds(self, request: Request) -> Response:
-        """Name the plate colour of captures that arrived before the hub did it on arrival."""
+        """Name the plate colour of captures that arrived before the hub did it on arrival.
+
+        A call does at most KIND_BATCH captures, newest first; call again until `left` is 0.
+        """
         since = parse_time(self.clock()) - PROPOSAL_LOOKBACK
         events = self.events.list_since(since.astimezone(timezone.utc).strftime(ISO_SECONDS))
         waiting = [
@@ -900,11 +904,19 @@ class EdgeService:
             for e in events
             if e.plate_kind is None and e.image_uploaded and self._plate_box(e) is not None
         ]
-        for event in waiting:
+        waiting.sort(key=lambda e: e.captured_at, reverse=True)
+        chosen = waiting[:KIND_BATCH]
+
+        def one(event: EdgeEvent) -> bool:
             kind = self._kind_of(event)
-            if kind is not None:
-                self.events.save(event.model_copy(update={"plate_kind": kind}))
-        return Response(200, {"named": len(waiting)})
+            fresh = self.events.get(event.id) or event
+            # "other" when the picture gives no plate, so the same capture is not tried again
+            self.events.save(fresh.model_copy(update={"plate_kind": kind or "other"}))
+            return kind is not None
+
+        with ThreadPoolExecutor(max_workers=PROPOSAL_THREADS) as pool:
+            named = sum(pool.map(one, chosen))
+        return Response(200, {"named": named, "left": len(waiting) - len(chosen)})
 
     def _propose(self, request: Request, event_id: str) -> Response:
         event = self.events.get(event_id)

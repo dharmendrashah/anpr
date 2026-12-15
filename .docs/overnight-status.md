@@ -489,5 +489,5 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 ## 16 Dec: rare plates found by the hub itself
 
 - The hub names the plate colour (red, green, green with white body, white, other) when a gate picture arrives (`apps/hub/src/anpr_hub/plate_kind.py`, same colour test as the recount). A green, strip or white plate the backend did not confirm gets the look reason "Rare plate colour" and comes first in the checking list. Nothing is run by hand; the owner's people type them in the normal list and the reviewed pictures train as usual.
-- History: `POST /api/edge/plate-kinds` names the colour of the last 14 days of captures once (run once after the deploy).
+- History: `POST /api/edge/plate-kinds` names the colour of the last 14 days of captures, 150 per call, newest first; call until `left` is 0 (once after the deploy).
 - NOT verified: the colour test on live gate pictures (checked on 600 held plate crops by eye; the numbers are a heuristic), how many rare plates per day it flags (expected about 10 a day over four gates), kerb stones at wb2-right (the gate's plate box can sit on a kerb; the yellow test sends most to "other").

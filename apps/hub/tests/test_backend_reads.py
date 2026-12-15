@@ -181,6 +181,27 @@ def test_captures_that_arrived_before_get_their_plate_colour_named_on_request(
     world.events.save(stored.model_copy(update={"plate_kind": None}))
     done = world.call("POST", "/api/edge/plate-kinds")
     assert done.status == 200
+    assert done.body == {"named": 1, "left": 0}
     again = world.events.get("evt-1")
     assert again is not None
     assert again.plate_kind == "green"
+
+
+def test_a_capture_whose_picture_gives_no_plate_is_not_tried_again_by_the_history_pass(
+    world: World,
+) -> None:
+    token = _token(world)
+    uri = _post(world, token, verification=None)
+    world.store.write_bytes(uri, _plate_jpeg((30, 140, 60)))
+    assert world.call("POST", "/api/edge/events/evt-1/confirm", token=token).status == 200
+    stored = world.events.get("evt-1")
+    assert stored is not None
+    world.events.save(stored.model_copy(update={"plate_kind": None}))
+    world.store.write_bytes(uri, b"not a picture")
+    done = world.call("POST", "/api/edge/plate-kinds")
+    assert done.body == {"named": 0, "left": 0}
+    named = world.events.get("evt-1")
+    assert named is not None
+    assert named.plate_kind == "other"
+    again = world.call("POST", "/api/edge/plate-kinds")
+    assert again.body == {"named": 0, "left": 0}

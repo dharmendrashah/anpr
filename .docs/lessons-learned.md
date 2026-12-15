@@ -233,3 +233,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the recount said 13 "yellow private-car plates" on the old cameras. Looking at the 13 crops showed 11 yellow kerb stones on wb2-right, one headlight and one red plate on a yellow truck. There are no yellow plates in the data. The earlier "white" counts from `plate_group` had the same problem (washed-out red plates counted as white).
 - Consequence: a rare kind that does not exist was put in the list of kinds to train for, and a colour table in doc 37 is unreliable.
 - Rule: open a sample of every group a colour test reports before using its count. The plate finder also marks kerb stones as plates at wb2-right (they are in the plate boxes of reviewed pictures).
+
+## L86: a one-off pass over history must work in bounded batches
+- What happened: the first version of the plate colour history call (`/api/edge/plate-kinds`) read every picture of 14 days in one request and timed out at two minutes on the live hub.
+- Consequence: the request was cut off and nobody knew how far it got.
+- Rule: a pass over stored history does a fixed number of items per call, newest first, and says how many are left. An item that cannot be judged is marked as done, or the same items are tried again forever.
