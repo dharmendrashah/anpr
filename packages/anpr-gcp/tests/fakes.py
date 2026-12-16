@@ -24,10 +24,19 @@ class FakeBlob:
     def __init__(self, bucket: FakeBucket, name: str) -> None:
         self._bucket = bucket
         self._name = name
+        self.cache_control: str | None = None
 
     @property
     def name(self) -> str:
         return self._name
+
+    def patch(self, *, timeout: float) -> None:
+        self._bucket.client.timeouts.append(timeout)
+        if self._name not in self._bucket.objects:
+            raise NotFoundError(self._name)
+        if self._bucket.client.forbidden:
+            raise ForbiddenError("no access")
+        self._bucket.cache_controls[self._name] = self.cache_control or ""
 
     def download_as_bytes(
         self, *, start: int | None = None, end: int | None = None, timeout: float
@@ -56,6 +65,7 @@ class FakeBucket:
         self.client = client
         self.objects: dict[str, bytes] = {}
         self.content_types: dict[str, str] = {}
+        self.cache_controls: dict[str, str] = {}
 
     def blob(self, blob_name: str) -> FakeBlob:
         return FakeBlob(self, blob_name)

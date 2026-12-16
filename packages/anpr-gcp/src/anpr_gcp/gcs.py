@@ -20,6 +20,14 @@ class _Blob(Protocol):
 
     def upload_from_string(self, data: bytes, *, content_type: str, timeout: float) -> None: ...
 
+    @property
+    def cache_control(self) -> str | None: ...
+
+    @cache_control.setter
+    def cache_control(self, value: str | None) -> None: ...
+
+    def patch(self, *, timeout: float) -> None: ...
+
 
 class _Bucket(Protocol):
     def blob(self, blob_name: str) -> _Blob: ...
@@ -81,6 +89,17 @@ class GcsObjectStore:
                 raise FileNotFoundError(uri) from error
             if getattr(error, "code", None) == 416:
                 return b""
+            raise
+
+    def set_cache_control(self, uri: str, value: str) -> None:
+        bucket, name = split_uri(uri)
+        blob = self._client.bucket(bucket).blob(name)
+        blob.cache_control = value
+        try:
+            blob.patch(timeout=TIMEOUT_SECONDS)  # sends only this one field
+        except Exception as error:  # translate "not found", let everything else through
+            if _is_not_found(error):
+                raise FileNotFoundError(uri) from error
             raise
 
     def list_uris(self, prefix: str) -> list[str]:

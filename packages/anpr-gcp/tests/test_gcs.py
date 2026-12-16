@@ -65,3 +65,26 @@ def test_other_errors_are_not_hidden_as_missing_files() -> None:
         GcsObjectStore(client).read_bytes("gs://hub/a.jpg")
     with pytest.raises(ForbiddenError):
         GcsObjectStore(client).read_range("gs://hub/a.jpg", 0, 9)
+
+
+def test_the_cache_header_is_set_on_the_file_and_only_that() -> None:
+    client = FakeStorageClient()
+    store = GcsObjectStore(client)
+    store.write_bytes("gs://hub/a.jpg", b"x")
+    store.set_cache_control("gs://hub/a.jpg", "private, max-age=60")
+    assert client.bucket("hub").cache_controls == {"a.jpg": "private, max-age=60"}
+    assert client.bucket("hub").objects == {"a.jpg": b"x"}
+
+
+def test_the_cache_header_of_a_missing_file_is_a_not_found_error() -> None:
+    with pytest.raises(FileNotFoundError):
+        GcsObjectStore(FakeStorageClient()).set_cache_control("gs://hub/none.jpg", "x")
+
+
+def test_a_refused_cache_header_is_not_hidden() -> None:
+    client = FakeStorageClient()
+    store = GcsObjectStore(client)
+    store.write_bytes("gs://hub/a.jpg", b"x")
+    client.forbidden = True
+    with pytest.raises(ForbiddenError):
+        store.set_cache_control("gs://hub/a.jpg", "x")

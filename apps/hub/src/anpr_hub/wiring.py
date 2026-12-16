@@ -92,7 +92,8 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         return launch_with_fallback(launcher, job.id, worker_for(job.kind, worker))
 
     signer = create_url_signer(project, account, access_token)
-    links = CachedUrlSigner(signer, LINK_CACHE_SECONDS, time.monotonic)
+    stable = create_url_signer(project, account, access_token, stable=True)
+    links = CachedUrlSigner(stable, LINK_CACHE_SECONDS, time.monotonic)
     devices, store_events = create_edge_repositories(project, database)
     events = wrap_events(
         store_events, store_events.changed_since, RECORD_CACHE_SECONDS, time.monotonic
@@ -124,6 +125,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         jobs=jobs,
         proposer=GeminiProposer(session, project, os.environ.get("ANPR_VLM_MODEL", DEFAULT_MODEL)),
         auto_train_min=auto_train.min_waiting or None,
+        pictures=store,
     )
     release_service = ReleaseService(
         releases=releases,
@@ -174,7 +176,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
                 controls=controls,
                 clock=clock,
                 upload_signer=signer,
-                url_signer=links,
+                url_signer=signer,  # a snapshot file is replaced, so its link must change
                 bucket=bucket,
             ),
             video=VideoService(

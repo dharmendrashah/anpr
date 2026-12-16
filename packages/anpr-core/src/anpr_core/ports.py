@@ -43,6 +43,14 @@ class ObjectStore(Protocol):
     def list_uris(self, prefix: str) -> list[str]: ...
 
 
+class PictureCaching(Protocol):
+    """Tells the browser how long it may keep a stored file it downloaded."""
+
+    def set_cache_control(self, uri: str, value: str) -> None:
+        """Raises `FileNotFoundError` when the file does not exist."""
+        ...
+
+
 class RangeReader(Protocol):
     """Part of a file, so a video's index can be read without fetching the whole video."""
 

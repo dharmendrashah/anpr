@@ -389,6 +389,24 @@ def test_the_picture_link_appears_only_once_the_picture_is_confirmed(world: Worl
     assert shown["image_url"] == "https://signed.example/" + uri.removeprefix("gs://")
 
 
+def test_a_confirmed_picture_is_marked_for_the_browser_to_keep(world: World) -> None:
+    token = _register(world)
+    uri = _device_call(world, token, "POST", "/api/edge/events", _event()).body["event"][
+        "image_uri"
+    ]
+    world.store.write_bytes(uri, b"jpeg")
+    assert world.store.cache_control == {}
+    _device_call(world, token, "POST", "/api/edge/events/evt-1/confirm")
+    assert world.store.cache_control == {uri: "private, max-age=86400"}
+
+
+def test_a_picture_that_has_not_arrived_is_not_marked(world: World) -> None:
+    token = _register(world)
+    _device_call(world, token, "POST", "/api/edge/events", _event())
+    assert _device_call(world, token, "POST", "/api/edge/events/evt-1/confirm").status == 409
+    assert world.store.cache_control == {}
+
+
 # --- statistics: how the models perform at each gate ----------------------------------------
 
 

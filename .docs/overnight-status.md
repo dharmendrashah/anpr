@@ -503,3 +503,10 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - NOT verified: the numbers on the live hub after deploy, concurrency 8 under real load, a second instance (each instance has its own copy, up to 10 s apart), records saved by old ML job code (no stamp) show up within 30 minutes, not 10 s.
 
 - 16 Dec, after the deploy of f095d18 the hub hung (gRPC fork crash, cause was the start-up read thread). The thread is removed (L89). The start-up read is gone, so the first page after a deploy takes about 3 to 5 s once.
+
+## 16 Dec: pictures cached by the browser
+- Pictures were never sent through the hub (it only hands out signed bucket links). The real gap was that links changed on every call and files had no cache header (L90).
+- Done: capture picture links are the same all day (signed from midnight UTC, valid 1 to 2 days, was 30 minutes); the hub sets the cache header when a picture is confirmed; `tools/set_picture_cache.py --apply` set it on the existing pictures under `gs://anpr-hub-lh-jss/images/`.
+- Security note: a capture picture link now works for 1 to 2 days instead of 30 minutes. Anyone holding the link can open that one picture.
+- Uses a private function of google-cloud-storage (`_signing.generate_signed_url_v4`, `_request_timestamp`), pinned by `uv.lock`; the signing tests run the real library so an upgrade that breaks it fails CI.
+- NOT verified until the deploy: that the live hub returns the day-stable link, that a browser really keeps the picture (check Network tab: second load shows "disk cache" or "memory cache"), and that confirming a new picture sets the header.

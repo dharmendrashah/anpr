@@ -21,6 +21,7 @@ from anpr_core.software import SoftwareVersion, UpdateTarget
 class MemoryObjectStore:
     def __init__(self, files: dict[str, bytes] | None = None) -> None:
         self.files: dict[str, bytes] = dict(files or {})
+        self.cache_control: dict[str, str] = {}
 
     def read_bytes(self, uri: str) -> bytes:
         try:
@@ -36,6 +37,11 @@ class MemoryObjectStore:
 
     def read_range(self, uri: str, first: int, last: int) -> bytes:
         return self.read_bytes(uri)[first : last + 1]
+
+    def set_cache_control(self, uri: str, value: str) -> None:
+        if uri not in self.files:
+            raise FileNotFoundError(uri)
+        self.cache_control[uri] = value
 
 
 class MemoryRecordRepository:

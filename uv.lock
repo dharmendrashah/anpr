@@ -197,6 +197,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "google-api-core" },
+    { name = "google-cloud-storage" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -217,6 +218,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "google-api-core", specifier = ">=2.19" },
+    { name = "google-cloud-storage", specifier = ">=2.16" },
     { name = "mypy", specifier = ">=1.10" },
     { name = "pytest", specifier = ">=8.2" },
     { name = "pytest-cov", specifier = ">=5.0" },

@@ -1,6 +1,6 @@
 /** Small in-memory caches for the capture screens, so moving around does not fetch again. */
 
-// Hub picture links last 30 minutes and the hub hands out one for up to 15, so 10 here keeps 25 in all.
+// Capture picture links are the same all day and last at least a day, so 10 minutes here is safe.
 export const FRESH_MS = 10 * 60 * 1000;
 
 export class TtlCache<V> {
@@ -40,9 +40,10 @@ export const details = new TtlCache<unknown>();
 export const pages = new TtlCache<unknown>();
 
 /**
- * The picture link to use for a capture. The hub signs a new link on every request, and the browser
- * only reuses a picture it already has when the link is the same, so the first link seen is kept
- * for a while. The list thumbnail and the popup then share one download.
+ * The picture link to use for a capture. The browser only reuses a picture it already has when the
+ * link is the same. The hub gives a capture the same link all day, and changes it at midnight UTC,
+ * so the first link seen is kept for a while here too: the list thumbnail and the popup then
+ * share one download even when the day changes between them.
  */
 export function stableLink(id: string, url: string | null): string | null {
   if (url === null) return null;

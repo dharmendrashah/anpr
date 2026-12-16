@@ -59,6 +59,7 @@ from anpr_core.ports import (
     EdgeEventRepository,
     JobRepository,
     ObjectStore,
+    PictureCaching,
     PlateProposer,
     ProposalError,
     RecordRepository,
@@ -98,6 +99,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 logger = logging.getLogger(__name__)
 
 IMAGE_TYPE = "image/jpeg"
+# A capture picture never changes, and its link is the same all day, so the browser keeps it.
+PICTURE_CACHE_CONTROL = "private, max-age=86400"
 MAX_EVENT_PAGE = 50
 DEFAULT_HOURS = 24
 MAX_HOURS = 24 * 90
@@ -511,6 +514,7 @@ class EdgeService:
     records: RecordRepository | None = None  # where reviewed captures become training images
     proposer: PlateProposer | None = None  # a vision model that suggests what a plate says
     auto_train_min: int | None = None  # shown to the dashboard; the hub does the starting
+    pictures: PictureCaching | None = None  # lets the browser keep the pictures it downloads
 
     # --- routes -------------------------------------------------------------------------
 
@@ -653,6 +657,8 @@ class EdgeService:
             event = event.model_copy(update={"plate_kind": self._kind_of(event)})
             self.events.save(event)
             self._keep_backend_read(event)
+            if self.pictures is not None and event.image_uri is not None:
+                self.pictures.set_cache_control(event.image_uri, PICTURE_CACHE_CONTROL)
         return Response(200, self._accepted(event).model_dump(mode="json"))
 
     def _kind_of(self, event: EdgeEvent) -> PlateKind | None:

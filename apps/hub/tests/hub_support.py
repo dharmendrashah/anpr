@@ -135,6 +135,7 @@ def build_hub(
         jobs=jobs,
         proposer=proposer if with_proposer else None,
         auto_train_min=(auto_train.min_waiting or None) if auto_train else None,
+        pictures=store,
     )
     release_service = ReleaseService(
         releases=releases,

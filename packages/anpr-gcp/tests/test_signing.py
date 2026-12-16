@@ -1,7 +1,14 @@
-from datetime import timedelta
+import base64
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
 
 import pytest
-from anpr_gcp.signing import LINK_LIFETIME, UPLOAD_LIFETIME, GcsUrlSigner
+from anpr_gcp.signing import (
+    LINK_LIFETIME,
+    STABLE_LINK_LIFETIME,
+    UPLOAD_LIFETIME,
+    GcsUrlSigner,
+)
 
 
 class FakeBlob:
@@ -89,3 +96,53 @@ def test_reading_links_do_not_pin_a_content_type() -> None:
 def test_only_gcs_uris_can_be_signed_for_upload() -> None:
     with pytest.raises(ValueError, match="gs://"):
         GcsUrlSigner(FakeClient(), "a@b", lambda: "t").sign_upload("https://x/y.jpg", "image/jpeg")
+
+
+def _stable_signer(client: FakeClient, now: datetime) -> GcsUrlSigner:
+    return GcsUrlSigner(client, "api@p.iam.gserviceaccount.com", lambda: "tok", True, lambda: now)
+
+
+def _fake_iam(monkeypatch: pytest.MonkeyPatch) -> None:
+    def sign(message: str, token: str, email: str, universe: str | None = None) -> str:
+        return base64.b64encode(f"{token}|{email}|{message}".encode()).decode()
+
+    monkeypatch.setattr("google.cloud.storage._signing._sign_message", sign)
+
+
+def test_a_stable_link_is_the_same_all_day_and_changes_the_next_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_iam(monkeypatch)
+    client = FakeClient()
+    uri = "gs://hub/images/edge/g1/a b.jpg"
+    morning = _stable_signer(client, datetime(2026, 12, 16, 0, 0, 5, tzinfo=timezone.utc)).sign(uri)
+    night = _stable_signer(client, datetime(2026, 12, 16, 23, 59, 59, tzinfo=timezone.utc)).sign(
+        uri
+    )
+    tomorrow = _stable_signer(client, datetime(2026, 12, 17, 0, 0, 1, tzinfo=timezone.utc)).sign(
+        uri
+    )
+    assert morning == night
+    assert tomorrow != morning
+    assert client.calls == []  # it did not go through the per-second signer
+
+
+def test_a_stable_link_is_signed_from_midnight_for_two_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_iam(monkeypatch)
+    now = datetime(2026, 12, 16, 15, 30, tzinfo=timezone.utc)
+    link = urlparse(_stable_signer(FakeClient(), now).sign("gs://hub/images/edge/g1/a b.jpg"))
+    query = parse_qs(link.query)
+    assert link.netloc == "storage.googleapis.com"
+    assert link.path == "/hub/images/edge/g1/a%20b.jpg"
+    assert query["X-Goog-Date"] == ["20261216T000000Z"]
+    assert query["X-Goog-Expires"] == [str(int(STABLE_LINK_LIFETIME.total_seconds()))]
+    assert query["X-Goog-Credential"] == [
+        "api@p.iam.gserviceaccount.com/20261216/auto/storage/goog4_request"
+    ]
+
+
+def test_a_stable_link_still_needs_a_gcs_uri() -> None:
+    with pytest.raises(ValueError, match="gs://"):
+        _stable_signer(FakeClient(), datetime.now(timezone.utc)).sign("https://x/y.jpg")
