@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib
 import logging
 import os
-import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -187,11 +186,5 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             ),
         )
     )
-    # Read the records and the last week of captures now, so the first person to open a page
-    # does not wait for it. If the read fails, the thread ends and the first request reads again.
-    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
-    threading.Thread(
-        target=lambda: (records.list(), events.list_between(week_ago, None)), daemon=True
-    ).start()
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))
     return make_handler(create_app(hub, static if static.is_dir() else None))

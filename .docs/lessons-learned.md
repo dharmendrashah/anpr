@@ -248,3 +248,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the first version of the incremental refresh copied the cache, then asked the store for changes. When that read failed, the half-built copy was treated as a good refresh and the cache stood still.
 - Consequence: found by a test before it shipped; live it would have hidden new pictures until the next full read.
 - Rule: read the changes first, merge only once they are in hand, and test the failed read.
+
+## L89: never start a thread that uses Google clients while the hub loads
+- What happened: the hub read its records in a background thread at load time, so the first page would be quick. The Cloud Function server then forked its worker while that thread was inside gRPC. gRPC logged "Other threads are currently calling into gRPC", the worker crashed (signal 11) and requests hung until the 120 s limit or got 429. Local runs do not fork, so the tests and the local hub were fine.
+- Consequence: the live hub was down for about 15 minutes after the deploy of f095d18.
+- Rule: no thread and no Google call at import or wiring time. Work that needs a warm-up happens in the first request. Check the instance logs right after a deploy, not only the HTTP status of one call.

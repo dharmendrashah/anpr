@@ -501,3 +501,5 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Local result (Mac, real data): Check list 0.04 s inside the 10 s, 0.24 s when the copy refreshes, first call after start-up about 3 s (link signing).
 - Cost: a minimum instance with 2 CPU and 1 GB is billed all month; estimate USD 15 to 25 a month (not verified, check the bill). 
 - NOT verified: the numbers on the live hub after deploy, concurrency 8 under real load, a second instance (each instance has its own copy, up to 10 s apart), records saved by old ML job code (no stamp) show up within 30 minutes, not 10 s.
+
+- 16 Dec, after the deploy of f095d18 the hub hung (gRPC fork crash, cause was the start-up read thread). The thread is removed (L89). The start-up read is gone, so the first page after a deploy takes about 3 to 5 s once.
