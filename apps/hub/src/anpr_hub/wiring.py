@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -30,6 +31,7 @@ from anpr_gcp.gemini import DEFAULT_MODEL, GeminiProposer
 from anpr_gcp.launch import WorkerConfig, launch_with_fallback, vm_name_for, worker_for
 from anpr_hub.agent_api import AgentService
 from anpr_hub.api import Hub, HubDeps
+from anpr_hub.cached_events import wrap_events
 from anpr_hub.cached_records import wrap_records
 from anpr_hub.cached_signer import CachedUrlSigner
 from anpr_hub.camera_api import CameraService
@@ -77,7 +79,9 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
 
     launcher = VmLauncher(transport.AuthorizedSession(credentials))
     store_records, models, jobs = create_repositories(project, database)
-    records, fresh_records = wrap_records(store_records, RECORD_CACHE_SECONDS, time.monotonic)
+    records, fresh_records = wrap_records(
+        store_records, RECORD_CACHE_SECONDS, time.monotonic, store_records.changed_since
+    )
     account = os.environ.get("ANPR_SERVICE_ACCOUNT") or str(credentials.service_account_email)
 
     session = transport.AuthorizedSession(credentials)
@@ -89,7 +93,11 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         return launch_with_fallback(launcher, job.id, worker_for(job.kind, worker))
 
     signer = create_url_signer(project, account, access_token)
-    devices, events = create_edge_repositories(project, database)
+    links = CachedUrlSigner(signer, LINK_CACHE_SECONDS, time.monotonic)
+    devices, store_events = create_edge_repositories(project, database)
+    events = wrap_events(
+        store_events, store_events.changed_since, RECORD_CACHE_SECONDS, time.monotonic
+    )
     releases = create_release_repository(project, database)
     store = create_object_store(project)
     controls = create_camera_control_repository(project, database)
@@ -109,7 +117,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
         events=events,
         store=store,
         upload_signer=signer,
-        url_signer=signer,
+        url_signer=links,
         bucket=bucket,
         clock=clock,
         releases=releases,
@@ -132,7 +140,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             fresh_records=fresh_records,
             models=models,
             jobs=jobs,
-            signer=CachedUrlSigner(signer, LINK_CACHE_SECONDS, time.monotonic),
+            signer=links,
             launch=launch,
             vm_exists=worker_vm_exists,
             clock=clock,
@@ -167,7 +175,7 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
                 controls=controls,
                 clock=clock,
                 upload_signer=signer,
-                url_signer=signer,
+                url_signer=links,
                 bucket=bucket,
             ),
             video=VideoService(
@@ -179,5 +187,11 @@ def create_handler_from_environment() -> Callable[[FlaskRequest], FlaskResponse]
             ),
         )
     )
+    # Read the records and the last week of captures now, so the first person to open a page
+    # does not wait for it. If the read fails, the thread ends and the first request reads again.
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    threading.Thread(
+        target=lambda: (records.list(), events.list_between(week_ago, None)), daemon=True
+    ).start()
     static = Path(os.environ.get("ANPR_STATIC_DIR", Path(__file__).parent / "static"))
     return make_handler(create_app(hub, static if static.is_dir() else None))

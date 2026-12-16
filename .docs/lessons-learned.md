@@ -243,3 +243,8 @@ Of 270 captures people marked as not a front, a 10% front-size rule still kept 6
 - What happened: the test was tuned on 600 plate crops, all from colour pictures. On all 4,897 hub pictures 51 of 152 "white" hits came from grey infrared night pictures (kerb stones and plates, colour unknowable), and a red plate under a yellow band counted as a green strip plate.
 - Consequence: a person would have been sent to type kerb stones.
 - Rule: run a new test on every picture that exists and open a sample of every group it names before shipping it. A picture with no colour cannot give a colour.
+
+## L88: a cache that merges changes must build the merged copy only after the read worked
+- What happened: the first version of the incremental refresh copied the cache, then asked the store for changes. When that read failed, the half-built copy was treated as a good refresh and the cache stood still.
+- Consequence: found by a test before it shipped; live it would have hidden new pictures until the next full read.
+- Rule: read the changes first, merge only once they are in hand, and test the failed read.

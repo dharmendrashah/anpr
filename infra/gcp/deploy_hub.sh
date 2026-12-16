@@ -54,7 +54,7 @@ gcloud functions deploy "$FUNCTION" \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime python311 \
   --source "$SRC" --entry-point handler --trigger-http ${FIRST_DEPLOY:+--allow-unauthenticated} \
   --service-account "$API_SA" \
-  --memory 1Gi --cpu 1 --timeout 120s --max-instances 2 \
+  --memory 1Gi --cpu 2 --concurrency 8 --min-instances 1 --timeout 120s --max-instances 2 \
   --set-env-vars "ANPR_AUTO_PROMOTE=1,ANPR_PROJECT=${PROJECT},ANPR_RELEASE=${RELEASE},ANPR_SERVICE_ACCOUNT=${API_SA}" \
   --set-secrets "$SECRETS"
 

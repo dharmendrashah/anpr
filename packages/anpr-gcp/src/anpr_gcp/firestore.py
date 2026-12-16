@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from typing import Generic, Protocol, TypeVar
@@ -17,6 +18,7 @@ from anpr_core.models import ModelRecord
 from anpr_core.records import ImageRecord, ReviewStatus
 from anpr_core.releases import Release, version_key
 from anpr_core.software import SoftwareVersion, UpdateTarget
+from anpr_core.stamps import UPDATED_FIELD, stamp_now
 from pydantic import BaseModel
 
 TIMEOUT_SECONDS = 60.0
@@ -56,6 +58,10 @@ class FirestoreClient(Protocol):
     def collection(self, collection_path: str) -> _Collection: ...
 
 
+def _without_stamp(data: dict[str, object]) -> dict[str, object]:
+    return {k: v for k, v in data.items() if k != UPDATED_FIELD}
+
+
 class _Documents(Generic[T]):
     """One collection holding one kind of record, stored as plain JSON."""
 
@@ -73,14 +79,13 @@ class _Documents(Generic[T]):
     def get(self, document_id: str) -> T | None:
         snapshot = self._collection.document(document_id).get(timeout=TIMEOUT_SECONDS)
         data = snapshot.to_dict() if snapshot.exists else None
-        return self._model.model_validate(data) if data is not None else None
+        return self._model.model_validate(_without_stamp(data)) if data is not None else None
 
     def save(self, document_id: str, record: T) -> None:
         if not document_id or "/" in document_id:
             raise ValueError(f"invalid document id: {document_id!r}")
-        self._collection.document(document_id).set(
-            record.model_dump(mode="json"), timeout=TIMEOUT_SECONDS
-        )
+        document = {**record.model_dump(mode="json"), UPDATED_FIELD: stamp_now()}
+        self._collection.document(document_id).set(document, timeout=TIMEOUT_SECONDS)
 
     def stream(
         self, field: str | None = None, value: str | None = None, operator: str = "=="
@@ -104,6 +109,11 @@ class _Documents(Generic[T]):
             query = query.where(filter=self._field_filter(field, "<", high))
         return self._read(query, limit)
 
+    def stream_changed(self, since: str) -> list[T]:
+        """Records saved at or after `since` (a stamp). A record last saved before stamps existed
+        is not found."""
+        return self.stream(UPDATED_FIELD, since, ">=")
+
     def _read(self, query: _Query, limit: int | None = None) -> list[T]:
         records: list[T] = []
         for snapshot in query.stream(timeout=TIMEOUT_SECONDS):
@@ -111,7 +121,7 @@ class _Documents(Generic[T]):
             if data is not None:
                 if limit is not None and len(records) >= limit:
                     raise TooManyEvents(limit)
-                records.append(self._model.model_validate(data))
+                records.append(self._model.model_validate(_without_stamp(data)))
         return records
 
 
@@ -130,6 +140,9 @@ class FirestoreRecordRepository:
 
     def save(self, record: ImageRecord) -> None:
         self._docs.save(record.id, record)
+
+    def changed_since(self, since: str) -> builtins.list[ImageRecord]:
+        return self._docs.stream_changed(since)
 
 
 class FirestoreModelRepository:
@@ -312,6 +325,9 @@ class FirestoreEdgeEventRepository:
 
     def save(self, event: EdgeEvent) -> None:
         self._docs.save(event.id, event)
+
+    def changed_since(self, since: str) -> list[EdgeEvent]:
+        return self._docs.stream_changed(since)
 
     def list_since(self, since: str) -> list[EdgeEvent]:
         found = self._docs.stream("captured_at", since, ">=")

@@ -129,3 +129,34 @@ def test_update_target_repository_meets_the_contract() -> None:
 
 def test_command_repository_meets_the_contract() -> None:
     check_command_repository(FirestoreCommandRepository(FakeFirestoreClient(), tuple_filter))
+
+
+def test_a_save_stamps_the_time_and_a_read_does_not_show_the_stamp() -> None:
+    client = FakeFirestoreClient()
+    repo = FirestoreRecordRepository(client, tuple_filter)
+    repo.save(_image("a"))
+    assert str(client.data["images"]["a"]["_updated"]).endswith("Z")
+    assert repo.get("a") == _image("a")
+    assert repo.list() == [_image("a")]
+
+
+def test_changed_since_finds_only_records_saved_from_that_stamp() -> None:
+    client = FakeFirestoreClient()
+    repo = FirestoreRecordRepository(client, tuple_filter)
+    for name in "abc":
+        repo.save(_image(name))
+    client.data["images"]["a"]["_updated"] = "2026-12-01T00:00:00.000000Z"
+    client.data["images"]["b"]["_updated"] = "2026-12-02T00:00:00.000000Z"
+    client.data["images"]["x"] = dict(client.data["images"]["c"])
+    client.data["images"]["x"]["id"] = "x"
+    del client.data["images"]["x"]["_updated"]  # saved before stamps existed
+    assert [r.id for r in repo.changed_since("2026-12-02T00:00:00.000000Z")] == ["b", "c"]
+    assert repo.changed_since("2999-01-01T00:00:00.000000Z") == []
+
+
+def test_changed_since_works_for_captures_too() -> None:
+    client = FakeFirestoreClient()
+    repo = FirestoreEdgeEventRepository(client, tuple_filter)
+    check_edge_event_repository(repo)
+    assert len(repo.changed_since("2000-01-01T00:00:00.000000Z")) == 4
+    assert repo.changed_since("2999-01-01T00:00:00.000000Z") == []
