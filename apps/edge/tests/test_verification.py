@@ -12,9 +12,11 @@ from anpr_edge.runner import GateRunner
 from anpr_edge.spool import Spool
 from anpr_edge.types import Judgement, PlateRead, StageTimes
 from anpr_edge.verification import (
+    BackendRecord,
     BackendVerifier,
     VerifyRequest,
     VerifyResult,
+    backend_record,
     request_id,
     verify_judgement,
 )
@@ -348,3 +350,59 @@ def test_a_slow_backend_does_not_stop_the_other_camera_from_being_watched(tmp_pa
     assert stored.verification.status is VerificationStatus.NOT_FOUND
     assert stored.timings is not None
     assert stored.timings.backend_ms == 25
+
+
+# --- the matched record's id and number, for the weighbridge controller ---------------------------
+
+ID = "ab24acd3-451b-4916-8e1f-4dd822b18c5b"
+
+
+def _found(data: Any) -> Reply:
+    return Reply(200, {"matchType": "ALL_DIGITS", "matchedValue": "3422", "data": data})
+
+
+def test_a_match_gives_the_records_id_and_full_number_apart_from_the_verdict() -> None:
+    backend, _ = verifier(_found({"id": ID, "vehicle_no": "3422YB", "driver": "A. Person"}))
+    result = backend.verify(REQUEST)
+    assert result.record == BackendRecord(ID, "3422YB")
+    assert "driver" not in result.verification.model_dump_json()
+    assert ID not in result.verification.model_dump_json()  # never stored on the pass
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        None,
+        "text",
+        {},
+        {"id": ID},
+        {"vehicle_no": "3422YB"},
+        {"id": "", "vehicle_no": "3422YB"},
+        {"id": ID, "vehicle_no": "  "},
+        {"id": None, "vehicle_no": "3422YB"},
+        {"id": True, "vehicle_no": "3422YB"},
+        {"id": ID, "vehicle_no": ["3422YB"]},
+        {"id": "x" * 101, "vehicle_no": "3422YB"},
+        {"id": ID, "vehicle_no": "9" * 31},
+    ],
+)
+def test_a_record_that_is_incomplete_or_too_long_gives_no_fields_at_all(data: Any) -> None:
+    assert backend_record({"data": data}) is None
+
+
+def test_the_limits_are_inclusive_and_a_numeric_id_becomes_text() -> None:
+    assert backend_record({"data": {"id": "x" * 100, "vehicle_no": "9" * 30}}) is not None
+    assert backend_record({"data": {"id": 12, "vehicle_no": "3422YB"}}) == BackendRecord(
+        "12", "3422YB"
+    )
+
+
+def test_an_answer_with_no_data_gives_no_record() -> None:
+    assert backend_record({"matchType": "ALL_DIGITS"}) is None
+    assert backend_record(["data"]) is None
+
+
+@pytest.mark.parametrize("status", [400, 404, 401, 500])
+def test_an_answer_that_is_not_a_match_gives_no_record(status: int) -> None:
+    backend, _ = verifier(Reply(status, {"data": {"id": ID, "vehicle_no": "3422YB"}}))
+    assert backend.verify(REQUEST).record is None

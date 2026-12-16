@@ -26,6 +26,8 @@ from anpr_edge.types import Judgement
 logger = logging.getLogger(__name__)
 
 MESSAGE_CHARS = 200
+RECORD_ID_CHARS = 100  # the limits the weighbridge controller accepts
+RECORD_NUMBER_CHARS = 30
 
 
 @dataclass(frozen=True)
@@ -43,9 +45,19 @@ class VerifyRequest:
 
 
 @dataclass(frozen=True)
+class BackendRecord:
+    """The backend's own record of the vehicle it matched. Kept in memory only, to tell the
+    weighbridge controller which record the gate meant; never stored on the pass or the hub."""
+
+    id: str
+    vehicle_number: str  # the record's full number, for example "3422YB"
+
+
+@dataclass(frozen=True)
 class VerifyResult:
     verification: Verification
     elapsed_ms: int | None  # None when the backend was not called
+    record: BackendRecord | None = None
 
 
 class Verifier(Protocol):
@@ -127,7 +139,8 @@ class BackendVerifier:
                 self._error(request, None, f"{type(error).__name__}: {error}"), elapsed
             )
         elapsed = self._elapsed(started)
-        return VerifyResult(self._interpret(request, response.status_code, response), elapsed)
+        verification, record = self._interpret(request, response.status_code, response)
+        return VerifyResult(verification, elapsed, record)
 
     def _elapsed(self, started: float) -> int:
         return round((self._timer() - started) * 1000)
@@ -140,13 +153,15 @@ class BackendVerifier:
             message=message[:MESSAGE_CHARS],
         )
 
-    def _interpret(self, request: VerifyRequest, status: int, response: Any) -> Verification:
+    def _interpret(
+        self, request: VerifyRequest, status: int, response: Any
+    ) -> tuple[Verification, BackendRecord | None]:
         if status == 200:
             try:
                 data = response.json()
             except ValueError:
-                return self._error(request, status, "the backend answered 200 with no JSON")
-            return Verification(
+                return self._error(request, status, "the backend answered 200 with no JSON"), None
+            verification = Verification(
                 status=VerificationStatus.VERIFIED,
                 queried=request.plate,
                 match_type=_text(data, "matchType", 40),
@@ -154,19 +169,50 @@ class BackendVerifier:
                 next_action=_text(data, "nextAction", 80),
                 http_status=status,
             )
+            return verification, backend_record(data)
         if status == 404:
-            return Verification(
-                status=VerificationStatus.NOT_FOUND, queried=request.plate, http_status=status
+            return (
+                Verification(
+                    status=VerificationStatus.NOT_FOUND, queried=request.plate, http_status=status
+                ),
+                None,
             )
         if status == 400:
-            return Verification(
+            rejected = Verification(
                 status=VerificationStatus.REJECTED,
                 queried=request.plate,
                 http_status=status,
                 message=str(response.text)[:MESSAGE_CHARS],
             )
+            return rejected, None
         reason = "the backend refused the login" if status in (401, 403) else "unexpected answer"
-        return self._error(request, status, f"{reason} (HTTP {status})")
+        return self._error(request, status, f"{reason} (HTTP {status})"), None
+
+
+def backend_record(data: object) -> BackendRecord | None:
+    """The matched record's id and full number from the answer's `data`, or None unless both are
+    there and fit. They are never cut to fit and never taken from different places: a cut id or
+    a mixed pair would name the wrong record."""
+    record = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(record, dict):
+        return None
+    record_id, number = _record_text(record.get("id")), _record_text(record.get("vehicle_no"))
+    if record_id is None or number is None:
+        return None
+    if len(record_id) > RECORD_ID_CHARS or len(number) > RECORD_NUMBER_CHARS:
+        logger.warning("backend record not passed on: its id or number is too long")
+        return None
+    return BackendRecord(record_id, number)
+
+
+def _record_text(value: object) -> str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str) and value.strip():
+        return value
+    return None
 
 
 def _text(data: object, key: str, limit: int) -> str | None:

@@ -1,4 +1,4 @@
-# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0, early in 1.13.0)
+# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0, early in 1.13.0, backend record in 1.14.0)
 
 Owner request, 14 Dec. After the backend confirms a plate, the gate hands the vehicle to the hardware controller (barrier and platform).
 
@@ -19,6 +19,15 @@ Owner request, 14 Dec: hand over as soon as the backend confirms, not when the p
 - Once a plate was handed over for a pass, no second plate is sent for that pass, even if the final vote differs. The event then shows the final read while the controller got the earlier one. Rare; if it happens the pass list shows both.
 - A gate with no controller behaves as before: one backend call when the pass closes.
 - Not verified: backend load from the extra calls (about one more per pass), and the real time saved. Tests use fakes.
+
+## Backend record fields (1.14.0)
+Controller request, 16 Dec. The kiosk weighs whichever vehicle code the driver scans and does not say if it differs from the vehicle we sent. The controller compares two backend record ids: the one the gate matched (sent now) and the one the kiosk reports after weighing. Neither the backend nor the kiosk can do that comparison.
+- The request gets two optional fields: `backendId` (`data.id` of the matched backend record, at most 100 characters) and `backendVehicleNumber` (`data.vehicle_no` of the same record, at most 30). `vehicleNumber` is unchanged: it is still the camera plate.
+- Both or neither. Both come from the same record in the backend answer that confirmed the plate. If the answer has no `data`, a missing or empty field, or a value over the limit, both are left out (never cut, never null or empty). A numeric `id` is sent as text.
+- The record is fixed when the vehicle is offered and every retry sends the same values (409, 503, not reached). A newer vehicle brings its own record; it never inherits the old one.
+- The record lives in gate memory only. It is not stored on the pass, not sent to the hub and not in a list. The response handling is unchanged: 202, 409, 503, 400 and 401 mean what they did.
+- Safe in either order: a controller that does not know the fields ignores them; a controller that gets none reports "no expected id".
+- Not verified: against the real controller (it answered 409 for every call, S3 fault); the exact shape of the real backend `data` (`id` as text, `vehicle_no`) was taken from the request, not seen in a live answer here.
 
 ## Where the setting lives
 - On the hub, on the gate's device record: `controller` = address, token, side, on/off (`anpr_core.controller`). Set on the gate's Settings tab ("Hardware controller") or `PUT /api/edge/devices/<id>/controller`.

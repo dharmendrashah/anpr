@@ -22,6 +22,7 @@ from anpr_core.controller import ControllerLink, HandoverReport
 from anpr_core.edge import Verification, VerificationStatus, confirms_digits
 
 from anpr_edge.hub_client import PostSession
+from anpr_edge.verification import BackendRecord
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +40,13 @@ class Handover(Protocol):
     @property
     def active(self) -> bool: ...
 
-    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None: ...
+    def offer(
+        self,
+        event_id: str,
+        plate: str,
+        still_there: Callable[[], bool],
+        record: BackendRecord | None = None,
+    ) -> None: ...
 
 
 def not_sent_reason(verification: Verification | None, digits: str | None) -> str | None:
@@ -62,6 +69,7 @@ class _Waiting:
     event_id: str
     plate: str
     still_there: Callable[[], bool]  # is the vehicle still detected at the gate
+    record: BackendRecord | None  # the backend record behind the plate, sent unchanged each time
     offered_at: float
     next_try: float
 
@@ -110,7 +118,13 @@ class ControllerHandover:
         if link is None or not link.enabled:
             self.status = "off"
 
-    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None:
+    def offer(
+        self,
+        event_id: str,
+        plate: str,
+        still_there: Callable[[], bool],
+        record: BackendRecord | None = None,
+    ) -> None:
         """A vehicle the backend has confirmed. Returns at once."""
         now = self._clock()
         with self._lock:
@@ -118,7 +132,9 @@ class ControllerHandover:
                 return
             if self._waiting is not None:
                 self._not_sent(self._waiting.event_id, "a newer vehicle took its place")
-            self._waiting = _Waiting(event_id, plate, still_there, offered_at=now, next_try=now)
+            self._waiting = _Waiting(
+                event_id, plate, still_there, record, offered_at=now, next_try=now
+            )
         self._wake.set()
 
     def run(self) -> None:
@@ -136,7 +152,7 @@ class ControllerHandover:
         now = self._clock()
         if now < waiting.next_try:
             return waiting.next_try - now
-        answer = self._send(link, waiting.plate)
+        answer = self._send(link, waiting.plate, waiting.record)
         if isinstance(answer, HandoverReport):  # accepted, or a refusal retrying cannot cure
             self._finish(waiting, answer)
             return IDLE_SECONDS
@@ -160,12 +176,18 @@ class ControllerHandover:
             if self._waiting is waiting:  # a newer vehicle may have replaced it meanwhile
                 self._waiting = None
 
-    def _send(self, link: ControllerLink, plate: str) -> HandoverReport | str:
+    def _send(
+        self, link: ControllerLink, plate: str, record: BackendRecord | None
+    ) -> HandoverReport | str:
         """The outcome when this vehicle is finished with; otherwise why to try again."""
+        body = {"vehicleNumber": plate, "side": link.side}
+        if record is not None:  # both or neither, so the controller can compare the two ids
+            body["backendId"] = record.id
+            body["backendVehicleNumber"] = record.vehicle_number
         try:
             response = self._session.post(
                 link.url + PATH,
-                json={"vehicleNumber": plate, "side": link.side},
+                json=body,
                 headers={"Authorization": f"Bearer {link.token}"},
                 timeout=TIMEOUT_SECONDS,
             )

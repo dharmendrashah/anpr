@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from anpr_core.controller import HandoverReport
-from anpr_core.edge import HeartbeatIn, Verification, VerificationStatus
+from anpr_core.edge import HeartbeatIn, VerificationStatus
 
 from anpr_edge.events import build_event
 from anpr_edge.handover import Handover, not_sent_reason
@@ -157,17 +157,19 @@ class GateRunner:
             return self._trackers[camera_id].active
 
     def _hand_over(
-        self, event_id: str, camera_id: str, digits: str | None, verification: Verification
+        self, event_id: str, camera_id: str, digits: str | None, verified: VerifyResult
     ) -> HandoverReport | None:
         """Offer a confirmed vehicle to the controller, before the picture is encoded: the
         barrier waits. Returns what is already known about the pass: only why it was not sent."""
         if self._handover is None or not self._handover.active:
             return None
-        reason = not_sent_reason(verification, digits)
+        reason = not_sent_reason(verified.verification, digits)
         if reason is not None:
             return HandoverReport(outcome="not_sent", note=reason)
         if digits is not None:
-            self._handover.offer(event_id, digits, lambda: self._vehicle_at_gate(camera_id))
+            self._handover.offer(
+                event_id, digits, lambda: self._vehicle_at_gate(camera_id), verified.record
+            )
         return None  # the controller's answer follows
 
     def _ask_early(self, camera_id: str, leading: Leading | None) -> None:
@@ -201,7 +203,12 @@ class GateRunner:
             early.results[leading.digits] = result  # an error is worth asking again
         if not_sent_reason(result.verification, leading.digits) is None:
             early.offered = True
-            handover.offer(early.event_id, leading.digits, lambda: self._vehicle_at_gate(camera_id))
+            handover.offer(
+                early.event_id,
+                leading.digits,
+                lambda: self._vehicle_at_gate(camera_id),
+                result.record,
+            )
 
     def _queue(self, judgement: Judgement | None) -> list[str]:
         if judgement is None:
@@ -214,9 +221,7 @@ class GateRunner:
         handover = (
             None
             if early is not None and early.offered  # the controller already has this vehicle
-            else self._hand_over(
-                event_id, judgement.camera_id, judgement.digits, verified.verification
-            )
+            else self._hand_over(event_id, judgement.camera_id, judgement.digits, verified)
         )
         event, jpeg = build_event(
             judgement,

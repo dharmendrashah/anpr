@@ -20,7 +20,7 @@ from anpr_edge.sender import Sender
 from anpr_edge.service import Service
 from anpr_edge.spool import Spool
 from anpr_edge.types import PlateRead
-from anpr_edge.verification import VerifyRequest, VerifyResult
+from anpr_edge.verification import BackendRecord, VerifyRequest, VerifyResult
 from edge_support import ITS_PLATE, NEAR_TRUCK, FakeDetector, FakeReader, FakeTimer, at, frame
 
 TOKEN = "s3cret-controller-token"
@@ -222,17 +222,104 @@ def test_a_changed_side_applies_to_the_next_vehicle() -> None:
     assert controller.calls[0][1] == {"vehicleNumber": "1871", "side": "RIGHT"}
 
 
+# --- the backend's record goes along, so the controller can compare it with the kiosk's ---------
+
+RECORD = BackendRecord("ab24acd3-451b-4916-8e1f-4dd822b18c5b", "3422YB")
+
+
+def test_the_backend_record_is_sent_with_the_plate() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.offer("evt-1", "3422", stays, RECORD)
+    gate.step()
+    assert controller.calls[0][1] == {
+        "vehicleNumber": "3422",
+        "side": "LEFT",
+        "backendId": "ab24acd3-451b-4916-8e1f-4dd822b18c5b",
+        "backendVehicleNumber": "3422YB",
+    }
+
+
+def test_with_no_record_neither_field_is_sent_not_even_empty() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.offer("evt-1", "3422", stays)
+    gate.step()
+    assert controller.calls[0][1] == {"vehicleNumber": "3422", "side": "LEFT"}
+
+
+def test_every_retry_carries_the_same_record() -> None:
+    gate, controller, clock = handover(Reply(409), Reply(503), OSError("down"), Reply(202))
+    gate.offer("evt-1", "3422", stays, RECORD)
+    for _ in range(4):
+        gate.step()
+        clock.now += RETRY_SECONDS
+    assert len(controller.calls) == 4
+    assert {tuple(sorted(c[1].items())) for c in controller.calls} == {  # type: ignore[attr-defined]
+        (
+            ("backendId", RECORD.id),
+            ("backendVehicleNumber", RECORD.vehicle_number),
+            ("side", "LEFT"),
+            ("vehicleNumber", "3422"),
+        )
+    }
+
+
+def test_a_newer_vehicle_brings_its_own_record_not_the_old_one() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.offer("evt-1", "3422", stays, RECORD)
+    gate.offer("evt-2", "5812", stays)  # the backend found no record for this one
+    gate.step()
+    assert controller.calls[0][1] == {"vehicleNumber": "5812", "side": "LEFT"}
+
+
+def test_a_refusal_of_the_extra_fields_is_a_normal_refusal() -> None:
+    gate, _, _ = handover(Reply(400))
+    gate.offer("evt-1", "3422", stays, RECORD)
+    gate.step()
+    assert gate.pending_reports()[0][1].outcome == "refused"
+
+
+def test_the_runner_passes_the_confirming_backends_record_to_the_controller(
+    tmp_path: Path,
+) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, _verified(), offers, Backend(_verified(), RECORD))
+    gate.process(frame(0))
+    gate.finish()
+    assert offers.records == [RECORD]
+
+
+def test_the_early_offer_carries_the_record_and_the_closing_pass_does_not_send_another(
+    tmp_path: Path,
+) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, _verified(), offers, Backend(_verified(), RECORD))
+    for seconds in (0, 0.5, 1.0):
+        gate.process(frame(seconds))
+    gate.finish()
+    assert offers.records == [RECORD]
+
+
+def test_a_record_never_reaches_the_pass_that_goes_to_the_hub(tmp_path: Path) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, _verified(), offers, Backend(_verified(), RECORD))
+    gate.process(frame(0))
+    gate.finish()
+    spool = Spool(tmp_path, max_bytes=50_000_000)
+    assert RECORD.id not in spool.load(spool.pending()[0])[0].model_dump_json()
+
+
 # --- the runner hands over only what the backend confirmed --------------------------------------
 
 
 class Backend:
-    def __init__(self, check: Verification) -> None:
+    def __init__(self, check: Verification, record: BackendRecord | None = None) -> None:
         self._check = check
+        self._record = record
         self.asked: list[VerifyRequest] = []
 
     def verify(self, request: VerifyRequest) -> VerifyResult:
         self.asked.append(request)
-        return VerifyResult(self._check, 120)
+        return VerifyResult(self._check, 120, self._record)
 
 
 class Offers:
@@ -240,10 +327,18 @@ class Offers:
         self.active = active
         self.plates: list[str] = []
         self.event_ids: list[str] = []
+        self.records: list[BackendRecord | None] = []
 
-    def offer(self, event_id: str, plate: str, still_there: Callable[[], bool]) -> None:
+    def offer(
+        self,
+        event_id: str,
+        plate: str,
+        still_there: Callable[[], bool],
+        record: BackendRecord | None = None,
+    ) -> None:
         self.plates.append(plate)
         self.event_ids.append(event_id)
+        self.records.append(record)
         self.still_there = still_there
 
 
