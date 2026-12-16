@@ -510,3 +510,4 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Security note: a capture picture link now works for 1 to 2 days instead of 30 minutes. Anyone holding the link can open that one picture.
 - Uses a private function of google-cloud-storage (`_signing.generate_signed_url_v4`, `_request_timestamp`), pinned by `uv.lock`; the signing tests run the real library so an upgrade that breaks it fails CI.
 - NOT verified until the deploy: that the live hub returns the day-stable link, that a browser really keeps the picture (check Network tab: second load shows "disk cache" or "memory cache"), and that confirming a new picture sets the header.
+- 16 Dec, deploy of 0332ed2 broke picture links (`iamcredentials.none`, L91). Fixed by `universe_domain="googleapis.com"`; tried against the real IAM service before the push (same link twice, 200, cache header).

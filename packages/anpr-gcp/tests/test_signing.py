@@ -104,6 +104,7 @@ def _stable_signer(client: FakeClient, now: datetime) -> GcsUrlSigner:
 
 def _fake_iam(monkeypatch: pytest.MonkeyPatch) -> None:
     def sign(message: str, token: str, email: str, universe: str | None = None) -> str:
+        assert universe == "googleapis.com", f"signing host would be iamcredentials.{universe}"
         return base64.b64encode(f"{token}|{email}|{message}".encode()).decode()
 
     monkeypatch.setattr("google.cloud.storage._signing._sign_message", sign)

@@ -14,6 +14,7 @@ LINK_LIFETIME = timedelta(minutes=30)
 # A stable link is signed as of midnight UTC and valid for two days from then, so at any time of
 # the day it has between one and two days left.
 STABLE_LINK_LIFETIME = timedelta(days=2)
+UNIVERSE = "googleapis.com"  # the library builds the signing host from this; None gives a bad one
 
 
 class _SignableBlob(Protocol):
@@ -89,6 +90,7 @@ class GcsUrlSigner:
             method="GET",
             service_account_email=self._email,
             access_token=self._access_token(),
+            universe_domain=UNIVERSE,
             _request_timestamp=midnight.strftime("%Y%m%dT%H%M%SZ"),
         )
         return link
