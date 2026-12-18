@@ -100,6 +100,7 @@ LOOK_REASONS = (
     "held",
     "no_plate",
     "backend_not_found",
+    "backend_partial",
     "backend_failed",
     "small_vehicle",
     "frames_disagree",
@@ -111,6 +112,8 @@ def look_reasons(event: EdgeEvent) -> list[str]:
     """Why a person should look at this capture. Empty when it needs nobody.
 
     A capture the backend confirmed needs nobody: its plate is verified and it trains as it is.
+    One the backend only matched in part went to the controller, but it does not train until a
+    person has looked at it.
     """
     if event.review is not None or backend_confirms_digits(event):
         return []
@@ -121,6 +124,8 @@ def look_reasons(event: EdgeEvent) -> list[str]:
         reasons.append("no_plate")
     if event.verification is not None and event.verification.status is VerificationStatus.NOT_FOUND:
         reasons.append("backend_not_found")
+    if event.verification is not None and event.verification.status is VerificationStatus.VERIFIED:
+        reasons.append("backend_partial")  # found, but not an exact match (an exact one returned)
     if event.verification is not None and event.verification.status in (
         VerificationStatus.REJECTED,
         VerificationStatus.ERROR,

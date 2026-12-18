@@ -401,16 +401,30 @@ def test_a_pass_the_backend_confirmed_is_handed_over(tmp_path: Path) -> None:
             Verification(status=VerificationStatus.ERROR, message="timeout"),
             "backend gave no usable answer",
         ),
-        (_verified(matched_value="1872"), "backend matched only part of the plate"),
-        (_verified(match_type="THREE_DIGITS"), "backend matched only part of the plate"),
     ],
 )
-def test_a_pass_the_backend_did_not_confirm_is_never_handed_over_and_says_why(
+def test_a_pass_the_backend_found_nothing_for_is_never_handed_over_and_says_why(
     tmp_path: Path, check: Verification | None, why: str
 ) -> None:
     plates, known = _pass(tmp_path, check)
     assert plates == []
     assert known == HandoverReport(outcome="not_sent", note=why)
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        _verified(matched_value="1872"),
+        _verified(match_type="FIRST_3_DIGITS", matched_value="187"),
+        _verified(match_type="LAST_4_DIGITS", matched_value="1871"),
+    ],
+)
+def test_a_pass_the_backend_matched_only_in_part_is_handed_over_too(
+    tmp_path: Path, check: Verification
+) -> None:
+    plates, known = _pass(tmp_path, check)
+    assert plates == ["1871"]  # what the camera read; the controller compares the record
+    assert known is None
 
 
 def test_the_vehicle_counts_as_at_the_gate_until_its_pass_is_closed(tmp_path: Path) -> None:
@@ -463,6 +477,20 @@ def test_a_vehicle_is_handed_over_while_it_is_still_there_once_two_frames_agree(
     gate.process(frame(1.0))
     gate.finish()
     assert offers.plates == ["1871"]  # not again when the pass closes
+
+
+def test_a_partial_match_waits_for_the_final_vote_and_is_then_handed_over_once(
+    tmp_path: Path,
+) -> None:
+    gate, offers, backend = _early(
+        tmp_path, _verified(match_type="FIRST_3_DIGITS", matched_value="187")
+    )
+    for seconds in (0, 0.5, 1.0):
+        gate.process(frame(seconds))
+    assert offers.plates == []  # the controller keeps the first record it gets, so not yet
+    gate.finish()
+    assert offers.plates == ["1871"]
+    assert len(backend.asked) == 1
 
 
 def test_the_closed_pass_keeps_the_id_it_was_handed_over_under_and_asks_the_backend_once(

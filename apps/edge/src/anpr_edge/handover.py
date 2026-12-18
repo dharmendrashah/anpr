@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from anpr_core.controller import ControllerLink, HandoverReport
-from anpr_core.edge import Verification, VerificationStatus, confirms_digits
+from anpr_core.edge import Verification, VerificationStatus
 
 from anpr_edge.hub_client import PostSession
 from anpr_edge.verification import BackendRecord
@@ -50,17 +50,17 @@ class Handover(Protocol):
 
 
 def not_sent_reason(verification: Verification | None, digits: str | None) -> str | None:
-    """Why a pass is not handed over; None when it is (the backend confirmed the digits)."""
+    """Why a pass is not handed over; None when it is: the backend found a vehicle record for it,
+    an exact match or only a partial one. The controller compares the record with the kiosk's, so
+    the gate does not judge the match."""
     if digits is None:
         return "no plate read"
     if verification is None or verification.status is VerificationStatus.SKIPPED:
         return "backend not asked"
-    if confirms_digits(verification, digits):
+    if verification.status is VerificationStatus.VERIFIED:
         return None
     if verification.status is VerificationStatus.NOT_FOUND:
         return "backend did not find the plate"
-    if verification.status is VerificationStatus.VERIFIED:
-        return "backend matched only part of the plate"
     return "backend gave no usable answer"
 
 

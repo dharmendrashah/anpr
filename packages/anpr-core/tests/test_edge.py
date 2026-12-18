@@ -186,6 +186,24 @@ def test_a_backend_that_finds_no_vehicle_or_fails_needs_a_look() -> None:
     assert _look(verification=skipped) == []  # not asked: other reasons cover it
 
 
+@pytest.mark.parametrize(
+    ("match_type", "matched"),
+    [("FIRST_3_DIGITS", "187"), ("LAST_4_DIGITS", "1871"), ("ALL_DIGITS", "1873")],
+)
+def test_a_partial_backend_match_needs_a_look_so_it_does_not_train_unchecked(
+    match_type: str, matched: str
+) -> None:
+    from anpr_core.edge import Verification, VerificationStatus
+
+    partial = Verification(
+        status=VerificationStatus.VERIFIED,
+        queried="1871",
+        match_type=match_type,
+        matched_value=matched,
+    )
+    assert _look(digits="1871", verification=partial) == ["backend_partial"]
+
+
 def test_the_signs_add_up_and_a_big_confident_front_is_never_flagged_for_size() -> None:
     both = _look(decision=EdgeDecision.HELD, vehicle_area=0.04)
     assert both == ["held", "small_vehicle"]

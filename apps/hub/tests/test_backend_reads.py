@@ -112,6 +112,17 @@ def test_a_partial_wrong_or_missing_confirmation_keeps_nothing(
     assert world.records.get(image_id_for(uri)) is None
 
 
+def test_a_partial_match_waits_under_needs_a_look_with_its_reason(world: World) -> None:
+    token = _token(world)
+    partial = {**CONFIRMED, "match_type": "FIRST_3_DIGITS", "matched_value": "187"}
+    uri = _post(world, token, verification=partial)
+    _arrive(world, token, uri)
+    event = world.events.get("evt-1")
+    assert event is not None
+    assert look_reasons(event) == ["backend_partial"]
+    assert world.records.get(image_id_for(uri)) is None
+
+
 def test_a_capture_without_a_plate_box_keeps_nothing(world: World) -> None:
     token = _token(world)
     uri = _post(world, token, detections=BOXES[:1])

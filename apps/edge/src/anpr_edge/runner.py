@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from anpr_core.controller import HandoverReport
-from anpr_core.edge import HeartbeatIn, VerificationStatus
+from anpr_core.edge import HeartbeatIn, VerificationStatus, confirms_digits
 
 from anpr_edge.events import build_event
 from anpr_edge.handover import Handover, not_sent_reason
@@ -201,8 +201,9 @@ class GateRunner:
         )  # outside every lock
         if result.verification.status is not VerificationStatus.ERROR:
             early.results[leading.digits] = result  # an error is worth asking again
-        if not_sent_reason(result.verification, leading.digits) is None:
-            early.offered = True
+        if confirms_digits(result.verification, leading.digits):
+            early.offered = True  # only an exact match goes early: a partial one waits for the
+            # final vote, because the controller keeps the first record it gets for a vehicle
             handover.offer(
                 early.event_id,
                 leading.digits,
