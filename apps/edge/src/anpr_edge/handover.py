@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -27,6 +28,8 @@ from anpr_edge.verification import BackendRecord
 logger = logging.getLogger(__name__)
 
 PATH = "/api/v1/vehicles"
+UNCONFIRMED_PATH = "/api/v1/unconfirmed"
+UNCONFIRMED_KEEP = 50  # reads waiting to be told: the newest win, an old one is not worth a backlog
 TIMEOUT_SECONDS = 3.0
 RETRY_SECONDS = 2.0  # the controller asks for a retry every 1 to 3 seconds
 IDLE_SECONDS = 5.0
@@ -47,6 +50,21 @@ class Handover(Protocol):
         still_there: Callable[[], bool],
         record: BackendRecord | None = None,
     ) -> None: ...
+
+    def report_unconfirmed(self, plate: str, result: str) -> None: ...
+
+
+def unconfirmed_result(verification: Verification | None) -> str | None:
+    """What to tell the controller about a read the backend did not confirm: `not_found` when the
+    backend knows no such vehicle, `error` when it gave no usable answer. None when the backend
+    was not asked, or found a record (the vehicle is handed over then)."""
+    if verification is None:
+        return None
+    if verification.status is VerificationStatus.NOT_FOUND:
+        return "not_found"
+    if verification.status in (VerificationStatus.ERROR, VerificationStatus.REJECTED):
+        return "error"
+    return None
 
 
 def not_sent_reason(verification: Verification | None, digits: str | None) -> str | None:
@@ -86,6 +104,7 @@ class ControllerHandover:
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._reports: dict[str, tuple[HandoverReport, float]] = {}  # not yet told to the hub
+        self._unconfirmed: deque[tuple[str, str]] = deque(maxlen=UNCONFIRMED_KEEP)
         self.status = ""  # how the last hand-over went, told to the hub
 
     @property
@@ -137,6 +156,15 @@ class ControllerHandover:
             )
         self._wake.set()
 
+    def report_unconfirmed(self, plate: str, result: str) -> None:
+        """A plate the camera read that the backend did not confirm. The controller only notes it,
+        so the daily report can say why that truck had no cycle. Told once, never retried."""
+        with self._lock:
+            if self._link is None:
+                return
+            self._unconfirmed.append((plate, result))
+        self._wake.set()
+
     def run(self) -> None:
         while not self._stop.is_set():
             self._wake.clear()
@@ -145,6 +173,7 @@ class ControllerHandover:
 
     def step(self) -> float:
         """One attempt for the waiting vehicle. Returns how long to wait before the next."""
+        self._tell_unconfirmed()
         with self._lock:
             link, waiting = self._link, self._waiting
         if link is None or waiting is None:
@@ -165,6 +194,24 @@ class ControllerHandover:
             return IDLE_SECONDS
         waiting.next_try = now + RETRY_SECONDS
         return RETRY_SECONDS
+
+    def _tell_unconfirmed(self) -> None:
+        while True:
+            with self._lock:
+                link = self._link
+                if link is None or not self._unconfirmed:
+                    self._unconfirmed.clear()
+                    return
+                plate, result = self._unconfirmed.popleft()
+            try:
+                self._session.post(
+                    link.url + UNCONFIRMED_PATH,
+                    json={"vehicleNumber": plate, "side": link.side, "result": result},
+                    headers={"Authorization": f"Bearer {link.token}"},
+                    timeout=TIMEOUT_SECONDS,
+                )
+            except OSError as error:
+                logger.warning("unconfirmed read of %s not told: %s", plate, error)
 
     def _finish(self, waiting: _Waiting, report: HandoverReport) -> None:
         with self._lock:

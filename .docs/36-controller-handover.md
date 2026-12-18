@@ -1,4 +1,4 @@
-# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0, early in 1.13.0, backend record in 1.14.0)
+# Hardware controller handover (edge 1.11.0, retries and per-pass record in 1.12.0, early in 1.13.0, backend record in 1.14.0, unconfirmed reads in 1.16.0)
 
 Owner request, 14 Dec. After the backend confirms a plate, the gate hands the vehicle to the hardware controller (barrier and platform).
 
@@ -31,6 +31,14 @@ Controller request, 16 Dec. The kiosk weighs whichever vehicle code the driver s
 - The record lives in gate memory only. It is not stored on the pass, not sent to the hub and not in a list. The response handling is unchanged: 202, 409, 503, 400 and 401 mean what they did.
 - Safe in either order: a controller that does not know the fields ignores them; a controller that gets none reports "no expected id".
 - Not verified: against the real controller (it answered 409 for every call, S3 fault); the exact shape of the real backend `data` (`id` as text, `vehicle_no`) was taken from the request, not seen in a live answer here.
+
+## Unconfirmed reads (1.16.0)
+Controller request, 18 Dec. When the camera read a plate and the backend did not confirm it, no vehicle is handed over, so the controller's daily report could not tell this from a truck the camera never saw.
+- The gate sends `POST <address>/api/v1/unconfirmed`, same bearer token, body `{"vehicleNumber": "<digits>", "side": "LEFT|RIGHT", "result": "not_found|error"}`. `not_found`: the backend answered and knows no such vehicle. `error`: no usable answer (timeout, error status, or refused). The controller answers 202 and only notes it.
+- Sent when the pass closes and the handover reason is "did not find the plate" or "gave no usable answer", only on a gate with the controller on. Not sent for a plate that was never read, a backend that was not asked, or a found record.
+- Told once, never retried: a failure is logged without the token and dropped. At most 50 wait; the newest win. It runs on the handover thread, before the waiting vehicle, and never changes the pass record or the status.
+- Safe in either order: a controller older than 0.22.0 answers 404, which the gate ignores.
+- Not verified: against the real controller 0.22.0.
 
 ## Where the setting lives
 - On the hub, on the gate's device record: `controller` = address, token, side, on/off (`anpr_core.controller`). Set on the gate's Settings tab ("Hardware controller") or `PUT /api/edge/devices/<id>/controller`.

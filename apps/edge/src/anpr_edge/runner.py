@@ -13,7 +13,7 @@ from anpr_core.controller import HandoverReport
 from anpr_core.edge import HeartbeatIn, VerificationStatus, confirms_digits
 
 from anpr_edge.events import build_event
-from anpr_edge.handover import Handover, not_sent_reason
+from anpr_edge.handover import Handover, not_sent_reason, unconfirmed_result
 from anpr_edge.passes import Leading, PassSettings, PassTracker
 from anpr_edge.pipeline import FramePipeline
 from anpr_edge.spool import Spool
@@ -165,6 +165,9 @@ class GateRunner:
             return None
         reason = not_sent_reason(verified.verification, digits)
         if reason is not None:
+            result = unconfirmed_result(verified.verification)
+            if result is not None and digits is not None:
+                self._handover.report_unconfirmed(digits, result)
             return HandoverReport(outcome="not_sent", note=reason)
         if digits is not None:
             self._handover.offer(

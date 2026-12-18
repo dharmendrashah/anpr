@@ -95,6 +95,49 @@ def test_a_confirmed_plate_is_sent_with_its_side_and_the_token() -> None:
     assert len(controller.calls) == 1  # an accepted vehicle is not sent again
 
 
+def test_a_read_the_backend_did_not_confirm_is_told_to_the_controller_once() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.report_unconfirmed("1871", "not_found")
+    gate.step()
+    gate.step()
+    assert controller.calls == [
+        (
+            "http://172.19.22.11:8080/api/v1/unconfirmed",
+            {"vehicleNumber": "1871", "side": "LEFT", "result": "not_found"},
+            {"Authorization": f"Bearer {TOKEN}"},
+        )
+    ]
+
+
+def test_an_unconfirmed_read_that_cannot_be_sent_is_dropped_not_retried(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    gate, controller, _ = handover(OSError("down"), Reply(202))
+    gate.report_unconfirmed("1871", "error")
+    gate.step()
+    gate.step()
+    assert len(controller.calls) == 1
+    assert TOKEN not in caplog.text
+    assert gate.status == ""  # it never shows as a failed hand-over of a vehicle
+
+
+def test_an_unconfirmed_read_does_not_hold_up_or_replace_a_waiting_vehicle() -> None:
+    gate, controller, _ = handover(Reply(202))
+    gate.offer("evt-1", "1871", stays)
+    gate.report_unconfirmed("4411", "not_found")
+    gate.step()
+    assert [call[0].rsplit("/", 1)[1] for call in controller.calls] == ["unconfirmed", "vehicles"]
+    assert gate.pending_reports() == [("evt-1", HandoverReport(outcome="sent"))]
+
+
+def test_nothing_is_told_when_the_controller_is_off() -> None:
+    controller = Controller(Reply(202))
+    gate = ControllerHandover(controller, clock=Clock(), stop=threading.Event())
+    gate.report_unconfirmed("1871", "not_found")
+    gate.step()
+    assert controller.calls == []
+
+
 def test_a_controller_that_is_not_ready_is_asked_again_until_it_accepts() -> None:
     gate, controller, clock = handover(Reply(409), Reply(409), Reply(202))
     gate.offer("evt-1", "1871", stays)
@@ -328,6 +371,10 @@ class Offers:
         self.plates: list[str] = []
         self.event_ids: list[str] = []
         self.records: list[BackendRecord | None] = []
+        self.unconfirmed: list[tuple[str, str]] = []
+
+    def report_unconfirmed(self, plate: str, result: str) -> None:
+        self.unconfirmed.append((plate, result))
 
     def offer(
         self,
@@ -409,6 +456,47 @@ def test_a_pass_the_backend_found_nothing_for_is_never_handed_over_and_says_why(
     plates, known = _pass(tmp_path, check)
     assert plates == []
     assert known == HandoverReport(outcome="not_sent", note=why)
+
+
+@pytest.mark.parametrize(
+    ("check", "result"),
+    [
+        (Verification(status=VerificationStatus.NOT_FOUND), "not_found"),
+        (Verification(status=VerificationStatus.ERROR, message="timeout"), "error"),
+        (Verification(status=VerificationStatus.REJECTED), "error"),
+    ],
+)
+def test_a_read_the_backend_did_not_confirm_is_told_to_the_controller(
+    tmp_path: Path, check: Verification, result: str
+) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, check, offers)
+    gate.process(frame(0))
+    gate.finish()
+    assert offers.plates == []
+    assert offers.unconfirmed == [("1871", result)]
+
+
+@pytest.mark.parametrize(
+    "check",
+    [None, Verification(status=VerificationStatus.SKIPPED), _verified()],
+)
+def test_nothing_is_told_for_a_read_that_was_not_asked_or_was_confirmed(
+    tmp_path: Path, check: Verification | None
+) -> None:
+    offers = Offers()
+    gate = _runner(tmp_path, check, offers)
+    gate.process(frame(0))
+    gate.finish()
+    assert offers.unconfirmed == []
+
+
+def test_a_gate_with_no_controller_tells_nothing(tmp_path: Path) -> None:
+    offers = Offers(active=False)
+    gate = _runner(tmp_path, Verification(status=VerificationStatus.NOT_FOUND), offers)
+    gate.process(frame(0))
+    gate.finish()
+    assert offers.unconfirmed == []
 
 
 @pytest.mark.parametrize(

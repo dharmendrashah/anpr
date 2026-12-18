@@ -522,3 +522,7 @@ Analysis in `.docs/37-ocr-by-plate-colour.md`. Green plates pass the backend 12%
 - Owner request: the controller gets what the backend returns, nothing held. The gate now hands over on any found vehicle record (3 or 4 digit matches too), sending the camera plate and the record fields. Early hand-over still waits for an exact match; a partial one goes when the pass closes. Rule and risk (D19) in doc 36.
 - Training: a partial match is not a training example and not "Passed by backend". It shows in Needs a look as "Backend matched only part" (`backend_partial`). A person fixes the plate, then it can train.
 - Not verified: the real controller with partial matches; how many live passes are partial (count from Needs a look after the hub update). Safety risk accepted by the owner: a 3 digit match can open for a different vehicle.
+
+## 18 Dec: unconfirmed reads go to the controller (edge 1.16.0)
+- Owner request: the controller's daily report should show trucks the backend did not find as their own group, not as "Missed". The gate now posts `POST /api/v1/unconfirmed` (`not_found` or `error`) for a read the backend did not confirm. Controller 0.22.0 has the endpoint. Doc 36.
+- Not verified: against the real controller; how many reads there are per day. Publish the edge only after controller 0.22.0 is on the hosts (older ones answer 404, ignored).
